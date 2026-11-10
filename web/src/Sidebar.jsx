@@ -1,0 +1,800 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as api from './api.js';
+import { STAGES, awaitsApproval, canHold, categoryPath, isHeld, isReviewNeeded, isRunningNow, stageLabel, waitKindOf } from '../../shared/workflow.js';
+import { checklistProgress, completeWarning } from './checklist-model.js';
+import { recordUsage } from './shortcutUsage.js';
+import { StatusShape, sessionCategoryColor, useJustFinished } from './ui2.jsx';
+import { STATUS_LABELS, buildQueueInfo, categoryLabel, categoryOf, copyText, folderName, formatRelative, formatRelativeShort, projectLabel, projectOf, providerLabel, useNow, useStoredState } from './util.js';
+
+// 복구가 필요한 상태. 확인 대기(waiting)는 실패가 아니므로 제외
+const PROBLEM_STATUSES = new Set(['failed', 'stopped', 'blocked']);
+// 서버 index.js 의 CLOSABLE_STATUSES(완료 처리 가능한 끝난 상태)와 같게 유지
+const CLOSABLE_STATUSES = new Set(['completed', 'failed', 'stopped', 'blocked']);
+// 서버가 보관을 거절하는 상태
+const NOT_ARCHIVABLE_STATUSES = new Set(['running', 'waiting', 'queued']);
+// 맨 위 요약 줄: 누르면 그 조건만 보기
+const SUMMARY_FILTERS = [
+  { id: 'running', label: '실행 중', hint: '지금 AI 가 실행 중인 작업' },
+  { id: 'attention', label: '검토 필요', hint: '사용자 확인 대기·실행 종료·실패·중단 중 완료 처리하지 않은 작업' },
+  { id: 'queued', label: '대기', hint: '실행 순서를 기다리는 작업' },
+];
+// 필터 패널의 나머지 빠른 필터
+const EXTRA_FILTERS = [
+  { id: 'all', label: '전체', hint: '모든 작업' },
+  { id: 'unseen', label: '안 읽음', hint: '끝났지만 아직 열어보지 않은 작업' },
+  { id: 'problem', label: '실패·중단', hint: '실패·중단·선행 실패로 다시 시도가 필요한 작업' },
+];
+const FILTER_LABELS = Object.fromEntries([...SUMMARY_FILTERS, ...EXTRA_FILTERS].map((filter) => [filter.id, filter.label]));
+// 분야마다 완료 처리·보관 기록은 이만큼만 보이고 나머지는 '더 보기'
+const RECORD_LIMIT = 3;
+// 맨 위 '검토 필요' 구역에서 처음 보이는 개수
+const REVIEW_SECTION_LIMIT = 5;
+const RECENT_SECTION_LIMIT = 30;
+
+const byCreatedAsc = (a, b) => a.createdAt.localeCompare(b.createdAt);
+const byUpdatedDesc = (a, b) => b.updatedAt.localeCompare(a.updatedAt);
+// 고정한 작업을 그룹 맨 위로
+const pinnedFirst = (compare) => (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || compare(a, b);
+const isRecord = (session) => Boolean(session.closed || session.archived);
+// 같은 목록에 부모가 있는 하위 작업은 부모 행 아래로 묶음 (부모가 필터로 빠지면 한 줄로 그대로). 하위 작업은 만든 순서
+const nestSubtasks = (sessions) => {
+  const ids = new Set(sessions.map((session) => session.id));
+  const isNested = (session) => Boolean(session.parentId) && ids.has(session.parentId);
+  const subtasksOf = new Map();
+  for (const session of sessions.filter(isNested)) subtasksOf.set(session.parentId, [...(subtasksOf.get(session.parentId) ?? []), session]);
+  for (const list of subtasksOf.values()) list.sort(byCreatedAsc);
+  return sessions.filter((session) => !isNested(session)).map((session) => ({ session, subtasks: subtasksOf.get(session.id) ?? [] }));
+};
+const idsOf = ({ session, subtasks }) => [session.id, ...subtasks.map((subtask) => subtask.id)];
+// 고정 구역에 보이는 위→아래 순서의 id (하위 작업은 부모 바로 아래). App 의 `다음 검토 필요·진행 중 작업` 이동 순서로도 씀
+export const sectionOrderIds = (sessions) => nestSubtasks(sessions).flatMap(idsOf);
+// `검토 필요` 구역 순서: 승인 요청을 기다리는 작업이 맨 위, 나머지는 최근 갱신 순
+export const byReviewOrder = (a, b) => awaitsApproval(b) - awaitsApproval(a) || byUpdatedDesc(a, b);
+// 행 왼쪽 색 띠의 기준 상태. 완료 처리·보관한 기록은 띠 없이 흐리게
+// 대기: 시작 전(대기·준비 중)이거나 하위 작업이 진행 중인 부모 (선행 실패는 제외)
+const isWaiting = (session) => session.status === 'queued' || session.status === 'preparing' || Boolean(session.subtasksActive);
+const toneOf = (session) => (isRecord(session) ? 'done' : session.status === 'preparing' || session.subtasksActive ? 'queued' : session.status);
+const hueOf = (text) => [...text].reduce((hue, character) => (hue * 31 + character.charCodeAt(0)) % 360, 0);
+
+// 하위 작업이 진행 중인 부모(대기 표시)는 끝난 뒤 완료 처리 (작업 화면에서는 가능)
+export const canComplete = (session) => session.kind === 'single' && CLOSABLE_STATUSES.has(session.status) && !session.closed && !session.archived && !session.subtasksActive;
+const canReopen = (session) => session.kind === 'single' && session.closed && !session.archived;
+export const canArchive = (session) => session.archived || !NOT_ARCHIVABLE_STATUSES.has(session.status);
+
+// 검색어와 일치한 글자를 강조
+function Highlight({ text, query }) {
+  if (!query) return text;
+  const lower = text.toLowerCase();
+  const parts = [];
+  let cursor = 0;
+  for (let hit = lower.indexOf(query); hit !== -1; hit = lower.indexOf(query, cursor)) {
+    if (hit > cursor) parts.push(text.slice(cursor, hit));
+    parts.push(<mark key={hit} className="search-hit">{text.slice(hit, hit + query.length)}</mark>);
+    cursor = hit + query.length;
+  }
+  if (!parts.length) return text;
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return parts;
+}
+
+// 분류 트리에서 펼쳐 둘 작업: 실행 중(분석~구현~검증)·대기(시작 전·준비 중·하위 작업 진행 중)
+const isInProgress = (session) => session.status === 'running' || isWaiting(session);
+
+// 분류 트리 접힘: 기본은 진행 중인 작업이 있는 분류만 펼침. 직접 접고 편 것과 모두 펼치기·접기는
+// 그 분류의 진행 여부가 바뀌거나 '진행 중만 펼치기'(mode auto)를 누를 때까지 유지. 저장하지 않아 새로고침하면 기본으로 (처음 그려질 때의 명령은 무시)
+function useAutoCollapse(active, command) {
+  const [manual, setManual] = useState(null);
+  useEffect(() => { setManual(null); }, [active]);
+  const handled = useRef(command.n);
+  useEffect(() => {
+    if (command.n === handled.current) return;
+    handled.current = command.n;
+    setManual(command.mode === 'auto' ? null : command.mode === 'close');
+  }, [command.n]);
+  return [manual ?? !active, setManual];
+}
+
+// workspace: 고른 프로젝트 작업 공간 (App 이 소유, 새 작업 기본 경로로도 쓰임). '' 이면 전체
+// searchFocusRequest: 명령 팔레트의 '목록에서 제목 필터' 로 들어온 검색창 포커스 요청. 그려진 뒤 포커스하고 onSearchFocused 로 요청 해제
+// categories: 작업 분야 목록 (설정). 분야 필터·항목의 분야 표시·과거 기록의 분야별 묶음에 씀
+export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, workspace, onWorkspaceChange, registeredProjects, categories = [], onOpenProjectSettings, searchFocusRequest = 0, onSearchFocused = () => {}, orderRef = null, activeOrderRef = null }) {
+  const [query, setQuery] = useState('');
+  const searchInputRef = useRef(null);
+  const bodyRef = useRef(null);
+  const now = useNow(30000);
+  const [filtersOpen, setFiltersOpen] = useStoredState('sidebar:filtersOpen', false);
+  // 목록 보기: 'current' 지금 실행·대기·검토할 작업만, 'recent' 마지막 변경 순, 'tree' 분야 트리 전체
+  const [listView, setListView] = useStoredState('sidebar:view', 'current');
+  // 최근 작업 버튼을 누를 때마다 늘려 그 구역을 새로 그림 → 접어 뒀어도 펼쳐진 채로 보임
+  const [recentOpenCount, setRecentOpenCount] = useState(0);
+  const [menuId, setMenuId] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [treeCommand, setTreeCommand] = useState({ mode: 'auto', n: 0 });
+  // 여러 작업 일괄 처리: 선택 모드에서는 행을 누르면 열지 않고 고름
+  const [selectMode, setSelectMode] = useState(false);
+  const [picked, setPicked] = useState(() => new Set());
+  const exitSelectMode = () => { setSelectMode(false); setPicked(new Set()); };
+  useEffect(() => {
+    if (!selectMode) return undefined;
+    const onEscape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+      exitSelectMode();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [selectMode]);
+
+  // 사이드바를 막 펼친 경우에도 이 effect 는 검색창이 그려진 뒤 실행됨 (작업이 없어 검색창이 없으면 요청만 해제)
+  useEffect(() => {
+    if (!searchFocusRequest) return;
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+    onSearchFocused();
+  }, [searchFocusRequest]);
+
+  // '/' 로 검색창 포커스 (입력 중이거나 확인 창이 떠 있으면 무시)
+  useEffect(() => {
+    const focusSearch = (event) => {
+      if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('[aria-modal="true"]') || !searchInputRef.current) return;
+      event.preventDefault();
+      recordUsage('filter', 'key');
+      searchInputRef.current.focus();
+      searchInputRef.current.select();
+    };
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  // 우클릭 메뉴: 바깥을 누르거나 Esc 로 닫기
+  useEffect(() => {
+    if (!menuId) return undefined;
+    const closeOutside = (event) => { if (!event.target.closest?.('.row-menu')) setMenuId(null); };
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setMenuId(null); };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [menuId]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const [providerFilter, setProviderFilter] = useStoredState('filter:provider', '');
+
+  const projects = [...new Set([...registeredProjects, ...sessions.map(projectOf)])].sort();
+  const providers = [...new Set(sessions.map((session) => session.provider))].sort();
+  const normalizedQuery = query.trim().toLowerCase();
+  // 빠른 필터: 확인할 결과(안 읽음)나 복구할 작업(실패·중단·선행 실패)만 보기. 화면 필터일 뿐 세션 상태는 바꾸지 않음
+  const [quickFilter, setQuickFilter] = useState('all');
+  const matchesQuickFilter = (session) => quickFilter === 'all'
+    || (quickFilter === 'running' && isRunningNow(session))
+    || (quickFilter === 'queued' && isWaiting(session))
+    || (quickFilter === 'attention' && isReviewNeeded(session, unseenIds.has(session.id)))
+    || (quickFilter === 'unseen' && unseenIds.has(session.id))
+    || (quickFilter === 'problem' && PROBLEM_STATUSES.has(session.status));
+  const [categoryFilter, storeCategoryFilter] = useStoredState('filter:category', '');
+  const setCategoryFilter = id => { storeCategoryFilter(id); window.dispatchEvent(new CustomEvent('task-category', { detail: id })); };
+  // 분야 선택지의 개수는 프로젝트 조건만 적용한 기준
+  const inWorkspace = sessions.filter((session) => !workspace || projectOf(session) === workspace);
+  const categoryCounts = inWorkspace.reduce((counts, session) => ({ ...counts, [categoryOf(session)]: (counts[categoryOf(session)] ?? 0) + 1 }), {});
+  // 목록에 없는 분야 id(지운 분야)도 선택지로 보여 그 기록을 찾을 수 있게 함
+  const categoryButtons = [
+    ...categories.filter((category) => categoryCounts[category.id]),
+    ...Object.keys(categoryCounts).filter((id) => !categories.some((category) => category.id === id)).map((id) => ({ id, label: categoryLabel(categories, id) })),
+  ];
+  // 프로젝트·AI·분야·제목 조건까지 적용한 목록. 요약 줄·필터 버튼의 개수도 이 기준이라 누르면 같은 수가 보임
+  const baseFiltered = inWorkspace.filter((session) => (!providerFilter || session.provider === providerFilter)
+    && (!categoryFilter || categoryOf(session) === categoryFilter)
+    && (!normalizedQuery || session.title.toLowerCase().includes(normalizedQuery)));
+  const visible = baseFiltered.filter(matchesQuickFilter);
+  const reviewable = (session) => isReviewNeeded(session, unseenIds.has(session.id));
+  const quickFilterCounts = {
+    running: baseFiltered.filter(isRunningNow).length,
+    attention: baseFiltered.filter(reviewable).length,
+    queued: baseFiltered.filter(isWaiting).length,
+    unseen: baseFiltered.filter((session) => unseenIds.has(session.id)).length,
+    problem: baseFiltered.filter((session) => PROBLEM_STATUSES.has(session.status)).length,
+  };
+
+  // 기존 분야 ID를 유지하고 이름 또는 명시적 group으로 대분류·소분류 트리 구성
+  const tree = [];
+  const taskOrder = (a, b) => {
+    const rank = session => session.status === 'running' ? 0 : isWaiting(session) ? 1 : session.closed || session.archived ? 3 : 2;
+    return rank(a) - rank(b) || (rank(a) === 0 ? b.createdAt.localeCompare(a.createdAt) : rank(a) === 1 ? byCreatedAsc(a, b) : byUpdatedDesc(a, b));
+  };
+  for (const category of categoryButtons) {
+    const tasks = visible.filter(session => categoryOf(session) === category.id).sort(pinnedFirst(taskOrder));
+    if (!tasks.length) continue;
+    const path = categoryPath(category);
+    let branch = tree.find(item => item.title === path.parent);
+    if (!branch) { branch = { title: path.parent, leaves: [] }; tree.push(branch); }
+    branch.leaves.push({ id: `category:${workspace}:${category.id}`, title: path.child || category.label, sessions: tasks, categoryId: category.id, bulkComplete: true });
+  }
+  if (orderRef) orderRef.current = tree.flatMap(branch => branch.leaves.flatMap(leaf => nestSubtasks(leaf.sessions).flatMap(idsOf)));
+  const runningSessions = baseFiltered.filter(isRunningNow).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const waitingSessions = baseFiltered.filter((session) => session.status !== 'running' && isWaiting(session)).sort(byCreatedAsc);
+  // `다음·이전 진행 중 작업` 순서: 고정 구역에 보이는 그대로 지금 실행 중 → 대기 순 (하위 작업은 부모 아래, 분야 트리 순서를 따르면 위아래로 오가 보임)
+  if (activeOrderRef) {
+    const archivedIds = new Set(baseFiltered.filter((session) => session.archived).map((session) => session.id));
+    activeOrderRef.current = [...sectionOrderIds(runningSessions), ...sectionOrderIds(waitingSessions)].filter((id) => !archivedIds.has(id));
+  }
+  // 트리 위 고정 구역: 분야와 무관하게 지금 실행 중·대기(먼저 등록한 순)·검토할 작업. 빠른 필터를 쓰는 중에는 목록이 이미 좁혀져 있어 생략
+  const topSections = quickFilter === 'all'
+    ? [
+      { id: 'running', title: '지금 실행 중', sessions: runningSessions },
+      { id: 'queued', title: '대기', sessions: waitingSessions },
+      // 승인 요청을 기다리는 작업은 실행 중이어도 맨 위 (답할 때까지 작업이 멈춰 있음)
+      { id: 'review', title: '검토 필요', limit: REVIEW_SECTION_LIMIT, sessions: baseFiltered.filter(reviewable).sort(byReviewOrder) },
+    ].filter((section) => section.sessions.length)
+    : [];
+  const filtering = Boolean(normalizedQuery || providerFilter || categoryFilter || quickFilter !== 'all');
+  // 검색·빠른 필터로 좁힌 목록은 진행 여부와 무관하게 모두 펼침 (실패/중단만 보기 등에서 다 접혀 안 보이지 않게)
+  const treeForceOpen = Boolean(normalizedQuery || quickFilter !== 'all');
+  // 대기 작업의 차례와 짧은 이유 (자세한 이유는 작업 화면의 대기 안내)
+  const queueInfo = buildQueueInfo(sessions);
+
+  // 행의 고정·완료 처리·보관·제목 복사. 목록은 서버 갱신 이벤트로 바뀌므로 실패만 알림
+  const runAction = async (task, failure) => {
+    try { await task(); } catch (error) { setNotice(`${failure}: ${error.message}`); }
+  };
+  const actions = {
+    togglePin: (session) => runAction(() => api.updateSession(session.id, { pinned: !session.pinned }), '고정을 바꾸지 못했습니다'),
+    toggleArchive: (session) => runAction(() => api.updateSession(session.id, { archived: !session.archived }), '보관을 바꾸지 못했습니다'),
+    // 남은 체크리스트 항목이 있으면 먼저 확인 (checklist-model completeWarning)
+    complete: (session) => { const warning = completeWarning(session); if (!warning || window.confirm(warning)) runAction(() => api.completeSession(session.id), '완료 처리하지 못했습니다'); },
+    reopen: (session) => runAction(() => api.reopenSession(session.id), '완료 처리를 취소하지 못했습니다'),
+    hold: (session) => runAction(() => api.holdSession(session.id), '보류하지 못했습니다'),
+    unhold: (session) => runAction(() => api.unholdSession(session.id), '보류를 풀지 못했습니다'),
+    copyTitle: async (session) => setNotice((await copyText(session.title)) ? '제목을 복사했습니다' : '제목을 복사하지 못했습니다'),
+  };
+  const togglePick = (sessionId) => setPicked((previous) => {
+    const next = new Set(previous);
+    if (next.has(sessionId)) next.delete(sessionId);
+    else next.add(sessionId);
+    return next;
+  });
+  // 방금 끝났거나 완료 처리된 작업 (행이 0.6초 한 번 빛남)
+  const finishedIds = useJustFinished(sessions);
+  const rowContext = {
+    selectedSessionId, unseenIds, onSelect, queueInfo, categories, now, actions, menuId, setMenuId,
+    selectMode, picked, togglePick, finishedIds,
+    query: normalizedQuery,
+    sessionsById: new Map(sessions.map((session) => [session.id, session])),
+    // 모든 프로젝트 보기에서만 프로젝트 색 표시
+    showProject: !workspace && projects.length > 1,
+  };
+
+  // 목록에서 ↑↓·Home·End 로 포커스 이동, P 로 고정 (한글 입력 상태에서도 동작하도록 event.code 사용)
+  const handleListKeys = (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.classList.contains('session-item')) return;
+    if (event.code === 'KeyP' && !event.shiftKey) {
+      const session = sessions.find((candidate) => candidate.id === target.dataset.sessionId);
+      if (!session) return;
+      event.preventDefault();
+      actions.togglePin(session);
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = [...bodyRef.current.querySelectorAll('.session-item')].filter((element) => element.offsetParent !== null);
+    const index = items.indexOf(target);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : index + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0 || next >= items.length) return;
+    event.preventDefault();
+    items[next].focus();
+  };
+
+  // 필터 줄의 첫 칸: 프로젝트 작업 공간 선택 + 설정
+  const workspacePicker = (
+    <>
+      <select
+        className="workspace-select"
+        value={workspace}
+        onChange={(event) => onWorkspaceChange(event.target.value)}
+        aria-label="프로젝트 작업 공간"
+        title="프로젝트를 고르면 그 프로젝트의 작업만 보이고, 새 작업도 이 프로젝트로 시작합니다"
+      >
+        <option value="">📁 모든 프로젝트</option>
+        {projects.map((project) => <option key={project} value={project} title={project}>📁 {projectLabel(project, projects)}</option>)}
+      </select>
+      <button
+        type="button"
+        className="workspace-settings-button"
+        onClick={() => onOpenProjectSettings(workspace)}
+        disabled={!workspace}
+        title={workspace ? '이 프로젝트의 기본 AI·지침·테스트 명령·수정 금지 경로 설정' : '프로젝트를 고르면 설정할 수 있습니다'}
+        aria-label="프로젝트 설정"
+      >
+        ⚙
+      </button>
+    </>
+  );
+
+  if (sessions.length === 0) {
+    return (
+      <>
+        {projects.length > 0 && <div className="sidebar-filter-row sidebar-filters">{workspacePicker}</div>}
+        <div className="sidebar-empty">
+          <p>아직 작업이 없습니다.</p>
+          <p className="form-hint">오른쪽 화면에서 프로젝트 경로를 고르고 첫 작업을 실행해 보세요. 실행한 작업은 여기에 쌓입니다.</p>
+        </div>
+      </>
+    );
+  }
+
+  const clearAllFilters = () => { setQuery(''); setProviderFilter(''); setCategoryFilter(''); setQuickFilter('all'); };
+  // 적용 중인 조건 칩 (프로젝트는 위 선택 칸에 보이므로 제외)
+  const filterChips = [
+    normalizedQuery && { key: 'query', label: `"${query.trim()}"`, hint: '검색어', clear: () => setQuery('') },
+    providerFilter && { key: 'provider', label: providerLabel(providerFilter), hint: 'AI', clear: () => setProviderFilter('') },
+    categoryFilter && { key: 'category', label: categoryLabel(categories, categoryFilter), hint: '분야', clear: () => setCategoryFilter('') },
+    quickFilter !== 'all' && { key: 'quick', label: FILTER_LABELS[quickFilter], hint: '상태', clear: () => setQuickFilter('all') },
+  ].filter(Boolean);
+  const stageGuide = STAGES.map(stage => `${stage.label}: ${stage.hint}`).join('\n');
+
+  // 현재 작업 보기라도 검색·빠른 필터 중이거나 고정 구역이 비면 분야 트리를 보여 목록이 비지 않게 함
+  const showRecent = listView === 'recent';
+  const showTree = !showRecent && (listView === 'tree' || filtering || topSections.length === 0);
+  const showCurrent = listView === 'current' && topSections.length > 0;
+  // 최근 작업: 필터를 거친 작업을 마지막 변경 시각 순으로 (보관한 작업 제외). 순서·개수가 정확하도록 하위 작업도 중첩하지 않음
+  const recentSection = { id: 'recent', title: '최근 작업', limit: RECENT_SECTION_LIMIT, flat: true, openOnShow: true, sessions: visible.filter((session) => !session.archived).sort(byUpdatedDesc) };
+
+  return (
+    <div className="sidebar-body" ref={bodyRef} onKeyDown={handleListKeys}>
+      <div className="list-view-switch" role="group" aria-label="목록 보기">
+        <button type="button" aria-pressed={listView === 'current'} onClick={() => setListView('current')} title="지금 실행 중·대기·검토 필요 작업만 (검색·필터 중에는 분야 트리로 보임)">현재 작업</button>
+        <button type="button" aria-pressed={listView === 'recent'} onClick={() => { setListView('recent'); setRecentOpenCount((count) => count + 1); }} title="마지막으로 바뀐 작업부터 차례로 보기 (보관한 작업 제외, 검색·필터 적용)">최근 작업</button>
+        <button type="button" aria-pressed={listView === 'tree'} onClick={() => setListView('tree')} title="분야별 트리로 모든 작업 보기">분야 탐색</button>
+      </div>
+      <div className="sidebar-filters">
+        <div className="sidebar-filter-row">
+          {workspacePicker}
+          <input
+            ref={searchInputRef}
+            id="session-search"
+            className="filter-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                const first = bodyRef.current.querySelector('.session-item');
+                if (first) { event.preventDefault(); first.focus(); }
+                return;
+              }
+              if (event.key !== 'Escape') return;
+              setQuery('');
+              event.currentTarget.blur();
+            }}
+            placeholder="제목 검색 ( / )"
+            aria-label="작업 제목 검색"
+            title="목록 안에서 제목으로 좁혀 보기 (/ 로 이동, ↓ 로 목록 이동). 작업·동작을 바로 찾으려면 Alt+P"
+          />
+        </div>
+        <div className="sidebar-summary" role="group" aria-label="상태 요약">
+          {SUMMARY_FILTERS.map((filter) => (
+            <button
+              key={filter.id}
+              type="button"
+              className={`summary-${filter.id} ${quickFilterCounts[filter.id] === 0 ? 'summary-zero' : ''}`}
+              aria-pressed={quickFilter === filter.id}
+              onClick={() => setQuickFilter(quickFilter === filter.id ? 'all' : filter.id)}
+              title={`${filter.hint}${quickFilter === filter.id ? ' (다시 누르면 전체 보기)' : ''}`}
+            >
+              <span className="summary-count">{quickFilterCounts[filter.id]}</span> {filter.label}
+            </button>
+          ))}
+          <button type="button" className="filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)} title="AI·분야·안 읽음·실패 필터 펼치기">
+            필터 {filtersOpen ? '▴' : '▾'}
+          </button>
+          <span className="stage-guide" tabIndex={0} role="img" aria-label={`작업 진행단계 ${STAGES.map(stage => stage.label).join(' → ')}`} title={`${STAGES.map(stage => stage.label).join(' → ')}\n${stageGuide}`}>ⓘ</span>
+        </div>
+        {filtersOpen && (
+          <div className="filter-panel">
+            <div className="sidebar-filter-row">
+              <select className="filter-provider" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)} aria-label="AI 필터" title="AI 필터">
+                <option value="">모든 AI</option>
+                {providers.map((provider) => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
+              </select>
+              <select className="filter-category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} aria-label="분야 필터" title="분야 필터. 고른 분야는 새 작업의 기본 분야도 됩니다">
+                <option value="">모든 분야</option>
+                {categoryButtons.map((category) => <option key={category.id} value={category.id}>{categoryLabel(categories, category.id)} ({categoryCounts[category.id]})</option>)}
+                {categoryFilter && !categoryButtons.some((category) => category.id === categoryFilter) && <option value={categoryFilter}>{categoryLabel(categories, categoryFilter)} (0)</option>}
+              </select>
+            </div>
+            <div className="quick-filters" role="group" aria-label="빠른 필터">
+              {EXTRA_FILTERS.map((filter) => (
+                <button key={filter.id} type="button" aria-pressed={quickFilter === filter.id} onClick={() => setQuickFilter(filter.id)} title={filter.hint}>
+                  {filter.label}
+                  {quickFilterCounts[filter.id] > 0 && ` ${quickFilterCounts[filter.id]}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {filterChips.length > 0 && (
+          <div className="filter-chips" aria-label="적용 중인 조건">
+            {filterChips.map((chip) => (
+              <button key={chip.key} type="button" className="filter-chip" onClick={chip.clear} title={`${chip.hint} 조건 해제`} aria-label={`${chip.hint} 조건 해제: ${chip.label}`}>
+                {chip.label} <span aria-hidden="true">✕</span>
+              </button>
+            ))}
+            <span className="filter-chips-count">{visible.length}개</span>
+            {filterChips.length > 1 && <button type="button" className="filter-chips-clear" onClick={clearAllFilters}>모두 해제</button>}
+          </div>
+        )}
+        {notice && <p className="sidebar-notice" role="status">{notice}</p>}
+        {selectMode && (
+          <BulkBar
+            sessions={sessions.filter((session) => picked.has(session.id))}
+            visible={visible}
+            onPickAll={() => setPicked(new Set(visible.map((session) => session.id)))}
+            onClear={() => setPicked(new Set())}
+            onKeep={(ids) => setPicked(new Set(ids))}
+            onExit={exitSelectMode}
+            onNotice={setNotice}
+          />
+        )}
+      </div>
+      {visible.length === 0
+        ? (
+          // 결과가 없으면 어떤 조건 때문인지 보여주고 조건별로 해제
+          <div className="sidebar-no-results" role="status">
+            <p>조건에 맞는 작업이 없습니다.</p>
+            <ul>
+              {normalizedQuery && (
+                <li>제목에 "{query.trim()}" 포함 <button type="button" onClick={() => setQuery('')}>검색어 지우기</button></li>
+              )}
+              {providerFilter && (
+                <li>AI: {providerFilter} <button type="button" onClick={() => setProviderFilter('')}>모든 AI</button></li>
+              )}
+              {categoryFilter && (
+                <li>분야: {categoryLabel(categories, categoryFilter)} <button type="button" onClick={() => setCategoryFilter('')}>모든 분야</button></li>
+              )}
+              {workspace && (
+                <li>프로젝트: {folderName(workspace)} <button type="button" onClick={() => onWorkspaceChange('')}>모든 프로젝트</button></li>
+              )}
+              {quickFilter !== 'all' && (
+                <li>{FILTER_LABELS[quickFilter]}만 보기 <button type="button" onClick={() => setQuickFilter('all')}>전체 보기</button></li>
+              )}
+            </ul>
+          </div>
+        )
+        : (
+          <>
+            {showCurrent && topSections.map((section) => <QuickSection key={section.id} section={section} ctx={rowContext} />)}
+            {showRecent && <QuickSection key={recentOpenCount} section={recentSection} ctx={rowContext} />}
+            {showTree && <>
+            <div className="tree-toolbar">
+              <span>분류</span>
+              <button type="button" onClick={() => setTreeCommand((previous) => ({ mode: 'auto', n: previous.n + 1 }))} title="실행 중·대기 작업이 있는 분류만 펼치고 나머지는 접습니다 (기본 상태)">진행 중만</button>
+              <button type="button" onClick={() => setTreeCommand((previous) => ({ mode: 'open', n: previous.n + 1 }))} title="모든 대분류·소분류를 펼칩니다">모두 펼치기</button>
+              <button type="button" onClick={() => setTreeCommand((previous) => ({ mode: 'close', n: previous.n + 1 }))} title="모든 대분류를 접습니다">모두 접기</button>
+              <button type="button" aria-pressed={selectMode} onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))} title="여러 작업을 골라 한 번에 완료 처리·보관·다시 시도 (Esc 로 끝내기)">{selectMode ? '선택 끝내기' : '여러 개 선택'}</button>
+            </div>
+            {tree.map(branch => <CategoryBranch key={`${workspace}:${branch.title}`} branch={branch} forceOpen={treeForceOpen} unseenIds={unseenIds} command={treeCommand}>
+              {branch.leaves.map(group => <div key={group.id} className="category-leaf">
+                <button type="button" className="link-button category-start" onClick={() => setCategoryFilter(group.categoryId)} title="이 분야를 새 작업 기본값으로 선택">분야 선택</button>
+                <SessionGroup group={group} ctx={rowContext} forceOpen={treeForceOpen} filtering={filtering} command={treeCommand} />
+              </div>)}
+            </CategoryBranch>)}
+            </>}
+          </>
+        )}
+    </div>
+  );
+}
+
+// 상태 개수 배지: 실행 중(●)·검토 필요(!)
+function StatusCounts({ sessions, unseenIds }) {
+  const running = sessions.filter(isRunningNow).length;
+  const review = sessions.filter((session) => isReviewNeeded(session, unseenIds.has(session.id))).length;
+  return (
+    <>
+      {running > 0 && <span className="count-running" title={`실행 중 ${running}개`}>● {running}</span>}
+      {review > 0 && <span className="count-review" title={`검토 필요 ${review}개`}>! {review}</span>}
+    </>
+  );
+}
+
+function CategoryBranch({ branch, forceOpen, unseenIds, command, children }) {
+  const sessions = branch.leaves.flatMap(leaf => leaf.sessions);
+  const [collapsed, setCollapsed] = useAutoCollapse(sessions.some(isInProgress), command);
+  const active = sessions.filter(session => !session.closed && !session.archived).length;
+  return <section className="category-branch"><h3><button type="button" className="group-toggle" aria-expanded={forceOpen || !collapsed} onClick={() => setCollapsed(!collapsed)}>{forceOpen || !collapsed ? '▾' : '▸'} {branch.title} <span className="count" title="미완료 작업 수">{active}</span><StatusCounts sessions={sessions} unseenIds={unseenIds} /></button></h3><div hidden={!forceOpen && collapsed}>{children}</div></section>;
+}
+
+// 완료 그룹의 상태 '완료' 작업(실패·중단·확인 대기 제외)을 한 번에 완료 처리. 두 번 눌러 확인
+function BulkComplete({ sessions }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!confirming) return undefined;
+    const timer = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+  if (sessions.length === 0 && !error) return null;
+  const run = async () => {
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
+    setBusy(true);
+    setError('');
+    const results = await Promise.allSettled(sessions.map((session) => api.completeSession(session.id)));
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    setBusy(false);
+    if (!failed) return;
+    setError(`${failed}개 실패`);
+    setTimeout(() => setError(''), 5000);
+  };
+  return (
+    <button
+      type="button"
+      className={`bulk-complete ${confirming ? 'confirming' : ''}`}
+      onClick={run}
+      disabled={busy || sessions.length === 0}
+      title={error || `상태가 '실행 종료' 인 ${sessions.length}개 작업을 완료 처리해 과거 기록으로 옮깁니다 (실패·중단·확인 대기는 제외)`}
+    >
+      {busy ? '처리 중…' : confirming ? `${sessions.length}개 완료 처리?` : error || `✓ 모두 완료 처리`}
+    </button>
+  );
+}
+
+// 다시 시도할 수 있는 작업 (서버 /retry 는 실패·중단만 받음). 완료 처리·보관한 기록은 실수로 다시 돌리지 않게 제외
+const canRetry = (session) => session.kind === 'single' && (session.status === 'failed' || session.status === 'stopped') && !session.closed && !session.archived;
+const BULK_ACTIONS = [
+  { id: 'complete', label: '✓ 완료 처리', done: '완료 처리', eligible: canComplete, run: (session) => api.completeSession(session.id) },
+  { id: 'hold', label: '‖ 보류', done: '보류', eligible: canHold, run: (session) => api.holdSession(session.id) },
+  { id: 'archive', label: '🗄 보관', done: '보관', eligible: (session) => !session.archived && canArchive(session), run: (session) => api.updateSession(session.id, { archived: true }) },
+  { id: 'retry', label: '↻ 다시 시도', done: '다시 시도', eligible: canRetry, run: (session) => api.retrySession(session.id), confirm: (count) => `실패·중단한 작업 ${count}개를 마지막 지시로 다시 실행합니다. 동시 실행 한도를 넘는 작업은 대기열로 들어가고, 실행마다 비용이 듭니다.` },
+];
+
+// 선택 모드 막대: 고른 작업 중 동작마다 해당하는 것만 처리 (버튼에 개수). 실패한 작업만 선택에 남김
+function BulkBar({ sessions, visible, onPickAll, onClear, onKeep, onExit, onNotice }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (action) => {
+    const targets = sessions.filter(action.eligible);
+    if (!targets.length || (action.confirm && !window.confirm(action.confirm(targets.length)))) return;
+    setBusy(true);
+    const results = await Promise.allSettled(targets.map(action.run));
+    setBusy(false);
+    const failed = targets.filter((_, index) => results[index].status === 'rejected');
+    const firstError = results.find((result) => result.status === 'rejected')?.reason?.message;
+    onNotice(failed.length
+      ? `${action.done} ${targets.length - failed.length}개 · 실패 ${failed.length}개${firstError ? ` (${firstError})` : ''}`
+      : `${targets.length}개 ${action.done}했습니다`);
+    onKeep(failed.map((session) => session.id));
+  };
+  return (
+    <div className="bulk-bar" role="group" aria-label="고른 작업 일괄 처리">
+      <div className="bulk-bar-row">
+        <strong>{sessions.length}개 선택</strong>
+        <button type="button" className="link-button" onClick={onPickAll} disabled={busy} title="지금 필터 조건에 맞는 작업을 모두 고릅니다 (더 보기로 접힌 기록 포함)">조건에 맞는 {visible.length}개 모두</button>
+        {sessions.length > 0 && <button type="button" className="link-button" onClick={onClear} disabled={busy}>선택 해제</button>}
+        <button type="button" className="link-button bulk-bar-exit" onClick={onExit} disabled={busy} title="선택 끝내기 (Esc)">끝내기</button>
+      </div>
+      <div className="bulk-bar-row">
+        {BULK_ACTIONS.map((action) => {
+          const count = sessions.filter(action.eligible).length;
+          return (
+            <button key={action.id} type="button" disabled={busy || count === 0} onClick={() => run(action)}
+              title={count ? `고른 작업 중 ${count}개에 적용됩니다` : '고른 작업 중 해당하는 작업이 없습니다'}>
+              {action.label} {count}
+            </button>
+          );
+        })}
+        {busy && <span className="form-hint" role="status">처리 중…</span>}
+      </div>
+    </div>
+  );
+}
+
+// 트리 위 고정 구역 (지금 실행 중 · 검토 필요). 행에는 소속 분야를 함께 보여줌
+function QuickSection({ section, ctx }) {
+  const { sessions, limit, flat, openOnShow } = section;
+  // openOnShow: 접힘을 저장하지 않아 보일 때(마운트)마다 펼친 채로 시작 (최근 작업 보기)
+  const [storedCollapsed, setStoredCollapsed] = useStoredState(`sidebar:section:${section.id}`, false);
+  const [shownCollapsed, setShownCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = openOnShow ? [shownCollapsed, setShownCollapsed] : [storedCollapsed, setStoredCollapsed];
+  const [expanded, setExpanded] = useState(false);
+  // flat: 하위 작업도 부모 아래로 옮기지 않고 받은 순서 그대로 한 줄씩 (↳ 표시)
+  const roots = flat ? sessions.map((session) => ({ session, subtasks: [] })) : nestSubtasks(sessions);
+  const shown = !limit || expanded ? roots : roots.filter((root, index) => index < limit || idsOf(root).includes(ctx.selectedSessionId));
+  const listId = `sidebar-section-${section.id}`;
+  return (
+    <section className={`session-group quick-section quick-section-${section.id}`}>
+      <h3>
+        <button type="button" className="group-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls={listId}>
+          {collapsed ? '▸' : '▾'} {section.title} <span className="count">{sessions.length}</span>
+        </button>
+      </h3>
+      <div id={listId} hidden={collapsed}>
+        {shown.map((root) => <SessionBranch key={root.session.id} {...root} ctx={ctx} showWhere />)}
+        {limit && roots.length > limit && (
+          <button type="button" className="more-records" onClick={() => setExpanded(!expanded)}>
+            {expanded ? '접기' : `${roots.length - shown.length}개 더 보기`}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SessionGroup({ group, ctx, forceOpen = false, filtering = false, command }) {
+  const { selectedSessionId, unseenIds } = ctx;
+  const { sessions } = group;
+  const [autoCollapsed, setCollapsed] = useAutoCollapse(sessions.some(isInProgress), command);
+  const [recordsOpen, setRecordsOpen] = useStoredState(`records-open:${group.id}`, false);
+  const collapsed = autoCollapsed && !forceOpen;
+
+  // 완료 처리·보관 기록은 최근 몇 개만 보이고 나머지는 '더 보기'. 고른 작업·안 읽은 결과는 항상 보임. 검색·필터 중에는 모두 보임
+  // 하위 작업은 부모 행에 묶여 다니며, 하위 작업 중 하나라도 진행 중이거나 고른·안 읽은 작업이면 부모도 기록으로 숨기지 않음
+  const roots = nestSubtasks(sessions);
+  const keepsRoot = (root) => idsOf(root).some((id) => id === selectedSessionId || unseenIds.has(id));
+  const isRecordRoot = (root) => isRecord(root.session) && root.subtasks.every(isRecord);
+  const records = roots.filter(isRecordRoot);
+  const keptRecords = new Set([...records.slice(0, RECORD_LIMIT), ...records.filter(keepsRoot)]);
+  const showAllRecords = recordsOpen || forceOpen || filtering;
+  const shown = showAllRecords ? roots : roots.filter((root) => !isRecordRoot(root) || keptRecords.has(root));
+  const hiddenRecords = roots.length - shown.length;
+
+  const listId = `session-group-${group.id}`;
+  return (
+    <section className="session-group">
+      <h3>
+        <button className="group-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls={listId} title={group.hint}>
+          {collapsed ? '▸' : '▾'} {group.title} <span className="count" title="미완료 / 전체 작업">{sessions.filter(session => !session.closed && !session.archived).length}/{sessions.length}</span><StatusCounts sessions={sessions} unseenIds={unseenIds} />
+        </button>
+        {group.bulkComplete && <BulkComplete sessions={sessions.filter((session) => session.status === 'completed' && !session.closed && !session.archived && !session.subtasksActive)} />}
+      </h3>
+      <div id={listId} hidden={collapsed}>
+        {sessions.length === 0 && <p className="session-group-empty">없음</p>}
+        {shown.map((root) => <SessionBranch key={root.session.id} {...root} ctx={ctx} />)}
+        {hiddenRecords > 0 && <button type="button" className="more-records" onClick={() => setRecordsOpen(true)}>기록 {hiddenRecords}개 더 보기</button>}
+        {recordsOpen && !forceOpen && !filtering && records.length > RECORD_LIMIT && <button type="button" className="more-records" onClick={() => setRecordsOpen(false)}>기록 접기</button>}
+      </div>
+    </section>
+  );
+}
+
+// 부모 작업 행 + 그 아래 들여쓴 하위 작업 행. 접어도 하위 작업을 고른 중이면 펼쳐 보임
+function SessionBranch({ session, subtasks, ctx, showWhere = false }) {
+  const [collapsed, setCollapsed] = useStoredState(`subtasks-collapsed:${session.id}`, false);
+  if (!subtasks.length) return <SessionRow session={session} ctx={ctx} showWhere={showWhere} />;
+  const open = !collapsed || subtasks.some((subtask) => subtask.id === ctx.selectedSessionId);
+  const fold = {
+    open,
+    total: subtasks.length,
+    done: subtasks.filter((subtask) => subtask.closed || subtask.status === 'completed').length,
+    toggle: () => setCollapsed(open),
+  };
+  const listId = `subtasks-${session.id}`;
+  return (
+    <>
+      <SessionRow session={session} ctx={ctx} showWhere={showWhere} fold={fold} />
+      {open
+        ? <div id={listId} className="subtask-list" role="group" aria-label={`${session.title} 하위 작업`}>
+          {subtasks.map((subtask) => <SessionRow key={subtask.id} session={subtask} ctx={ctx} nested />)}
+        </div>
+        : <button type="button" className="more-records subtask-more" onClick={fold.toggle} aria-expanded={false}>
+          ▸ 하위 작업 {subtasks.length}개 <StatusCounts sessions={subtasks} unseenIds={ctx.unseenIds} />
+        </button>}
+    </>
+  );
+}
+
+// 변경량(서버 summarize 의 changeStat = 작업 기록의 파일 수정 집계, 변경 파일 탭과 같은 기준)
+const changeStatText = (stat) => stat && `변경 파일 ${stat.files}개${stat.added + stat.removed > 0 ? ` · +${stat.added} −${stat.removed}줄` : ''}${stat.partial ? ' (일부 파일은 줄 수 모름)' : ''}`;
+
+// 변경량 미니 막대: 길이는 줄 수의 로그 비율(1000줄 이상이면 가득), 초록 추가·빨강 삭제. 줄 수를 모르면 빈 막대
+function ChangeBar({ stat }) {
+  if (!stat) return null;
+  const total = stat.added + stat.removed;
+  const fill = total ? Math.min(1, Math.log10(total + 1) / 3) * 100 : 0;
+  return (
+    <span className="session-change-bar" aria-hidden="true">
+      {total > 0 && <span className="added" style={{ width: `${(fill * stat.added) / total}%` }} />}
+      {total > 0 && <span className="removed" style={{ width: `${(fill * stat.removed) / total}%` }} />}
+    </span>
+  );
+}
+
+// 작업 한 줄: 왼쪽 상태 색 띠 + 진행단계 + 제목 + 오른쪽 보조 정보. 마우스를 올리면 고정·완료·보관 버튼, 우클릭하면 같은 메뉴
+// fold: 하위 작업이 있는 부모 행의 접기 상태, nested: 부모 아래 들여쓴 하위 작업 행
+function SessionRow({ session, ctx, showWhere = false, fold = null, nested = false }) {
+  const { selectedSessionId, unseenIds, onSelect, queueInfo, categories, now, actions, menuId, setMenuId, query, showProject, sessionsById, selectMode, picked, togglePick, finishedIds } = ctx;
+  const parentTitle = session.parentId ? sessionsById.get(session.parentId)?.title ?? '(지운 작업)' : '';
+  const selected = session.id === selectedSessionId;
+  const isPicked = selectMode && picked.has(session.id);
+  const progress = session.checklist?.length ? checklistProgress(session.checklist) : null;
+  const project = projectOf(session);
+  const where = categoryPath({ id: session.category, label: categoryLabel(categories, categoryOf(session)) });
+  const run = (action) => (event) => { event.stopPropagation(); setMenuId(null); action(session); };
+  return (
+    <div className="session-row" onContextMenu={(event) => { event.preventDefault(); setMenuId(menuId === session.id ? null : session.id); }}>
+      <button
+        className={`session-item session-item-one-line tone-${toneOf(session)} ${selected ? 'selected' : ''} ${isPicked ? 'picked' : ''} ${finishedIds?.has(session.id) ? 'just-finished' : ''}`}
+        style={{ '--category-color': sessionCategoryColor(categories, session) }}
+        data-session-id={session.id}
+        onClick={() => (selectMode ? togglePick(session.id) : onSelect(session.id))}
+        aria-current={selected ? 'page' : undefined}
+        aria-pressed={selectMode ? isPicked : undefined}
+        title={[
+          session.title,
+          parentTitle && `상위 작업: ${parentTitle}`,
+          fold && `하위 작업 ${fold.done}/${fold.total} 완료`,
+          [...new Set([stageLabel(session), session.subtasksActive ? `하위 작업 ${session.subtasksActive}개 진행 중` : STATUS_LABELS[session.status]])].join(' · '),
+          `${providerLabel(session.provider)} · ${formatRelative(session.updatedAt, now)} 갱신`,
+          progress?.total && `체크리스트 ${progress.done}/${progress.total}`,
+          changeStatText(session.changeStat),
+          project,
+          categoryLabel(categories, categoryOf(session)),
+          queueInfo(session),
+          session.nextAction && `이어할 일: ${session.nextAction}`,
+          '우클릭: 고정·완료 처리·보류·보관 · P: 고정',
+        ].filter(Boolean).join('\n')}
+      >
+        {/* 한 줄: 진행단계(맨 앞) + 제목. 끝난 작업은 응답 대기·완료 대기로 나눠 보이고, 응답 대기와 실패·중단·선행 실패는 단계 색으로 표시 */}
+        {selectMode && <span className="session-pick" aria-hidden="true">{isPicked ? '☑' : '☐'}</span>}
+        <StatusShape session={session} />
+        <span className={`session-stage ${waitKindOf(session) === 'reply' ? 'status status-waiting' : PROBLEM_STATUSES.has(session.status) ? `status status-${session.status}` : ''} ${session.status === 'running' ? 'stage-running' : ''}`}>
+          {stageLabel(session)}
+        </span>
+        {!session.closed && !session.archived && PROBLEM_STATUSES.has(session.status) && (
+          <span className={`session-attention status-${session.status}`}>{STATUS_LABELS[session.status]}</span>
+        )}
+        {awaitsApproval(session) && <span className="session-attention status-waiting" title="작업 화면에서 허용·거부">승인 요청</span>}
+        <span className="session-title">
+          {unseenIds.has(session.id) && <span className="unseen-dot" aria-label="안 읽은 결과" />}
+          {session.pinned && <span className="pin-mark" aria-label="고정됨">📌</span>}
+          {session.hubTask && <span className="hub-badge" title="허브 관리 작업">허브</span>}
+          {parentTitle && !nested && <span className="subtask-mark" aria-label="하위 작업">↳</span>}
+          <Highlight text={session.title} query={query} />
+        </span>
+        <span className="session-meta-extra">
+          {showWhere && <span className="session-where">{where.child || where.parent}</span>}
+          {fold && <span className={`session-subtasks ${fold.done === fold.total ? 'session-progress-done' : ''}`} aria-label={`하위 작업 ${fold.done}/${fold.total} 완료`}>⤷{fold.done}/{fold.total}</span>}
+          {session.untestedLogic && !session.closed && <span className="untested-badge" title={`테스트·확인 근거 없이 로직 파일 ${session.untestedLogic.count}개가 바뀌었습니다 (결과 탭 점검 참고)`} aria-label="테스트 근거 없는 로직 변경">테스트?</span>}
+          <ChangeBar stat={session.changeStat} />
+          {progress?.total > 0 && <span className={`session-progress ${progress.done === progress.total ? 'session-progress-done' : ''}`}>{progress.done}/{progress.total}</span>}
+          {showProject && <span className="project-tag" style={{ '--tag-hue': hueOf(project) }} aria-label={`프로젝트 ${folderName(project)}`}>{(folderName(project)[0] ?? '?').toUpperCase()}</span>}
+          <span className={`ai-dot ai-${session.provider}`} aria-label={providerLabel(session.provider)} />
+          <span className="session-time">{formatRelativeShort(session.updatedAt, now)}</span>
+        </span>
+      </button>
+      <div className="row-actions">
+        {fold && <button type="button" onClick={run(fold.toggle)} title={fold.open ? '하위 작업 접기' : '하위 작업 펼치기'} aria-label={fold.open ? '하위 작업 접기' : '하위 작업 펼치기'} aria-expanded={fold.open}>{fold.open ? '▾' : '▸'}</button>}
+        <button type="button" onClick={run(actions.togglePin)} title={session.pinned ? '고정 해제' : '목록 위에 고정 (P)'} aria-label={session.pinned ? '고정 해제' : '고정'} aria-pressed={Boolean(session.pinned)}>📌</button>
+        {canComplete(session) && <button type="button" onClick={run(actions.complete)} title="완료 처리" aria-label="완료 처리">✓</button>}
+        {canReopen(session) && <button type="button" onClick={run(actions.reopen)} title="완료 처리 취소" aria-label="완료 처리 취소">↩</button>}
+        {canHold(session) && <button type="button" onClick={run(actions.hold)} title="보류 (나중에 보류한 순서대로)" aria-label="보류">‖</button>}
+        {isHeld(session) && <button type="button" onClick={run(actions.unhold)} title="보류 해제" aria-label="보류 해제">▶</button>}
+        {canArchive(session) && <button type="button" onClick={run(actions.toggleArchive)} title={session.archived ? '보관 해제' : '보관'} aria-label={session.archived ? '보관 해제' : '보관'}>🗄</button>}
+      </div>
+      {menuId === session.id && (
+        <div className="row-menu" role="menu" aria-label={`${session.title} 작업 메뉴`}>
+          {fold && <button type="button" role="menuitem" onClick={run(fold.toggle)}>{fold.open ? '▾ 하위 작업 접기' : '▸ 하위 작업 펼치기'}</button>}
+          <button type="button" role="menuitem" onClick={run(actions.togglePin)}>{session.pinned ? '고정 해제' : '📌 목록 위에 고정'}</button>
+          {canComplete(session) && <button type="button" role="menuitem" onClick={run(actions.complete)}>✓ 완료 처리</button>}
+          {canReopen(session) && <button type="button" role="menuitem" onClick={run(actions.reopen)}>↩ 완료 처리 취소</button>}
+          {canHold(session) && <button type="button" role="menuitem" onClick={run(actions.hold)}>‖ 보류</button>}
+          {isHeld(session) && <button type="button" role="menuitem" onClick={run(actions.unhold)}>▶ 보류 해제</button>}
+          {canArchive(session) && <button type="button" role="menuitem" onClick={run(actions.toggleArchive)}>{session.archived ? '보관 해제' : '🗄 보관'}</button>}
+          <button type="button" role="menuitem" onClick={run(actions.copyTitle)}>제목 복사</button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,9 @@
+# 이 폴더는 git 저장소가 아니라 ripgrep(Claude 의 Grep·Glob, Codex 의 rg)이 .gitignore 를 쓰지 않음
+# 세션 기록·의존성·빌드 결과를 검색 대상에서 빼서 검색 결과로 맥락이 커지지 않게 함
+# 이 폴더 안을 조사해야 하면 rg --no-ignore 또는 경로를 직접 지정
+node_modules/
+data/
+web/dist/
+workspaces/
+# 코드그래프 색인 (PC 마다 따로 만드는 데이터)
+.codegraph/

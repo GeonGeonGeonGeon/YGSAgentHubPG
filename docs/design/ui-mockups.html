@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>YulGangProjectHub UI 디자인 시안</title>
+<!--
+  UI 디자인 시안 모음 (docs/ideas.md `UI 디자인 시안 (7차)`).
+  외부 파일·네트워크 없이 이 파일 하나로 열림. 실제 화면 코드(web/src)와는 무관한 정적 모형.
+-->
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0d10; color: #e8ebf0; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 14px; }
+.page { display: grid; grid-template-columns: 290px 1fr; height: 100vh; }
+.nav { border-right: 1px solid #23262d; overflow-y: auto; padding: 14px 10px; background: #111317; }
+.nav h1 { font-size: 15px; margin: 0 4px 4px; }
+.nav .sub { font-size: 12px; color: #8f98a8; margin: 0 4px 12px; }
+.picks { margin: 0 4px 12px; padding: 8px 10px; border: 1px solid #3b5f9c; border-radius: 8px; background: #172030; font-size: 12.5px; }
+.picks b { color: #6cb6ff; }
+.picks .row { display: flex; gap: 6px; margin-top: 6px; }
+.picks button, .viewbar button, .detail button { font: inherit; color: inherit; background: #22252d; border: 1px solid #353a45; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.picks button:hover, .viewbar button:hover, .detail button:hover { border-color: #6cb6ff; }
+.nav-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: #c9d0db; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nav-item:hover { background: #1b1e25; }
+.nav-item.on { background: #22324d; color: #fff; }
+.nav-item .no { width: 22px; color: #8f98a8; font-variant-numeric: tabular-nums; }
+.nav-item .nm { flex: 1; }
+.nav-item .star { color: #ffd866; }
+.nav-item .rec { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #23402c; color: #7fdc9b; }
+.content { overflow-y: auto; padding: 16px 22px 30px; }
+.viewbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12.5px; color: #8f98a8; }
+.viewbar .on { border-color: #6cb6ff; color: #fff; }
+.viewbar .spacer { flex: 1; }
+.detail { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: start; margin-bottom: 12px; }
+.detail h2 { margin: 0; font-size: 20px; }
+.detail h2 small { font-size: 13px; color: #8f98a8; font-weight: 400; margin-left: 8px; }
+.detail .concept { margin: 0; color: #c9d0db; }
+.detail ul { margin: 4px 0 0; padding-left: 18px; color: #aab3c2; font-size: 13px; }
+.detail .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.detail .meta span { padding: 1px 8px; border-radius: 10px; background: #1b1e25; border: 1px solid #2a2e37; color: #aab3c2; }
+.detail .pick.on { background: #3a3218; border-color: #ffd866; color: #ffd866; }
+.frame { position: relative; overflow: hidden; border-radius: 10px; box-shadow: 0 6px 30px rgba(0,0,0,.5); }
+.frame > .mock { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.cell { cursor: pointer; border: 1px solid #23262d; border-radius: 10px; padding: 8px; background: #111317; }
+.cell:hover { border-color: #6cb6ff; }
+.cell .cap { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.cell .cap .star { color: #ffd866; margin-left: auto; }
+.cell .frame { box-shadow: none; }
+.help { font-size: 12px; color: #6b7280; margin-top: 10px; }
+
+/* ───────── 모형 공통: 변수만 바꿔 테마를 바꿈 ───────── */
+.mock {
+  --bg: #15171c; --side: #1b1e25; --s1: #22252d; --s2: #1b1f27; --s3: #2a2e37;
+  --line: #353a45; --line2: #2a2e37; --text: #e8ebf0; --muted: #aab3c2; --dim: #8f98a8;
+  --accent: #6cb6ff; --primary: #2d4a7a; --primary-line: #3b5f9c; --on-primary: #e8ebf0; --sel: #22324d;
+  --run: #6cb6ff; --ok: #57c27a; --bad: #f06c6c; --warn: #c9a94a; --wait: #4fc1c9; --unseen: #ffd866;
+  --claude: #6cb6ff; --codex: #6cb6ff; --user-msg: #1c2638;
+  --code: #111317; --codetext: #d6dbe4;
+  --radius: 6px; --shadow: none; --font: 'Segoe UI', 'Malgun Gothic', sans-serif; --mono: 'D2Coding', Consolas, monospace; --head-font: var(--font);
+  --rowpad: 5px 8px; --rowfs: 13px; --sidegap: 8px;
+  width: 1280px; height: 760px; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.5;
+}
+.mock * { box-sizing: border-box; }
+.m-body { flex: 1; display: flex; min-height: 0; }
+.m-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.m-side { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; gap: var(--sidegap); padding: 12px; background: var(--side); border-right: 1px solid var(--line2); overflow: hidden; }
+.m-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.m-panel { width: 300px; flex-shrink: 0; padding: 12px; background: var(--side); border-left: 1px solid var(--line2); overflow: hidden; }
+.m-brand { display: flex; align-items: center; justify-content: space-between; font-family: var(--head-font); }
+.m-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--s1); color: var(--text); font-size: 12px; white-space: nowrap; }
+.m-btn.pri { background: var(--primary); border-color: var(--primary-line); color: var(--on-primary); }
+.m-btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.m-input { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--s1); color: var(--dim); font-size: 12px; }
+.m-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { padding: 1px 9px; border: 1px solid var(--line); border-radius: 12px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.chip.on { border-color: var(--accent); color: var(--text); }
+.chip.bad { border-color: var(--bad); color: var(--bad); }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+.m-sec { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--dim); letter-spacing: .03em; }
+.m-row { display: flex; align-items: center; gap: 8px; padding: var(--rowpad); border-radius: var(--radius); font-size: var(--rowfs); }
+.m-row .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-row .meta { font-size: 11px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m-row.sel { background: var(--sel); }
+.m-row.unseen { box-shadow: inset 0 0 0 1px var(--unseen); }
+.m-tree { padding: 1px 0 1px 10px; font-size: 12.5px; color: var(--muted); }
+.m-tree em { font-style: normal; color: var(--dim); font-size: 11px; margin-left: 4px; }
+.m-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.m-icons { display: flex; gap: 4px; }
+.m-icons span { flex: 1; text-align: center; padding: 4px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--s1); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: var(--dim); }
+.dot.running { background: var(--run); } .dot.review { background: var(--wait); } .dot.failed { background: var(--bad); }
+.dot.waiting { background: var(--warn); } .dot.queued { background: var(--dim); } .dot.done { background: var(--ok); }
+.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.m-head { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line2); }
+.m-title { flex: 1; font-size: 18px; font-weight: 600; font-family: var(--head-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { padding: 0 8px; border: 1px solid currentColor; border-radius: 10px; font-size: 11px; white-space: nowrap; }
+.badge.run { color: var(--run); } .badge.ok { color: var(--ok); } .badge.bad { color: var(--bad); } .badge.wait { color: var(--wait); }
+.m-caption { padding: 4px 20px 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.m-stages { display: flex; align-items: center; gap: 6px; padding: 8px 20px; font-size: 12px; color: var(--muted); }
+.st { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.st i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.st.done i { background: var(--ok); }
+.st.cur { color: var(--text); }
+.st.cur i { background: var(--run); box-shadow: 0 0 0 3px color-mix(in srgb, var(--run) 30%, transparent); }
+.sep { flex: 0 0 22px; height: 2px; background: var(--line); }
+.sep.done { background: var(--ok); }
+.ckdots { display: inline-flex; gap: 3px; margin-left: 12px; }
+.ckdots i { width: 14px; height: 6px; border-radius: 2px; background: var(--line); }
+.ckdots i.done { background: var(--ok); } .ckdots i.cur { background: var(--run); }
+.m-banner { display: flex; align-items: center; gap: 8px; margin: 6px 20px 0; padding: 7px 12px; border: 1px solid; border-radius: var(--radius); font-size: 12.5px; }
+.m-banner .grow { flex: 1; }
+.m-banner.warn { border-color: #6b5a2a; background: #221e14; color: #f0d79a; }
+.m-banner.bad { border-color: #7a3434; background: #221416; color: #f0a0a0; }
+.m-banner.info { border-color: #3b5f9c; background: #172030; color: #cfe3ff; }
+.m-scroll { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 12px 20px; position: relative; }
+.m-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: calc(var(--radius) + 2px); background: var(--s2); box-shadow: var(--shadow); }
+.m-card h4 { margin: 0 0 6px; font-size: 14px; font-family: var(--head-font); }
+.m-card p { margin: 0 0 6px; font-size: 13px; }
+.m-files { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.m-files .f { display: flex; gap: 10px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.m-files .f b { flex: 1; font-weight: 400; color: var(--text); }
+.add { color: var(--ok); } .del { color: var(--bad); }
+.m-ev { font-size: 13px; }
+.m-ev.user { align-self: flex-end; max-width: 75%; padding: 8px 12px; border-radius: var(--radius); background: var(--user-msg); }
+.m-ev.tool { padding: 6px 10px; border-radius: var(--radius); background: var(--s1); color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.m-code { padding: 8px 12px; border-radius: var(--radius); background: var(--code); color: var(--codetext); font-family: var(--mono); font-size: 12px; white-space: pre; line-height: 1.55; }
+.m-code .a { color: #7fdc9b; background: rgba(87,194,122,.12); display: block; }
+.m-code .d { color: #f0a0a0; background: rgba(240,108,108,.12); display: block; }
+.m-composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--line2); }
+.m-composer .ta { flex: 1; height: 54px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--s1); color: var(--dim); font-size: 13px; }
+.m-tabs { display: flex; gap: 2px; margin: -12px -12px 10px; padding: 0 8px; border-bottom: 1px solid var(--line2); }
+.m-tab { padding: 9px 8px 7px; border-bottom: 2px solid transparent; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.m-tab.on { border-color: var(--accent); color: var(--text); }
+.ck { --c: var(--line); display: flex; align-items: center; gap: 8px; margin: 4px 0; padding: 6px 8px; border-left: 3px solid var(--c); border-radius: 4px; background: var(--s1); font-size: 12.5px; }
+.ck .n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--c); color: var(--bg); font-size: 10px; font-weight: 700; }
+.ck.done { --c: var(--ok); } .ck.cur { --c: var(--run); }
+.ck.todo .n { color: var(--muted); }
+.ck .s { margin-left: auto; font-size: 11px; color: var(--c); }
+.ck.todo .s { color: var(--dim); }
+.note { position: absolute; z-index: 9; padding: 3px 9px; border-radius: 4px; background: #ffd866; color: #1a1a1a; font-size: 12px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.45); white-space: nowrap; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; }
+.spacer { flex: 1; }
+.kbd { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+/* 2 페이퍼 워크벤치 */
+.th-paper { --bg: #f6f1e7; --side: #efe8da; --s1: #fffdf8; --s2: #fffdf8; --s3: #e9e1d0; --line: #ddd3bf; --line2: #e6dece;
+  --text: #2b2a27; --muted: #5f5a50; --dim: #8a8475; --accent: #0f8b8d; --primary: #0f8b8d; --primary-line: #0c7476; --on-primary: #fff; --sel: #dcebe8;
+  --run: #2f6fd6; --ok: #2f8f5b; --bad: #c8453b; --warn: #b7862b; --wait: #0f8b8d; --unseen: #e0a020; --user-msg: #e6efe9;
+  --shadow: 0 1px 2px rgba(60,50,30,.08); --radius: 8px; }
+.th-paper .m-card p { line-height: 1.75; }
+.th-paper .m-banner.warn { background: #fbf1d9; border-color: #e4c98a; color: #7a5a12; }
+.th-paper .m-banner.bad { background: #fbe4e1; border-color: #e7a59e; color: #8e2c23; }
+.th-paper .m-banner.info { background: #e3f1f1; border-color: #9fcfd0; color: #0c5f61; }
+/* 3 미드나이트 레이어 */
+.th-mid { --bg: #0e1014; --side: #13161c; --s1: #1b1f27; --s2: #191d24; --s3: #232833; --line: rgba(255,255,255,.07); --line2: transparent;
+  --accent: #7aa2ff; --primary: #3d5bd9; --primary-line: #3d5bd9; --on-primary: #fff; --sel: #1f2636; --run: #7aa2ff; --user-msg: #1d2433;
+  --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.28); }
+.th-mid .m-side, .th-mid .m-panel { box-shadow: 0 0 0 1px rgba(255,255,255,.03); }
+.th-mid .m-main { background: linear-gradient(180deg, #11141a, #0e1014); }
+.th-mid .m-head { background: #13161c; }
+.th-mid .m-composer { background: #13161c; }
+.th-mid .ck { background: #191d24; border-left-width: 0; box-shadow: inset 3px 0 0 var(--c); }
+/* 13 AI 정체성 색 */
+.th-ai { --claude: #e8925a; --codex: #3fb68b; }
+/* 16 타이포 정비 */
+.th-type { --font: 'Pretendard', 'Pretendard Variable', 'Malgun Gothic', sans-serif; --mono: 'D2Coding', 'JetBrains Mono', Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: -.005em; }
+.th-type .m-title { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.th-type .m-card h4 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.th-type .m-card p, .th-type .m-ev { font-size: 15px; }
+.th-type .m-row { font-size: 13px; } .th-type .m-row .meta, .th-type .m-sec { font-size: 12px; }
+/* 17 묵향 */
+.th-ink { --bg: #12110f; --side: #181613; --s1: #221f1b; --s2: #1d1a17; --s3: #2b2721; --line: #3a332a; --line2: #2a251f;
+  --text: #ece4d4; --muted: #b3a690; --dim: #8a7f6c; --accent: #c2412d; --primary: #8f2a1d; --primary-line: #b23a29; --on-primary: #f6eadb; --sel: #2e231c;
+  --run: #d9a35a; --ok: #8bb07a; --bad: #d65a45; --warn: #d9a35a; --wait: #9bb8b0; --unseen: #e3b45d; --user-msg: #2a221c;
+  --code: #0d0c0b; --head-font: 'Noto Serif KR', 'Batang', 'Gungsuh', serif; --radius: 3px;
+  background: radial-gradient(ellipse at 70% 10%, #1d1b18 0%, #12110f 60%), #12110f; }
+.th-ink .m-card { background-image: repeating-linear-gradient(0deg, rgba(255,240,210,.018) 0 2px, transparent 2px 5px), repeating-linear-gradient(90deg, rgba(255,240,210,.012) 0 1px, transparent 1px 7px); border-color: #4a4034; }
+.th-ink .m-side { background-image: linear-gradient(90deg, transparent 96%, rgba(194,65,45,.12)); }
+.th-ink .m-title { letter-spacing: .02em; }
+.seal { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 2px solid #c2412d; border-radius: 3px; color: #e0563f; font-family: 'Batang', serif; font-size: 11px; line-height: 1; font-weight: 700; transform: rotate(-4deg); background: rgba(194,65,45,.1); writing-mode: vertical-rl; }
+.brush { height: 3px; margin: 0 20px; background: linear-gradient(90deg, transparent, #c2412d 8%, #8f2a1d 60%, transparent); opacity: .7; border-radius: 2px; }
+
+/* 4 상태 문법 */
+.g-ic { width: 14px; text-align: center; font-size: 12px; flex-shrink: 0; }
+.g-unseen { width: 7px; height: 7px; border-radius: 50%; background: var(--unseen); flex-shrink: 0; }
+.legend td { padding: 5px 6px; border-bottom: 1px solid var(--line2); font-size: 12px; vertical-align: middle; }
+.legend { border-collapse: collapse; width: 100%; }
+/* 6 레저 */
+.m-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.m-table th { padding: 6px 8px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 11px; font-weight: 500; text-align: left; }
+.m-table td { padding: 7px 8px; border-bottom: 1px solid var(--line2); white-space: nowrap; }
+.m-table tr.open > td { background: var(--s1); }
+.m-table td.num { text-align: right; color: var(--muted); }
+.mini { display: inline-flex; gap: 3px; vertical-align: middle; }
+.mini i { width: 16px; height: 4px; border-radius: 2px; background: var(--line); }
+.mini i.done { background: var(--ok); } .mini i.cur { background: var(--run); } .mini i.bad { background: var(--bad); }
+/* 7 밀도 */
+.d-compact { --rowpad: 2px 6px; --rowfs: 12px; --sidegap: 4px; }
+.d-comfy { --rowpad: 8px 10px; --rowfs: 14px; --sidegap: 12px; }
+/* 9 레일 */
+.rail { width: 58px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; background: #111317; border-right: 1px solid var(--line2); }
+.rail .ri { position: relative; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 9px; color: var(--muted); }
+.rail .ri.on { background: var(--sel); color: var(--text); }
+.rail .ri .bd { position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--unseen); color: #15171c; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.rail .ri .ld { position: absolute; bottom: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); border: 2px solid #111317; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--s1); border: 1px solid var(--line2); }
+.seg span { padding: 3px 10px; border-radius: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.seg span.on { background: var(--s3); color: var(--text); }
+/* 10 상단 바 */
+.topbar { display: flex; align-items: center; gap: 14px; height: 46px; padding: 0 16px; border-bottom: 1px solid var(--line2); background: #121419; font-size: 12.5px; }
+.crumb { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.crumb b { color: var(--text); font-weight: 500; }
+.searchbox { display: flex; align-items: center; gap: 8px; width: 300px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--s1); color: var(--dim); }
+.meter { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meter .bar { width: 36px; height: 5px; border-radius: 3px; background: var(--s3); overflow: hidden; }
+.meter .bar > span { display: block; height: 100%; background: var(--ok); }
+/* 11 포커스 */
+.strip { width: 46px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; background: var(--side); border-left: 1px solid var(--line2); color: var(--muted); font-size: 11px; }
+.strip.left { border-left: 0; border-right: 1px solid var(--line2); }
+.strip .vt { writing-mode: vertical-rl; padding: 6px 0; letter-spacing: .05em; }
+.strip .vt.on { color: var(--text); border-right: 2px solid var(--accent); }
+/* 12·13 허브 */
+.m-hub { flex: 1; display: flex; min-height: 0; }
+.m-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line2); }
+.m-pane:last-child { border-right: 0; }
+.m-pane-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line2); font-size: 13px; }
+.m-pane-head .role { color: var(--dim); font-size: 11.5px; }
+.m-pane-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.ava { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--s3); font-size: 11px; font-weight: 700; }
+.m-msg { padding: 8px 12px; border-radius: var(--radius); background: var(--s1); font-size: 13px; }
+.m-msg.user { background: var(--user-msg); }
+.m-msg.relay { background: transparent; border: 1px dashed var(--line); color: var(--muted); font-size: 12px; }
+.m-msg .who { display: block; margin-bottom: 2px; font-size: 11px; color: var(--dim); }
+.th-ai .claude .ava, .th-ai .ava.claude { background: var(--claude); color: #2a1406; }
+.th-ai .codex .ava, .th-ai .ava.codex { background: var(--codex); color: #06200f; }
+.th-ai .claude .m-pane-head { box-shadow: inset 0 3px 0 var(--claude); }
+.th-ai .codex .m-pane-head { box-shadow: inset 0 3px 0 var(--codex); }
+.th-ai .claude .m-msg.ai { border-left: 3px solid var(--claude); }
+.th-ai .codex .m-msg.ai { border-left: 3px solid var(--codex); }
+.th-ai .m-msg.relay.to-codex { border-color: var(--codex); color: var(--codex); }
+.th-ai .m-msg.relay.to-claude { border-color: var(--claude); color: var(--claude); }
+.pv { display: inline-flex; gap: 2px; }
+.pv i { width: 7px; height: 7px; border-radius: 2px; }
+.pv i.c { background: var(--claude); } .pv i.x { background: var(--codex); }
+/* 14 주의 칸 */
+.tray { margin: 0 20px; }
+.tray-pop { margin-bottom: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--s1); box-shadow: 0 8px 26px rgba(0,0,0,.45); overflow: hidden; }
+.tray-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line2); font-size: 12.5px; }
+.tray-item:last-child { border-bottom: 0; }
+.tray-item .lv { width: 4px; align-self: stretch; border-radius: 2px; }
+.tray-item .grow { flex: 1; }
+.tray-item small { display: block; color: var(--dim); font-size: 11.5px; }
+.tray-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid #6b5a2a; border-radius: 8px; background: #1f1b12; font-size: 12.5px; color: #f0d79a; }
+/* 15 타임라인 */
+.tl { position: relative; padding-left: 30px; }
+.tl::before { content: ''; position: absolute; left: 10px; top: 6px; bottom: 6px; width: 2px; background: var(--line2); }
+.tl-n { position: relative; margin-bottom: 10px; font-size: 13px; }
+.tl-n > .ico { position: absolute; left: -30px; top: 0; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--line); border-radius: 50%; background: var(--bg); font-size: 10px; color: var(--muted); }
+.tl-n.edit > .ico { border-color: var(--warn); color: var(--warn); }
+.tl-n.run > .ico { border-color: var(--ok); color: var(--ok); }
+.tl-n.err > .ico { border-color: var(--bad); color: var(--bad); }
+.tl-n.final > .ico { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.tl-n.read > .ico { border-color: var(--dim); }
+.tl-sub { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.tl-sub span { display: flex; gap: 8px; }
+.tl-time { color: var(--dim); font-size: 11px; margin-left: 6px; font-family: var(--font); }
+.final-card { border: 1px solid var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.mm { position: absolute; right: 6px; top: 12px; bottom: 12px; width: 8px; border-radius: 4px; background: var(--s1); }
+.mm i { position: absolute; left: 1px; right: 1px; height: 4px; border-radius: 2px; }
+/* 1 토큰 */
+.tok-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.tok-group h5 { margin: 0 0 6px; font-size: 12px; color: var(--dim); font-weight: 500; }
+.tok { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+.tok .sw { width: 26px; height: 18px; border-radius: 4px; border: 1px solid rgba(255,255,255,.12); flex-shrink: 0; }
+.tok code { font-family: var(--mono); color: var(--text); min-width: 150px; }
+.tok span { color: var(--dim); }
+/* 8 검토 데스크 */
+.desk { flex: 1; display: flex; min-height: 0; }
+.desk-list { width: 330px; flex-shrink: 0; padding: 10px; border-right: 1px solid var(--line2); display: flex; flex-direction: column; gap: 6px; }
+.desk-item { padding: 8px 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--s2); font-size: 13px; }
+.desk-item.on { border-color: var(--accent); background: var(--sel); }
+.desk-item small { display: block; color: var(--dim); font-size: 11.5px; }
+.desk-detail { flex: 1; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 10px; }
+.verdict { padding: 8px 12px; border-left: 3px solid var(--ok); border-radius: 4px; background: color-mix(in srgb, var(--ok) 10%, transparent); font-size: 12.5px; }
+.desk-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line2); }
+/* 5 조용한 라이브 */
+.live-line { display: flex; align-items: center; gap: 8px; margin: 6px 20px 0; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--run) 9%, transparent); font-size: 12.5px; }
+.live-line .ring { width: 9px; height: 9px; border-radius: 50%; background: var(--run); box-shadow: 0 0 0 0 var(--run); animation: ring 2s ease-out infinite; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--run) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+.toast { position: absolute; right: 18px; bottom: 90px; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--ok); border-radius: 8px; background: var(--s1); font-size: 12.5px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+@media (prefers-reduced-motion: reduce) { .pulse, .live-line .ring { animation: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="nav">
+    <h1>UI 디자인 시안</h1>
+    <p class="sub">현재 화면 + 17개 시안. 고른 시안에 ★ 를 표시하면 아래 번호 목록을 복사해 허브에 붙여 넣을 수 있습니다.</p>
+    <div class="picks" id="picks"></div>
+    <div id="navList"></div>
+  </nav>
+  <section class="content">
+    <div class="viewbar">
+      <button id="modeOne" class="on">하나씩 보기</button>
+      <button id="modeAll">전체 한눈에</button>
+      <span class="spacer"></span>
+      <span>← → 이동 · S 선택 · 모형은 정적 그림(실제 데이터 아님)</span>
+    </div>
+    <div id="view"></div>
+    <p class="help">파일 위치: docs/design/ui-mockups.html · 시안 설명 원문: docs/ideas.md `UI 디자인 시안 (7차)`</p>
+  </section>
+</div>
+<script>
+const ICONS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+  hub: '<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h6"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  game: '<rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r="1"/><circle cx="18" cy="13" r="1"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+};
+const ic = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+
+// ── 예시 데이터 ──
+const RUNNING = [
+  { t: '인벤토리 슬롯 드래그 버그 수정', s: 'running', m: '3분', sel: true, pv: 'c' },
+  { t: '퀘스트 보상 팝업 추가', s: 'queued', m: '대기 1' },
+];
+const REVIEW = [
+  { t: '스킬 쿨타임 UI 개선', s: 'review', m: '+84 −12', unseen: true, pv: 'cx' },
+  { t: '길드 창 레이아웃 정리', s: 'failed', m: '실패', pv: 'c' },
+  { t: 'NPC 대화 로그 저장', s: 'waiting', m: '질문', pv: 'c' },
+];
+const LABEL = { running: '실행 중', queued: '대기', review: '확인 필요', failed: '실패', waiting: '질문 대기', done: '완료' };
+
+function row(r, o = {}) {
+  if (o.grammar) {
+    const icon = { running: '<i class="dot running pulse"></i>', queued: '<span class="g-ic" style="color:var(--dim)">○</span>', review: '<span class="g-ic" style="color:var(--ok)">✓</span>', failed: '<span class="g-ic" style="color:var(--bad)">⚠</span>', waiting: '<span class="g-ic" style="color:var(--wait)">?</span>' }[r.s];
+    const meta = r.s === 'failed' ? '<span class="meta" style="color:var(--bad)">컴파일 오류</span>' : r.s === 'waiting' ? '<span class="meta" style="color:var(--wait)">답 필요</span>' : `<span class="meta">${r.m}</span>`;
+    return `<div class="m-row ${r.sel ? 'sel' : ''}">${icon}<span class="t">${r.t}</span>${meta}${r.unseen ? '<i class="g-unseen"></i>' : ''}</div>`;
+  }
+  const pulse = r.s === 'running' && !o.quiet ? ' pulse' : '';
+  const pv = o.ai && r.pv ? `<span class="pv">${r.pv.split('').map(k => `<i class="${k}"></i>`).join('')}</span>` : '';
+  return `<div class="m-row ${r.sel ? 'sel' : ''} ${r.unseen ? 'unseen' : ''}"><i class="dot ${r.s}${pulse}"></i><span class="t">${r.t}</span>${pv}<span class="meta">${r.m}</span></div>`;
+}
+function footer() {
+  return `<div class="m-foot"><span class="m-btn" style="justify-content:center">💬 허브 관리 대화</span><div class="m-icons"><span>🎮</span><span>📊</span><span>🛠</span><span>🔔</span></div></div>`;
+}
+function sidebar(o = {}) {
+  return `<aside class="m-side ${o.sideCls || ''}" ${o.sideStyle ? `style="${o.sideStyle}"` : ''}>
+    <div class="m-brand">${o.seal ? '<span class="seal">熱血</span>' : ''}<b>YulGangProjectHub</b><span class="m-btn pri">+ 새 작업</span></div>
+    <div class="m-input">작업 검색 ( / )</div>
+    <div class="m-chips">${['전체', '실행', '확인', '문제', '안 읽음'].map((c, i) => `<span class="chip ${i ? '' : 'on'}">${c}</span>`).join('')}</div>
+    <div class="m-sec"><span>▾ 실행 중</span><span>2</span></div>
+    ${RUNNING.map(r => row(r, o)).join('')}
+    <div class="m-sec"><span>▾ 검토 필요</span><span>3</span></div>
+    ${REVIEW.map(r => row(r, o)).join('')}
+    <div class="m-sec"><span>▾ 분야</span></div>
+    <div class="m-tree">▾ UI<div class="m-tree">▸ 인벤토리 <em>2</em></div><div class="m-tree">▸ 스킬 <em>1</em></div></div>
+    <div class="m-tree">▸ 전투 <em>4</em></div>
+    <div class="m-tree">▸ 데이터 테이블 <em>3</em></div>
+    ${o.footer === false ? '' : footer()}
+  </aside>`;
+}
+function stages(o = {}) {
+  const names = ['요청', '계획', '구현', '검증', '정리'];
+  const cur = 2;
+  let html = '';
+  names.forEach((n, i) => {
+    if (i) html += `<span class="sep ${i <= cur ? 'done' : ''}"></span>`;
+    const cls = i < cur ? 'done' : i === cur ? 'cur' : '';
+    html += `<span class="st ${cls}${i === cur && !o.quiet ? ' pulse' : ''}"><i></i>${n}</span>`;
+  });
+  const dots = ['done', 'done', 'cur', '', ''].map(c => `<i class="${c}${c === 'cur' && !o.quiet ? ' pulse' : ''}"></i>`).join('');
+  return `<div class="m-stages">${html}<span class="ckdots">${dots}</span><span style="margin-left:6px">체크 2/5</span></div>`;
+}
+const BANNERS = `
+  <div class="m-banner warn">⏳<span class="grow">헛돌기 감지: 4분째 같은 파일을 반복해서 읽고 있습니다</span><span class="m-btn">찌르기</span></div>
+  <div class="m-banner info">🔐<span class="grow">권한 요청: Bash <code>dotnet build</code></span><span class="m-btn pri">허용</span><span class="m-btn">거절</span></div>
+  <div class="m-banner bad">💰<span class="grow">비용 상한 $2.00 에 도달했습니다</span><span class="m-btn">상한 올리고 계속</span></div>`;
+function resultCard(extra = '') {
+  return `<div class="m-card ${extra}">
+    <h4>결과</h4>
+    <p>원인은 <b>OnEndDrag</b> 가 <b>OnDrop</b> 보다 먼저 호출될 때 슬롯 인덱스를 초기화하던 순서 문제였습니다. 드롭 대상 확정 뒤에 초기화하도록 바꾸고, 같은 슬롯에 다시 놓는 경우를 따로 처리했습니다.</p>
+    <div class="m-files">
+      <div class="f"><b>Assets/Scripts/UI/Inventory/InventorySlot.cs</b><span class="add">+18</span><span class="del">−6</span></div>
+      <div class="f"><b>Assets/Scripts/UI/Inventory/InventoryDragHandler.cs</b><span class="add">+7</span><span class="del">−2</span></div>
+    </div>
+  </div>`;
+}
+function logContent(o = {}) {
+  return `
+    <div class="m-ev user">인벤토리에서 아이템을 다른 슬롯으로 드래그하면 가끔 원래 자리로 돌아가는 문제 고쳐줘.</div>
+    <div class="m-ev tool">▸ 작업 과정 · 도구 9회 — Read InventorySlot.cs · Grep OnDrop · Edit ×3 · Bash dotnet build</div>
+    <div class="m-ev">드래그 종료 순서를 확인했습니다. EventSystem 이 OnEndDrag 를 먼저 보내는 경우가 있어 드롭 대상이 비어 있었습니다.</div>
+    ${resultCard(o.resultCls)}
+    <div class="m-ev tool" style="${o.ai ? 'border-left:3px solid var(--codex)' : ''}">Codex 검증 · 지적 1건 (같은 슬롯 재배치 시 수량 합치기 누락) → 반영됨</div>`;
+}
+function composer() {
+  return `<div class="m-composer"><div class="ta">추가 지시 입력 (Enter 보내기 · Shift+Enter 줄바꿈)</div><span class="m-btn pri">보내기</span></div>`;
+}
+function session(o = {}) {
+  return `<main class="m-main">
+    ${o.topbar || ''}
+    <div class="m-head">${o.seal ? '<span class="seal">修</span>' : ''}<span class="m-title">인벤토리 슬롯 드래그 버그 수정</span><span class="badge run">실행 중</span>${o.headExtra || ''}<span class="m-btn">완료</span><span class="m-btn ghost">⋯</span></div>
+    ${o.seal ? '<div class="brush"></div>' : ''}
+    ${o.caption === false ? '' : `<div class="m-caption">▶ InventorySlot.cs 의 OnDrop 처리 수정 중</div>`}
+    ${o.stages === false ? '' : stages(o)}
+    ${o.banners ?? BANNERS}
+    <div class="m-scroll">${o.content || logContent(o)}</div>
+    ${o.tray || ''}
+    ${composer()}
+  </main>`;
+}
+function panel(o = {}) {
+  const tabs = ['결과', '변경 파일', '체크리스트', '코드 지도', '참고'];
+  return `<aside class="m-panel">
+    <div class="m-tabs">${tabs.map((t, i) => `<span class="m-tab ${i === 2 ? 'on' : ''}">${t}</span>`).join('')}</div>
+    ${o.panelContent || `
+      <div style="font-size:12px;color:var(--dim);margin-bottom:6px">체크리스트 2/5</div>
+      <div class="ck done"><span class="n">1</span>원인 찾기<span class="s">완료</span></div>
+      <div class="ck done"><span class="n">2</span>드롭 순서 수정<span class="s">완료</span></div>
+      <div class="ck cur"><span class="n">3</span>같은 슬롯 재배치 처리<span class="s">진행 중</span></div>
+      <div class="ck todo"><span class="n">4</span>빌드 확인<span class="s">대기</span></div>
+      <div class="ck todo"><span class="n">5</span>Codex 검증<span class="s">대기</span></div>`}
+  </aside>`;
+}
+function app(o = {}) {
+  const main = o.main ?? session(o);
+  const right = o.panel === false ? '' : (o.panelHtml ?? panel(o));
+  return `<div class="mock ${o.cls || ''}"><div class="m-body">${o.side ?? sidebar(o)}${main}${right}</div>${o.notes || ''}</div>`;
+}
+const note = (text, x, y) => `<div class="note" style="left:${x}px;top:${y}px">${text}</div>`;
+
+// ── 허브 구역 ──
+function hubPane(who, o = {}) {
+  const isC = who === 'claude';
+  const msgs = isC ? `
+    <div class="m-msg user"><span class="who">사용자</span>작업 패널 변경 파일 탭에 정렬 옵션을 추가해줘.</div>
+    <div class="m-msg ai"><span class="who">Claude</span>WorkPanel.jsx 에 이름순·변경량순 정렬을 넣고 선택값을 저장하도록 했습니다. 안내서 3장 작업 패널 항목도 갱신했습니다.</div>
+    <div class="m-msg relay to-codex">→ Codex 에게 작업 검토 요청 (주고받기 1/5)</div>
+    <div class="m-msg ai"><span class="who">Claude</span>지적 2건 모두 반영했습니다. 정렬 값은 localStorage 에 저장하고 새 작업에서는 기본값으로 시작합니다.</div>`
+    : `
+    <div class="m-msg relay to-claude">← Claude 의 작업 검토 요청</div>
+    <div class="m-msg ai"><span class="who">Codex</span>지적 1: 새로고침하면 정렬 값이 초기화됩니다. 재현: 변경량순 선택 → F5.<br>지적 2: 파일이 0개일 때 정렬 버튼이 비활성으로 보이지 않습니다.</div>
+    <div class="m-msg ai"><span class="who">Codex</span>반영 확인했습니다. <code>npm run build</code> 통과.</div>`;
+  if (o.mini) {
+    return `<section class="m-pane ${who}" style="flex:0 0 ${o.mini}px">
+      <div class="m-pane-head"><span class="ava">X</span><b>Codex</b><span class="spacer"></span><span class="badge ok">대기</span></div>
+      <div class="m-pane-body" style="font-size:12px;color:var(--muted)">
+        <div class="m-msg ai" style="font-size:12px">마지막: 반영 확인, 빌드 통과</div>
+        <div>지적 2 · 반영 2</div>
+        <span class="m-btn" style="align-self:flex-start">펼치기 ⇤</span>
+      </div></section>`;
+  }
+  return `<section class="m-pane ${who}" style="flex:${o.flex || 1}">
+    <div class="m-pane-head"><span class="ava">${isC ? 'C' : 'X'}</span><b>${isC ? 'Claude' : 'Codex'}</b><span class="role">${isC ? '작업 · 구현' : '검증 · 피드백'}</span><span class="spacer"></span><span class="badge ${isC ? 'run' : 'ok'}">${isC ? '응답 중' : '대기'}</span></div>
+    <div class="m-pane-body">${msgs}</div>
+    <div class="m-composer"><div class="ta" style="height:40px">${isC ? 'Claude' : 'Codex'} 에게 보내기</div><span class="m-btn pri">보내기</span></div>
+  </section>`;
+}
+function hubMain(o = {}) {
+  return `<main class="m-main">
+    <div class="m-head"><span class="m-title">허브 관리 대화</span>${o.seg || ''}<span class="m-btn">빌드 + 서버 재시작</span></div>
+    <div class="m-hub">${o.panes}</div>
+  </main>`;
+}
+
+// ── 시안별 그림 ──
+const MOCKS = [
+  {
+    no: 0, name: '현재 화면', by: '기준',
+    concept: '지금 화면을 단순화해 그린 비교 기준입니다.',
+    changes: ['다크 단일 테마, styles.css 에 색 하드코딩 569곳', '경고 배너가 위아래로 쌓이고, 반복 점멸이 여러 곳', '아이콘은 이모지, 사이드바 아래에 단추 줄'],
+    level: '-', risk: '-',
+    render: () => app({}),
+  },
+  {
+    no: 1, name: '디자인 토큰 기반', by: 'Claude·Codex 공통', rec: true,
+    concept: '화면은 그대로 두고 색·간격·글자·모션 값을 변수로 모으는 선행 작업입니다.',
+    changes: ['하드코딩 색 569곳 → 변수 약 40개 (표면 4단·글자 3단·경계·강조·상태)', '간격·둥글기·글자 크기·모션 시간도 변수화', '이후 2·3·7·17 시안은 변수 값만 바꾸면 됨'],
+    level: '중', risk: '대량 치환이라 색 누락 가능 (화면 비교 점검 필요)',
+    render: () => {
+      const G = [
+        ['표면', [['--surface-0', '#15171c', '바탕'], ['--surface-1', '#1b1e25', '사이드바·패널'], ['--surface-2', '#22252d', '입력·카드'], ['--surface-3', '#2a2e37', '강조 표면']]],
+        ['글자', [['--text', '#e8ebf0', '본문'], ['--text-muted', '#aab3c2', '보조'], ['--text-dim', '#8f98a8', '흐림']]],
+        ['경계·강조', [['--border', '#353a45', '테두리'], ['--border-soft', '#2a2e37', '구분선'], ['--accent', '#6cb6ff', '링크·선택'], ['--primary', '#2d4a7a', '주 버튼']]],
+        ['상태', [['--status-running', '#6cb6ff', '실행'], ['--status-completed', '#57c27a', '완료'], ['--status-failed', '#f06c6c', '실패'], ['--status-stopped', '#c9a94a', '중단'], ['--status-waiting', '#4fc1c9', '대기'], ['--unseen', '#ffd866', '안 읽음']]],
+      ];
+      const groups = G.map(([h, list]) => `<div class="tok-group m-card"><h5>${h}</h5>${list.map(([n, v, d]) => `<div class="tok"><i class="sw" style="background:${v}"></i><code>${n}</code><span>${v} · ${d}</span></div>`).join('')}</div>`).join('');
+      const content = `
+        <div class="tok-grid">${groups}</div>
+        <div class="tok-grid">
+          <div class="m-card"><h5 style="margin:0 0 6px;font-size:12px;color:var(--dim)">크기·모션</h5>
+            <div class="tok"><code>--space-1…5</code><span>4 · 8 · 12 · 16 · 24 px</span></div>
+            <div class="tok"><code>--radius-s/m/l</code><span>4 · 6 · 10 px</span></div>
+            <div class="tok"><code>--text-xs…xl</code><span>12 · 13 · 15 · 18 · 22 px</span></div>
+            <div class="tok"><code>--motion-fast/slow</code><span>120 · 240 ms</span></div></div>
+          <div class="m-code"><span class="d">.checklist-item { background: #20242d; }</span><span class="a">.checklist-item { background: var(--surface-2); }</span><span class="d">.danger-button { color: #f06c6c; }</span><span class="a">.danger-button { color: var(--status-failed); }</span></div>
+        </div>`;
+      return app({ main: `<main class="m-main"><div class="m-head"><span class="m-title">styles.css 토큰 표</span><span class="badge ok">화면 변화 없음</span></div><div class="m-scroll">${content}</div></main>`, panel: false,
+        notes: note('하드코딩 569곳 → 변수 약 40개', 330, 68) });
+    },
+  },
+  {
+    no: 2, name: '페이퍼 워크벤치', by: 'Codex',
+    concept: '문서처럼 읽는 밝은 작업실. 크림 바탕·짙은 회색 본문·청록 강조.',
+    changes: ['결과 카드·Markdown 은 넓은 행간으로 읽기 위주', '코드·diff 는 어두운 별도 표면 유지', '다크와 전환 가능한 두 번째 테마로 추가'],
+    level: '중', risk: 'diff·오류 색 대비 점검 필요',
+    render: () => app({ cls: 'th-paper', content: logContent() + `<div class="m-code"><span class="d">-    slotIndex = -1;</span><span class="a">+    if (dropTarget == null) slotIndex = -1;</span></div>` }),
+  },
+  {
+    no: 3, name: '미드나이트 레이어', by: 'Claude',
+    concept: '다크는 유지하고, 테두리선 대신 표면 밝기 3단과 옅은 그림자로 영역을 나눕니다.',
+    changes: ['구분선·카드 테두리 대부분 제거, 깊이로 구분', '둥글기 10px, 강조색을 조금 더 보라 쪽 파랑으로', '카드 속 카드 중첩을 줄여 시선 정리'],
+    level: '중', risk: '낮음 (토큰 선행 시 값 교체 위주)',
+    render: () => app({ cls: 'th-mid' }),
+  },
+  {
+    no: 4, name: '상태 표현 규칙 통일', by: 'Codex', rec: true,
+    concept: '선택·실행·안 읽음·오류를 각각 한 가지 표현으로만 나타냅니다.',
+    changes: ['선택=배경, 실행=파랑 점(유일하게 깜빡임), 안 읽음=노랑 점, 오류=⚠ + 원인 글자', '지금은 선택·진행이 둘 다 파랑, 안 읽음은 노랑 테두리', '사이드바·홈·체크리스트·배지에 같은 규칙 적용'],
+    level: '중', risk: '낮음 (의미 혼동만 주의)',
+    render: () => app({ grammar: true, quiet: true, panelHtml: `<aside class="m-panel"><div class="m-tabs"><span class="m-tab on">상태 규칙표</span></div>
+      <table class="legend">
+        <tr><td style="width:24px"><span style="display:inline-block;width:18px;height:12px;border-radius:3px;background:var(--sel)"></span></td><td>선택</td><td style="color:var(--dim)">배경만</td></tr>
+        <tr><td><i class="dot running pulse"></i></td><td>실행 중</td><td style="color:var(--dim)">파랑 점 · 유일한 깜빡임</td></tr>
+        <tr><td><span class="g-ic" style="color:var(--dim)">○</span></td><td>대기</td><td style="color:var(--dim)">빈 원</td></tr>
+        <tr><td><span class="g-ic" style="color:var(--ok)">✓</span></td><td>확인 필요</td><td style="color:var(--dim)">초록 체크</td></tr>
+        <tr><td><i class="g-unseen"></i></td><td>안 읽음</td><td style="color:var(--dim)">행 끝 노랑 점</td></tr>
+        <tr><td><span class="g-ic" style="color:var(--bad)">⚠</span></td><td>실패</td><td style="color:var(--dim)">아이콘 + 원인 글자</td></tr>
+        <tr><td><span class="g-ic" style="color:var(--wait)">?</span></td><td>질문 대기</td><td style="color:var(--dim)">물음표 + 답 필요</td></tr>
+      </table>
+      <p style="font-size:12px;color:var(--dim)">색만으로 구분하지 않아 색약·흑백에서도 읽힘</p></aside>`,
+      notes: note('선택=배경 · 안 읽음=점 · 오류=아이콘+글자', 20, 300) }),
+  },
+  {
+    no: 5, name: '조용한 라이브', by: 'Codex',
+    concept: '흩어진 반복 점멸을 없애고, 지금 하는 일 한 줄만 살아 움직입니다.',
+    changes: ['단계 점·체크 칸·목록 점의 점멸 제거 (지금 4곳 이상)', '현재 활동 줄 하나에만 잔물결 효과 + 경과 시간', '완료 같은 상태 전환은 짧은 알림 한 번'],
+    level: '하', risk: '낮음 (실행 중임을 덜 느낄 수 있음)',
+    render: () => app({ quiet: true, caption: false, banners: `<div class="live-line"><span class="ring"></span><b>InventorySlot.cs</b> 의 OnDrop 처리 수정 중<span class="spacer"></span><span style="color:var(--dim)">12초 전 · 도구 9회</span></div>`,
+      notes: note('움직이는 곳은 이 한 줄뿐', 640, 108) + `<div class="toast" style="right:330px">✓ 스킬 쿨타임 UI 개선 완료 <span style="color:var(--dim)">확인 필요</span></div>` }),
+  },
+  {
+    no: 6, name: '컴팩트 레저', by: 'Codex', rec: true,
+    concept: '홈 작업 카드를 열이 맞춰진 장부 행으로. 고른 행만 펼쳐 봅니다.',
+    changes: ['제목·상태·단계·최근 활동·체크·비용·시간을 열로 정렬', '선택한 행만 단계 막대와 체크리스트 펼침', '숫자는 고정폭, 한 화면에 작업 2배 이상'],
+    level: '중', risk: '펼침 행 키보드 접근성',
+    render: () => {
+      const rows = [
+        ['<i class="dot running pulse"></i>', '인벤토리 슬롯 드래그 버그 수정', 'UI › 인벤토리', '<span class="mini"><i class="done"></i><i class="done"></i><i class="cur"></i><i></i><i></i></span>', 'OnDrop 처리 수정 중', '2/5', '$0.62', '3:12', true],
+        ['<i class="dot review"></i>', '스킬 쿨타임 UI 개선', 'UI › 스킬', '<span class="mini"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="cur"></i></span>', '검증 통과 · 확인 필요', '5/5', '$0.84', '6:40'],
+        ['<i class="dot failed"></i>', '길드 창 레이아웃 정리', 'UI › 길드', '<span class="mini"><i class="done"></i><i class="done"></i><i class="bad"></i><i></i><i></i></span>', 'CS0246 컴파일 오류', '1/4', '$0.31', '2:05'],
+        ['<i class="dot waiting"></i>', 'NPC 대화 로그 저장', '데이터', '<span class="mini"><i class="done"></i><i class="cur"></i><i></i><i></i><i></i></span>', '저장 위치 질문', '0/3', '$0.12', '0:58'],
+        ['<i class="dot queued"></i>', '퀘스트 보상 팝업 추가', 'UI › 퀘스트', '<span class="mini"><i></i><i></i><i></i><i></i><i></i></span>', '대기 1번째', '-', '-', '-'],
+        ['<i class="dot done"></i>', '몬스터 스폰 테이블 검증', '데이터 테이블', '<span class="mini"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i></span>', '완료 · 2시간 전', '4/4', '$0.47', '4:21'],
+        ['<i class="dot done"></i>', '보스 패턴 타이밍 조정', '전투', '<span class="mini"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i></span>', '완료 · 어제', '6/6', '$1.10', '9:02'],
+      ];
+      const body = rows.map(r => `<tr class="${r[8] ? 'open' : ''}"><td>${r[0]}</td><td><b style="font-weight:${r[8] ? 600 : 400}">${r[1]}</b></td><td style="color:var(--dim)">${r[2]}</td><td>${r[3]}</td><td style="color:var(--muted)">${r[4]}</td><td class="num">${r[5]}</td><td class="num">${r[6]}</td><td class="num">${r[7]}</td></tr>` + (r[8] ? `<tr class="open"><td></td><td colspan="7" style="white-space:normal;padding-bottom:12px">${stages({}).replace('class="m-stages"', 'class="m-stages" style="padding:0 0 6px"')}<div class="m-chips"><span class="chip">✓ 원인 찾기</span><span class="chip">✓ 드롭 순서 수정</span><span class="chip on">▶ 같은 슬롯 재배치</span><span class="chip">빌드 확인</span><span class="chip">Codex 검증</span><span class="spacer"></span><span class="m-btn">작업 열기 →</span></div></td></tr>` : '')).join('');
+      const main = `<main class="m-main"><div class="m-head"><span class="m-title">진행 현황</span><div class="m-chips"><span class="chip on">전체 7</span><span class="chip">실행 1</span><span class="chip">확인 1</span><span class="chip bad">문제 1</span></div></div>
+        <div class="m-scroll"><table class="m-table"><tr><th></th><th>작업</th><th>분야</th><th>단계</th><th>최근 활동</th><th style="text-align:right">체크</th><th style="text-align:right">비용</th><th style="text-align:right">시간</th></tr>${body}</table></div></main>`;
+      return app({ main, panel: false });
+    },
+  },
+  {
+    no: 7, name: '밀도 전환', by: 'Claude',
+    concept: '설정에서 촘촘 / 보통 / 편안 을 고르면 간격과 글자 크기만 바뀝니다.',
+    changes: ['사이드바·로그·작업 패널이 함께 따라감', '좁은 노트북은 촘촘, 큰 모니터는 편안', '토큰(1) 이 있으면 변수 몇 개만 바꾸면 됨'],
+    level: '하', risk: '낮음',
+    render: () => {
+      const col = (cls, label) => `<div style="flex:1;display:flex;flex-direction:column;min-width:0"><div style="padding:8px 12px;font-size:12px;color:var(--dim)">${label}</div><div style="flex:1;display:flex;min-height:0">${sidebar({ sideCls: cls, sideStyle: 'width:100%;border-right:1px solid var(--line2)' })}</div></div>`;
+      return app({ side: '', main: `<main class="m-main" style="flex-direction:row">${col('d-compact', '촘촘 — 행 22px · 12px 글자')}${col('', '보통 (지금)')}${col('d-comfy', '편안 — 행 36px · 14px 글자')}</main>`, panel: false });
+    },
+  },
+  {
+    no: 8, name: '검토 데스크', by: 'Codex',
+    concept: '확인할 작업을 고르면 옆에 결과·근거·완료 버튼이 바로 보입니다.',
+    changes: ['홈의 확인 필요 목록 + 오른쪽 상세 (결과·Codex 판정·변경 파일)', 'J/K 로 넘기며 E 완료 · R 재지시 · A 보관', '아이디어 목록의 `검토 몰아보기 모드` 와 합쳐 구현 가능'],
+    level: '상', risk: '선택 상태·키보드 이동·좁은 화면',
+    render: () => {
+      const items = [
+        ['스킬 쿨타임 UI 개선', 'UI › 스킬 · 6분 · $0.84', true], ['몬스터 스폰 테이블 검증', '데이터 테이블 · 4분 · $0.47'], ['보스 패턴 타이밍 조정', '전투 · 9분 · $1.10'],
+      ];
+      const list = items.map(i => `<div class="desk-item ${i[2] ? 'on' : ''}">${i[0]}<small>${i[1]}</small></div>`).join('');
+      const detail = `<div class="desk-detail">
+        <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">스킬 쿨타임 UI 개선</b><span class="badge ok">검증 통과</span></div>
+        <div class="m-card"><h4>결과</h4><p>쿨타임 원형 게이지를 Image.fillAmount 로 바꾸고 남은 초를 가운데 표시했습니다. 0.5초 미만은 소수점 한 자리로 보여 줍니다.</p></div>
+        <div class="verdict">Codex 판정: 통과 · 지적 1건 반영 확인 (재사용 대기 중 툴팁 겹침)</div>
+        <div class="m-card"><h4>변경 파일 3</h4><div class="m-files">
+          <div class="f"><b>UI/Skill/SkillSlotView.cs</b><span class="add">+52</span><span class="del">−9</span></div>
+          <div class="f"><b>UI/Skill/CooldownGauge.cs</b><span class="add">+28</span><span class="del">−0</span></div>
+          <div class="f"><b>Prefabs/UI/SkillSlot.prefab</b><span class="add">+4</span><span class="del">−3</span></div></div></div>
+        <div class="desk-actions"><span class="m-btn pri">✓ 완료 <span class="kbd">E</span></span><span class="m-btn">재지시 <span class="kbd">R</span></span><span class="m-btn">보관 <span class="kbd">A</span></span><span class="spacer"></span><span class="m-btn">작업 열기 →</span></div>
+      </div>`;
+      return app({ main: `<main class="m-main"><div class="m-head"><span class="m-title">검토 데스크</span><span class="badge wait">확인 필요 3</span><span style="font-size:12px;color:var(--dim)"><span class="kbd">J</span>/<span class="kbd">K</span> 이동</span></div><div class="desk"><div class="desk-list">${list}</div>${detail}</div></main>`, panel: false });
+    },
+  },
+  {
+    no: 9, name: '컨텍스트 레일 + 선형 아이콘', by: 'Codex',
+    concept: '맨 왼쪽 아이콘 레일과 목록 영역을 나누고, 이모지를 같은 규격의 선 아이콘으로 바꿉니다.',
+    changes: ['레일: 홈·새 작업·검토(건수)·허브·통계·Unity(연결 점)·알림·설정', '목록은 `현재 작업 / 분야 탐색` 전환', '목록을 접어도 레일은 남아 이동 가능'],
+    level: '중', risk: '필터 기억·작업 이동 순서',
+    render: () => {
+      const rail = `<div class="rail">
+        <span class="ri on">${ic('home')}</span><span class="ri">${ic('plus')}</span><span class="ri">${ic('inbox')}<span class="bd">3</span></span><span class="ri">${ic('hub')}</span>
+        <span class="spacer"></span><span class="ri">${ic('chart')}</span><span class="ri">${ic('game')}<span class="ld"></span></span><span class="ri">${ic('bell')}</span><span class="ri">${ic('gear')}</span></div>`;
+      const list = `<aside class="m-side" style="width:260px">
+        <div class="seg"><span class="on">현재 작업</span><span>분야 탐색</span></div>
+        <div class="m-input">작업 검색 ( / )</div>
+        <div class="m-sec"><span>실행 중</span><span>2</span></div>${RUNNING.map(r => row(r)).join('')}
+        <div class="m-sec"><span>확인 필요</span><span>3</span></div>${REVIEW.map(r => row(r)).join('')}
+        <div class="m-sec"><span>오늘 끝남</span><span>2</span></div>${row({ t: '몬스터 스폰 테이블 검증', s: 'done', m: '2시간' })}${row({ t: '보스 패턴 타이밍 조정', s: 'done', m: '5시간' })}
+      </aside>`;
+      return app({ side: rail + list, notes: note('이모지 → 선 아이콘', 64, 14) });
+    },
+  },
+  {
+    no: 10, name: '상단 명령 바', by: 'Claude',
+    concept: '가운데 위 한 줄에 위치 경로·명령 검색·사용량을 둡니다.',
+    changes: ['`YulGangS › UI › 인벤토리 › 작업` 경로 (눌러서 상위로 이동)', '명령 팔레트 검색 칸 (Alt+P) 을 늘 보이게', 'Claude·Codex 사용량 미터를 위로 옮기고 사이드바 아래 단추 줄 제거'],
+    level: '중', risk: '낮음 (세로 공간 46px 사용)',
+    render: () => {
+      const bar = `<div class="topbar">
+        <span class="crumb">YulGangS <span>›</span> UI <span>›</span> 인벤토리 <span>›</span> <b>인벤토리 슬롯 드래그 버그 수정</b></span>
+        <span class="spacer"></span>
+        <span class="searchbox">${ic('search', 14)} 명령·작업 검색<span class="spacer"></span><span class="kbd">Alt+P</span></span>
+        <span class="meter">Claude 5h <span class="bar"><span style="width:42%"></span></span>42%</span>
+        <span class="meter">7d <span class="bar"><span style="width:18%"></span></span>18%</span>
+        <span class="meter">Codex 5h <span class="bar"><span style="width:12%"></span></span>12%</span>
+        <span style="color:var(--muted)">${ic('bell', 16)}</span><span style="color:var(--muted)">${ic('gear', 16)}</span>
+      </div>`;
+      return `<div class="mock"><div class="m-body">${sidebar({ footer: false })}<div class="m-col">${bar}<div class="m-body">${session({ banners: '' })}${panel()}</div></div></div></div>`;
+    },
+  },
+  {
+    no: 11, name: '포커스 캔버스', by: 'Codex',
+    concept: '로그·결과·코드를 읽을 때 양쪽을 접어 가운데에 공간을 몰아줍니다.',
+    changes: ['F 키 / 머리 단추로 집중 모드 켜고 끄기', '사이드바·작업 패널은 얇은 띠로 남아 탭 바로 열기', '켜기 전 폭·스크롤 위치를 기억해 복원'],
+    level: '중', risk: '패널 복원·포커스·스크롤 보존',
+    render: () => {
+      const left = `<div class="strip left">${ic('home', 16)}${ic('plus', 16)}${ic('inbox', 16)}<span class="spacer"></span>${ic('panel', 16)}</div>`;
+      const right = `<div class="strip"><span class="vt">결과</span><span class="vt">변경 파일</span><span class="vt on">체크리스트</span><span class="vt">코드 지도</span></div>`;
+      const content = resultCard() + `<div class="m-code">  public void OnDrop(PointerEventData e)
+  {
+      var source = DragContext.Current;
+<span class="d">-     slotIndex = -1;</span><span class="a">+     if (source == null || source.Slot == this) { ResetDrag(); return; }</span><span class="a">+     Swap(source.Slot, this);</span>      DragContext.Clear();
+  }</div>`;
+      return app({ side: left, panelHtml: right, banners: '', content, headExtra: '<span class="chip on">◧ 집중 모드 · F</span>' });
+    },
+  },
+  {
+    no: 12, name: '협업 스튜디오', by: 'Codex',
+    concept: '허브의 Claude·Codex 두 구역에 한쪽 집중 보기를 더합니다.',
+    changes: ['`분할 / Claude 집중 / Codex 집중` 전환', '집중 시 다른 쪽은 마지막 소식·지적 수만 보이는 좁은 칸', '좁은 화면에서는 탭 전환'],
+    level: '중', risk: '입력 초안·읽음 처리·자동 스크롤',
+    render: () => app({ main: hubMain({ seg: '<div class="seg"><span>분할</span><span class="on">Claude 집중</span><span>Codex 집중</span></div>', panes: hubPane('claude') + hubPane('codex', { mini: 220 }) }), panel: false }),
+  },
+  {
+    no: 13, name: 'AI 정체성 색', by: 'Claude',
+    concept: 'Claude=주황, Codex=초록을 허브·로그·목록·비용 어디서나 똑같이 씁니다.',
+    changes: ['허브 구역 머리 띠·아바타·말풍선 왼쪽 줄', '주고받기 줄은 받는 쪽 색 점선', '사이드바 행에 참여 AI 표식, 로그의 Codex 검증 줄도 초록'],
+    level: '하', risk: '낮음 (상태색과 겹치지 않게 채도 조정)',
+    render: () => app({ cls: 'th-ai', ai: true, main: hubMain({ seg: '<div class="seg"><span class="on">분할</span><span>Claude 집중</span><span>Codex 집중</span></div>', panes: hubPane('claude') + hubPane('codex') }), panel: false }),
+  },
+  {
+    no: 14, name: '주의 칸 통합', by: 'Claude',
+    concept: '쌓이는 경고 배너를 입력창 위 한 줄로 모으고, 눌러서 펼칩니다.',
+    changes: ['헛돌기·비용 상한·실패 진단·권한 요청·계획 승인을 우선순위로 정렬', '접힌 상태는 한 줄 (가장 급한 것 + 건수)', '대화 본문이 아래로 밀리지 않음'],
+    level: '중', risk: 'RunInterventions·TaskAutomationCards 구조 변경',
+    render: () => {
+      const tray = `<div class="tray">
+        <div class="tray-pop">
+          <div class="tray-item"><span class="lv" style="background:var(--bad)"></span><div class="grow">권한 요청: Bash <code>dotnet build</code><small>2분 전 · 응답 전까지 작업 멈춤</small></div><span class="m-btn pri">허용</span><span class="m-btn">거절</span></div>
+          <div class="tray-item"><span class="lv" style="background:var(--warn)"></span><div class="grow">비용 상한 $2.00 도달<small>지금 $2.04</small></div><span class="m-btn">상한 올리고 계속</span></div>
+          <div class="tray-item"><span class="lv" style="background:var(--dim)"></span><div class="grow">헛돌기 감지<small>4분째 InventorySlot.cs 반복 읽기</small></div><span class="m-btn">찌르기</span></div>
+        </div>
+        <div class="tray-bar">⚠ <b>확인할 것 3</b><span class="chip bad">권한 요청</span><span class="chip warn">비용 상한</span><span class="chip">헛돌기</span><span class="spacer"></span>접기 ▾</div>
+      </div>`;
+      return app({ banners: '', tray, notes: note('배너 3개 → 한 줄 칸', 560, 440) });
+    },
+  },
+  {
+    no: 15, name: '로그 타임라인', by: 'Claude',
+    concept: '도구 실행은 세로 타임라인으로, 최종 답변은 강조 카드로 구분합니다.',
+    changes: ['읽기·수정·실행·오류를 아이콘과 색으로 구분', '수정 줄에 +/− 변경량, 오류 줄은 접혀 있어도 보임', '오른쪽 미니맵 표식 색을 타임라인과 맞춤'],
+    level: '중', risk: '로그 미니맵 `:scope >` 구조와 맞춰야 함',
+    render: () => {
+      const content = `<div class="m-ev user">인벤토리에서 아이템을 다른 슬롯으로 드래그하면 가끔 원래 자리로 돌아가는 문제 고쳐줘.</div>
+        <div class="tl">
+          <div class="tl-n read"><span class="ico">R</span>코드 살펴보기 <span class="tl-time">0:00 – 0:41</span>
+            <div class="tl-sub"><span>Read InventorySlot.cs</span><span>Grep "OnDrop" Assets/Scripts/UI</span><span>Read InventoryDragHandler.cs</span></div></div>
+          <div class="tl-n edit"><span class="ico">✎</span>수정 <span class="tl-time">0:41 – 1:52</span>
+            <div class="tl-sub"><span>InventorySlot.cs <i class="add">+18</i> <i class="del">−6</i></span><span>InventoryDragHandler.cs <i class="add">+7</i> <i class="del">−2</i></span></div></div>
+          <div class="tl-n err"><span class="ico">✕</span>빌드 실패 — CS1061 'Slot' 정의 없음 <span class="tl-time">1:58</span></div>
+          <div class="tl-n run"><span class="ico">▶</span>다시 빌드 · 통과 <span class="tl-time">2:31</span></div>
+          <div class="tl-n final"><span class="ico">★</span><div class="m-card final-card"><h4>최종 답변</h4><p>드롭 대상 확정 뒤에 인덱스를 초기화하도록 바꾸고, 같은 슬롯 재배치를 따로 처리했습니다. 빌드 통과.</p></div></div>
+        </div>
+        <div class="mm"><i style="top:8%;background:var(--dim)"></i><i style="top:30%;background:var(--warn)"></i><i style="top:48%;background:var(--bad)"></i><i style="top:58%;background:var(--ok)"></i><i style="top:75%;background:var(--accent)"></i></div>`;
+      return app({ banners: '', content });
+    },
+  },
+  {
+    no: 16, name: '타이포 정비', by: 'Claude',
+    concept: 'Pretendard·D2Coding 을 로컬 번들로 넣고 글자 크기를 5단계로 정리합니다.',
+    changes: ['12 메타 · 13 보조 · 15 본문 · 18 소제목 · 22 화면 제목만 사용', '숫자는 고정폭 (비용·시간·변경량 열 맞춤)', '글꼴 파일은 web 에 포함, 외부 CDN 안 씀'],
+    level: '하', risk: '낮음 (글꼴 파일 약 1~2MB 추가)',
+    render: () => app({ cls: 'th-type', banners: '', panelHtml: `<aside class="m-panel"><div class="m-tabs"><span class="m-tab on">글자 단계</span></div>
+      <div style="font-size:22px;font-weight:700;letter-spacing:-.02em">22 화면 제목</div>
+      <div style="font-size:18px;font-weight:600">18 소제목 · 카드 제목</div>
+      <div style="font-size:15px">15 본문 · 결과 · 대화</div>
+      <div style="font-size:13px;color:var(--muted)">13 보조 · 목록 행 · 버튼</div>
+      <div style="font-size:12px;color:var(--dim)">12 메타 · 시간 · 배지</div>
+      <div class="m-card" style="margin-top:12px;font-variant-numeric:tabular-nums;font-size:13px">$0.62 · 3:12 · +18 −6<br>$10.48 · 11:07 · +184 −62</div>
+      <p style="font-size:12px;color:var(--dim)">Pretendard 가 설치돼 있지 않으면 이 미리보기는 맑은 고딕으로 보입니다.</p></aside>` }),
+  },
+  {
+    no: 17, name: '묵향 스킨', by: 'Claude (실험적)',
+    concept: 'YulGangS 분위기의 장식 테마. 먹색 바탕, 한지 질감, 붉은 낙관 강조.',
+    changes: ['제목은 명조 계열, 낙관(도장) 표식과 붓 획 구분선', '카드에 옅은 한지 결 무늬', '토큰(1) 위에 얹는 선택 테마라 기본 테마는 그대로'],
+    level: '중', risk: '장식 과다로 읽기 피로 가능 (선택 테마로만)',
+    render: () => app({ cls: 'th-ink', seal: true }),
+  },
+];
+
+// ── 화면 ──
+const W = 1280, H = 760;
+let cur = Number(localStorage.getItem('mockup-current') || 0);
+let mode = 'one';
+const picks = new Set(JSON.parse(localStorage.getItem('mockup-picks') || '[]'));
+const savePicks = () => localStorage.setItem('mockup-picks', JSON.stringify([...picks].sort((a, b) => a - b)));
+
+function frame(html, width) {
+  const k = Math.min(1, width / W);
+  return `<div class="frame" style="width:${W * k}px;height:${H * k}px">${html.replace('<div class="mock', `<div style="transform:scale(${k})" class="mock`)}</div>`;
+}
+function renderNav() {
+  document.getElementById('navList').innerHTML = MOCKS.map(m => `<button class="nav-item ${m.no === cur && mode === 'one' ? 'on' : ''}" data-no="${m.no}"><span class="no">${m.no}</span><span class="nm">${m.name}</span>${m.rec ? '<span class="rec">추천</span>' : ''}${picks.has(m.no) ? '<span class="star">★</span>' : ''}</button>`).join('');
+  const list = [...picks].sort((a, b) => a - b);
+  const text = list.length ? list.map(n => `${n}. ${MOCKS.find(m => m.no === n).name}`).join(', ') : '';
+  document.getElementById('picks').innerHTML = list.length
+    ? `선택한 시안 <b>${list.length}</b>개<div style="margin-top:4px">${text}</div><div class="row"><button id="copyPicks">복사</button><button id="clearPicks">모두 해제</button></div>`
+    : '아직 선택한 시안이 없습니다. 시안을 보고 <b>★ 이 시안 선택</b> 을 누르세요.';
+  const copy = document.getElementById('copyPicks');
+  if (copy) copy.onclick = () => {
+    const msg = `UI 디자인 시안 선택: ${text}`;
+    (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(() => { copy.textContent = '복사됨'; }, () => prompt('복사해서 붙여 넣으세요', msg));
+  };
+  const clear = document.getElementById('clearPicks');
+  if (clear) clear.onclick = () => { picks.clear(); savePicks(); render(); };
+}
+function render() {
+  localStorage.setItem('mockup-current', cur);
+  document.getElementById('modeOne').classList.toggle('on', mode === 'one');
+  document.getElementById('modeAll').classList.toggle('on', mode === 'all');
+  const view = document.getElementById('view');
+  const avail = view.clientWidth || (document.querySelector('.content').clientWidth - 44);
+  if (mode === 'one') {
+    const m = MOCKS.find(x => x.no === cur);
+    view.innerHTML = `<div class="detail">
+        <div><h2>${m.no}. ${m.name}<small>${m.by}</small></h2><p class="concept">${m.concept}</p>
+          <ul>${m.changes.map(c => `<li>${c}</li>`).join('')}</ul>
+          <div class="meta"><span>난이도 ${m.level}</span><span>위험: ${m.risk}</span>${m.rec ? `<span style="color:#7fdc9b">추천 순서 ${[1, 4, 6].indexOf(m.no) + 1}</span>` : ''}</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px">${m.no ? `<button class="pick ${picks.has(m.no) ? 'on' : ''}" id="pick">${picks.has(m.no) ? '★ 선택됨' : '☆ 이 시안 선택'}</button>` : ''}
+          <div style="display:flex;gap:6px"><button id="prev">← 이전</button><button id="next">다음 →</button></div></div>
+      </div>${frame(m.render(), avail)}`;
+    const pick = document.getElementById('pick');
+    if (pick) pick.onclick = () => togglePick(m.no);
+    document.getElementById('prev').onclick = () => move(-1);
+    document.getElementById('next').onclick = () => move(1);
+  } else {
+    const cellW = 340;
+    view.innerHTML = `<div class="grid">${MOCKS.map(m => `<div class="cell" data-no="${m.no}"><div class="cap"><b>${m.no}</b> ${m.name}${m.rec ? ' <span class="rec" style="font-size:10px;padding:0 5px;border-radius:8px;background:#23402c;color:#7fdc9b">추천</span>' : ''}${picks.has(m.no) ? '<span class="star">★</span>' : ''}</div>${frame(m.render(), cellW - 18)}</div>`).join('')}</div>`;
+    view.querySelectorAll('.cell').forEach(c => { c.onclick = () => { cur = Number(c.dataset.no); mode = 'one'; render(); window.scrollTo(0, 0); }; });
+  }
+  renderNav();
+}
+function move(d) { cur = (cur + d + MOCKS.length) % MOCKS.length; mode = 'one'; render(); }
+function togglePick(no) { if (!no) return; picks.has(no) ? picks.delete(no) : picks.add(no); savePicks(); render(); }
+document.getElementById('navList').addEventListener('click', e => { const b = e.target.closest('.nav-item'); if (b) { cur = Number(b.dataset.no); mode = 'one'; render(); } });
+document.getElementById('modeOne').onclick = () => { mode = 'one'; render(); };
+document.getElementById('modeAll').onclick = () => { mode = 'all'; render(); };
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea')) return;
+  if (e.key === 'ArrowRight') move(1);
+  else if (e.key === 'ArrowLeft') move(-1);
+  else if (e.code === 'KeyS' && mode === 'one') togglePick(cur);
+});
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+render();
+</script>
+</body>
+</html>

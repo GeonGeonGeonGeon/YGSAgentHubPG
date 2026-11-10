@@ -1,0 +1,92 @@
+{
+  "checklist-workflow": {
+    "server/checklist.js": "d89f4cbfd180",
+    "shared/workflow.js": "c9c7881251c3",
+    "web/src/TaskChecklist.jsx": "d28f53791600",
+    "web/src/TaskWorkflow.jsx": "2d02f27b8c96",
+    "web/src/checklist-model.js": "e8caaadf5e22"
+  },
+  "hub-chat": {
+    "server/index.js": "ef5d20052399",
+    "shared/hub-conversations.js": "8456a640cf33",
+    "web/src/HubPanes.jsx": "d5a7f15bfff7"
+  },
+  "review-changes": {
+    "scripts/git-rebase.js": "f2942db306e9",
+    "server/changes.js": "87a6a02385e2",
+    "server/commit.js": "0b589cf56246",
+    "server/rebase.js": "7ff9a0d94440",
+    "server/worktree.js": "526b526a18f7",
+    "web/src/DiffViewer.jsx": "96104c341002",
+    "web/src/PanelParts.jsx": "91d01edda12d",
+    "web/src/WorkPanel.jsx": "3ecbd7d9a381",
+    "web/src/panel-utils.js": "1bdbdbf964a2"
+  },
+  "server-core": {
+    "scripts/restart-server.js": "ab2964cb3fda",
+    "server/health.js": "71e6630b45d2",
+    "server/index.js": "8ccb2c04471a",
+    "server/office-extract.js": "6b68b9276574",
+    "server/updates.js": "115b278265ce"
+  },
+  "session-runner": {
+    "scripts/snapshot-hook.js": "a34af85bb28b",
+    "server/adapters/claude.js": "b4de47298751",
+    "server/adapters/codex.js": "0c892b91023e",
+    "server/auto-checks.js": "c22aa8128065",
+    "server/notify.js": "7ebe0d0e8f61",
+    "server/permission-mcp.js": "56d55144865f",
+    "server/permissions.js": "2ba7f7e5fac1",
+    "server/scheduler.js": "37faf6e6e44d",
+    "server/schedules.js": "c4eb2133cd9f",
+    "server/sessions.js": "88c7eeddfca3",
+    "server/snapshots.js": "1510dd1f1293",
+    "server/subtasks.js": "aad0c77e2a62",
+    "server/title.js": "d83f59797d9a",
+    "server/usage-guard.js": "df62d8de5e7d",
+    "shared/claude-models.js": "5827d811703c",
+    "shared/codex-models.js": "079379aa8dcf",
+    "shared/latest-models.js": "5f1090fd6445"
+  },
+  "usage-cost": {
+    "server/codex-cost.js": "fc967cdefe48",
+    "server/usage.js": "c90f281859f7",
+    "web/src/StatsPage.jsx": "1f2452496f1c",
+    "web/src/Usage.jsx": "95e9543eec04",
+    "web/src/shortcutUsage.js": "fe30ef0b5656"
+  },
+  "web-shell": {
+    "web/src/App.jsx": "d64ad0fcebdd",
+    "web/src/CommandPalette.jsx": "388c986d799b",
+    "web/src/HomePage.jsx": "dd39e4620a6e",
+    "web/src/ModelSelect.jsx": "2d80be729f62",
+    "web/src/NewSessionForm.jsx": "62c91b895962",
+    "web/src/ProjectSettings.jsx": "2f7cad0f89a1",
+    "web/src/SessionView.jsx": "2199b7959112",
+    "web/src/ShortcutHelp.jsx": "d5a3df2e0466",
+    "web/src/Sidebar.jsx": "248508847e1a",
+    "web/src/api.js": "afc4d356e194",
+    "web/src/attachments.jsx": "edffb9208007",
+    "web/src/customShortcuts.js": "3bfc9e305039",
+    "web/src/main.jsx": "11a288de6010",
+    "web/src/markdown.jsx": "857ebd4adf15",
+    "web/src/sessionActions.js": "8b667db4d657",
+    "web/src/templates.js": "ab5bb7e4259a",
+    "web/src/useModalFocus.js": "398f5cd0e4e3",
+    "web/src/util.js": "ec47c8961a33"
+  },
+  "yulgang-unity": {
+    "docs/YulGangS-guide.md": "ee729b2e4011",
+    "scripts/unity.js": "efb0403b3b93",
+    "server/codegraph.js": "ad748ac3b82e",
+    "server/unity-batch.js": "09a0203c2ecb",
+    "server/unity-batch/AgentHubBatchHost.cs": "b16ca4690716",
+    "server/unity-bridge.js": "65efe30e3fea",
+    "server/unity-mcp.js": "83ed81d8c33d",
+    "server/unity-scratch.js": "44356aba8496",
+    "server/unity-scratch/AgentScratch.template.cs": "227bd6ca5a91",
+    "server/yulgang.js": "3d0d124230b2",
+    "web/src/CategoriesEditor.jsx": "1f908881c4ef",
+    "web/src/UnityStatus.jsx": "96d5062ced83"
+  }
+}

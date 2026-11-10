@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>YulGangProjectHub UI 디자인 시안 2차 (50개)</title>
+<!--
+  UI 디자인 시안 2차 (docs/ideas.md `UI 디자인 시안 2차 (8차)`).
+  1차 시안(ui-mockups.html)·적용한 디자인 시스템·아이디어 목록과 겹치지 않는 새 시안 50개.
+  1~25 Codex, 26~50 Claude. 외부 파일·네트워크 없이 이 파일 하나로 열림. 실제 화면 코드와 무관한 정적 모형이며 배경은 지금 적용된 미드나이트 색.
+-->
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #08090c; color: #e6e9ef; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 14px; }
+.page { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+.nav { border-right: 1px solid #1d2028; overflow-y: auto; padding: 14px 10px; background: #0e1014; }
+.nav h1 { font-size: 15px; margin: 0 4px 4px; }
+.nav .sub { font-size: 12px; color: #8a93a3; margin: 0 4px 10px; line-height: 1.5; }
+.nav .grp { margin: 12px 4px 4px; font-size: 11px; color: #646c7a; letter-spacing: .04em; }
+.picks { margin: 0 4px 8px; padding: 8px 10px; border: 1px solid #4a66c9; border-radius: 8px; background: #141b30; font-size: 12.5px; line-height: 1.5; }
+.picks b { color: #7aa2ff; }
+.picks .row { display: flex; gap: 6px; margin-top: 6px; }
+button { font: inherit; color: inherit; background: #1c2029; border: 1px solid #2c313d; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: #7aa2ff; }
+.nav-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: #c9d0db; font-size: 13px; text-align: left; }
+.nav-item:hover { background: #181c23; }
+.nav-item.on { background: #1f2840; color: #fff; }
+.nav-item .no { width: 22px; color: #8a93a3; font-variant-numeric: tabular-nums; }
+.nav-item .nm { flex: 1; }
+.nav-item .by { font-size: 10px; color: #646c7a; }
+.nav-item .star { color: #ffd866; }
+.content { overflow-y: auto; padding: 16px 22px 30px; }
+.viewbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12.5px; color: #8a93a3; }
+.viewbar .on { border-color: #7aa2ff; color: #fff; }
+.viewbar .spacer { flex: 1; }
+.detail { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: start; margin-bottom: 12px; }
+.detail h2 { margin: 0; font-size: 20px; }
+.detail h2 small { font-size: 13px; color: #8a93a3; font-weight: 400; margin-left: 8px; }
+.detail .concept { margin: 4px 0 0; color: #c9d0db; line-height: 1.6; }
+.detail .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.detail .meta span { padding: 1px 8px; border-radius: 10px; background: #13161c; border: 1px solid #23262d; color: #a7b0bf; }
+.detail .pick.on { background: #3a3218; border-color: #ffd866; color: #ffd866; }
+.frame { position: relative; overflow: hidden; border-radius: 10px; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+.frame > .mock { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.cell { cursor: pointer; border: 1px solid #1d2028; border-radius: 10px; padding: 8px; background: #0e1014; }
+.cell:hover { border-color: #7aa2ff; }
+.cell .cap { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.cell .cap .star { color: #ffd866; margin-left: auto; }
+.cell .frame { box-shadow: none; }
+.help { font-size: 12px; color: #646c7a; margin-top: 10px; }
+
+/* ── 모형 공통 (미드나이트 토큰) ── */
+.mock { width: 720px; height: 400px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 16px;
+  background: #0e1014; color: #e6e9ef; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 13px; line-height: 1.5; }
+.mock * { box-sizing: border-box; }
+.mock .card { padding: 12px 14px; border-radius: 10px; background: #181c23; box-shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.22); }
+.mock .side { background: #13161c; }
+.mock .btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border: 1px solid #2c313d; border-radius: 6px; background: #1c2029; font-size: 12px; white-space: nowrap; }
+.mock .btn.pri { background: #3552c4; border-color: #3552c4; color: #fff; }
+.mock .btn.txt { background: none; border-color: transparent; color: #7aa2ff; padding: 4px 6px; }
+.mock .btn.danger { border-color: #7a3434; color: #f06c6c; background: none; }
+.mock .input { padding: 6px 10px; border: 1px solid #2c313d; border-radius: 6px; background: #1c2029; color: #a7b0bf; font-size: 12.5px; }
+.mock .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border: 1px solid #2c313d; border-radius: 12px; font-size: 11.5px; color: #a7b0bf; white-space: nowrap; }
+.mock .chip.on { border-color: #7aa2ff; color: #fff; background: #1f2840; }
+.mock .row { display: flex; align-items: center; gap: 8px; }
+.mock .col { display: flex; flex-direction: column; gap: 6px; }
+.mock .grow { flex: 1; min-width: 0; }
+.mock .end { justify-content: flex-end; }
+.mock .muted { color: #a7b0bf; } .mock .dim { color: #8a93a3; } .mock .faint { color: #646c7a; }
+.mock .xs { font-size: 11px; } .mock .sm { font-size: 12px; } .mock .lg { font-size: 18px; } .mock .xl { font-size: 22px; }
+.mock .b { font-weight: 600; }
+.mock .mono { font-family: 'D2Coding', Consolas, monospace; font-size: 12px; }
+.mock .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mock .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #8a93a3; }
+.mock .run { background: #7aa2ff; } .mock .ok { background: #57c27a; } .mock .bad { background: #f06c6c; } .mock .wait { background: #4fc1c9; } .mock .warn { background: #c9a94a; }
+.mock .t-run { color: #7aa2ff; } .mock .t-ok { color: #57c27a; } .mock .t-bad { color: #f06c6c; } .mock .t-warn { color: #e8c37a; }
+.mock .add { color: #57c27a; } .mock .del { color: #f06c6c; }
+.mock .code { padding: 8px 0; border-radius: 8px; background: #0b0d10; font-family: 'D2Coding', Consolas, monospace; font-size: 12px; line-height: 1.6; }
+.mock .code .l { display: flex; white-space: pre; padding: 0 12px; }
+.mock .code .n { width: 34px; color: #4b5260; text-align: right; margin-right: 12px; user-select: none; }
+.mock .code .a { background: rgba(87,194,122,.12); color: #9fe0b3; }
+.mock .code .d { background: rgba(240,108,108,.12); color: #f4a9a9; }
+.mock .code mark.a { background: rgba(87,194,122,.45); color: #fff; border-radius: 2px; }
+.mock .code mark.d { background: rgba(240,108,108,.45); color: #fff; border-radius: 2px; }
+.mock .bar { height: 5px; border-radius: 3px; background: #2c313d; overflow: hidden; }
+.mock .bar > i { display: block; height: 100%; background: #57c27a; }
+.mock kbd { padding: 0 5px; border: 1px solid #2c313d; border-radius: 4px; font-family: Consolas, monospace; font-size: 11px; color: #8a93a3; }
+.mock .note { position: absolute; z-index: 9; padding: 3px 9px; border-radius: 4px; background: #ffd866; color: #1a1a1a; font-size: 12px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.5); white-space: nowrap; }
+.mock .sep { height: 1px; background: rgba(255,255,255,.06); }
+.mock .tile { padding: 10px 12px; border: 1px solid #2c313d; border-radius: 10px; background: #13161c; }
+.mock .tile.on { border-color: #7aa2ff; background: #1f2840; }
+.mock table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.mock td, .mock th { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.06); text-align: left; font-size: 12.5px; }
+.mock th { color: #8a93a3; font-weight: 500; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="nav">
+    <h1>UI 디자인 시안 2차 · 50개</h1>
+    <p class="sub">1차 시안·적용한 디자인·아이디어 목록과 겹치지 않는 새 시안입니다. 1~25 Codex, 26~50 Claude. 마음에 드는 시안에 ★ 를 누르고 번호 목록을 복사해 허브에 붙여 넣으세요.</p>
+    <div class="picks" id="picks"></div>
+    <div id="navList"></div>
+  </nav>
+  <section class="content">
+    <div class="viewbar">
+      <button id="modeOne" class="on">하나씩 보기</button>
+      <button id="modeAll">전체 한눈에</button>
+      <span class="spacer"></span>
+      <span>← → 이동 · S 선택 · 해당 부분만 그린 정적 모형</span>
+    </div>
+    <div id="view"></div>
+    <p class="help">파일 위치: docs/design/ui-mockups-2.html · 목록 원문: docs/ideas.md `UI 디자인 시안 2차 (8차)` · 1차 시안: docs/design/ui-mockups.html</p>
+  </section>
+</div>
+<script>
+const note = (text, x, y) => `<div class="note" style="left:${x}px;top:${y}px">${text}</div>`;
+const codeLines = (lines) => `<div class="code">${lines.map(([n, t, c = '']) => `<div class="l ${c}"><span class="n">${n}</span>${t}</div>`).join('')}</div>`;
+const ring = (pct, size, color, track = '#2c313d', w = 6) => {
+  const r = (size - w) / 2, c = 2 * Math.PI * r;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${w}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${c * pct} ${c}"/></svg>`;
+};
+const AREAS = ['새 작업 폼', '작업 화면', '작업 패널', 'diff·파일 보기', '허브 대화', '통계·설정', '팔레트·대화 상자·알림', '빈 상태·로딩·오류', '접근성·키보드', '목록·레이아웃'];
+
+const MOCKS = [
+  // ───── Codex 1~25 ─────
+  { no: 1, by: 'Codex', area: '새 작업 폼', name: '정렬된 입력실', level: '중',
+    concept: '항목 이름은 왼쪽 고정 열, 입력은 오른쪽 열에 맞추고 요청 본문만 전체 폭을 씁니다. 눈이 위아래 한 줄로만 움직입니다.',
+    html: () => `<div class="card" style="display:grid;grid-template-columns:96px 1fr;gap:9px 14px;align-items:center">
+      <span class="dim sm" style="grid-column:1/-1">요청</span>
+      <div class="input" style="grid-column:1/-1;height:74px">인벤토리에서 아이템을 다른 슬롯으로 드래그하면 가끔 원래 자리로 돌아가는 문제 고쳐줘.</div>
+      <span class="dim sm">프로젝트</span><span class="input">YulGangS</span>
+      <span class="dim sm">분야 · 목적</span><span class="row"><span class="input grow">UI › 인벤토리 (자동)</span><span class="input">버그 수정</span></span>
+      <span class="dim sm">모델</span><span class="row"><span class="input grow">Claude Opus 5.5</span><span class="input">effort high</span></span>
+      <span class="dim sm">실행 방식</span><span class="row"><span class="chip on">Codex 검증</span><span class="chip">독립 작업 공간</span><span class="chip">Unity 연동</span></span>
+    </div><div class="row end"><span class="dim xs">Enter 실행 · Shift+Enter 줄바꿈</span><span class="btn pri">실행</span></div>` },
+  { no: 2, by: 'Codex', area: '새 작업 폼', name: '목적 선택 타일', level: '하',
+    concept: '작업 목적을 같은 크기의 타일로 펼쳐 이름과 짧은 설명을 위아래로 보여 줍니다. 드롭다운을 열지 않고 한눈에 고릅니다.',
+    html: () => `<div class="dim sm">이번 작업의 목적</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+      ${[['버그 수정', '재현 → 원인 → 최소 수정', 1], ['기능 추가', '설계 확인 후 구현'], ['리팩터', '동작 유지, 구조만 정리'], ['조사', '읽기 전용, 보고서만'], ['테스트', '테스트 작성·보강'], ['리뷰', '변경 검토·지적']].map(([t, d, on]) => `<div class="tile ${on ? 'on' : ''}"><div class="b">${t}</div><div class="dim xs">${d}</div></div>`).join('')}
+    </div>${note('타일 = 목적 + 한 줄 설명', 470, 20)}` },
+  { no: 3, by: 'Codex', area: '새 작업 폼', name: '첨부 선반', level: '하',
+    concept: '첨부를 파일명·종류·크기·제거 단추가 정렬된 낮은 행으로 보여 줍니다. 긴 이름은 두 줄까지 보입니다.',
+    html: () => `<div class="input" style="height:70px">스크린샷 보고 슬롯 겹침 고쳐줘</div><div class="card col" style="gap:0;padding:4px 0">
+      ${[['PNG', '#7aa2ff', 'inventory_slot_overlap_before_fix_2026-10-27_capture.png', '312 KB'], ['XLSX', '#57c27a', 'ItemTable_v14_balance_draft.xlsx', '84 KB · 본문 추출됨'], ['TXT', '#8a93a3', 'console_error.log', '6 KB']].map(([k, c, n, s]) => `<div class="row" style="padding:7px 12px;border-bottom:1px solid rgba(255,255,255,.05)"><span class="mono xs" style="width:42px;text-align:center;padding:2px 0;border-radius:4px;background:${c}22;color:${c}">${k}</span><span class="grow sm" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${n}</span><span class="dim xs" style="width:130px;text-align:right">${s}</span><span class="faint">✕</span></div>`).join('')}
+    </div><div class="row"><span class="btn">+ 파일 추가</span><span class="dim xs">붙여넣기·끌어놓기 가능</span></div>` },
+  { no: 4, by: 'Codex', area: '작업 화면', name: '제목 중심 머리말', level: '하',
+    concept: '작업 제목을 첫 줄에 단독으로 두고 상태·프로젝트·모델·비용은 둘째 줄에 모읍니다. 단추가 제목을 밀어내지 않습니다.',
+    html: () => `<div class="card col" style="gap:6px"><div class="xl b ell">인벤토리 슬롯 드래그 시 원래 자리로 돌아가는 버그 수정</div>
+      <div class="row"><span class="chip"><i class="dot run"></i>실행 중</span><span class="dim sm">YulGangS · UI › 인벤토리 · Claude Opus 5.5 · $0.62 · 3분</span><span class="grow"></span><span class="btn">변경 파일</span><span class="btn">복제</span><span class="btn danger">중단</span></div></div>
+      <div class="card dim sm">…작업 로그…</div>${note('1줄: 제목만 / 2줄: 정보 + 단추', 420, 6)}` },
+  { no: 5, by: 'Codex', area: '작업 화면', name: '편집된 보고서', level: '하',
+    concept: '결과 Markdown 의 제목·목록·코드 사이 여백을 구분하고 본문 폭을 약 70자로 제한해 긴 보고서를 읽는 리듬을 만듭니다.',
+    html: () => `<div class="card" style="flex:1"><div style="max-width:520px;margin:0 auto">
+      <div class="lg b" style="margin-bottom:10px">드래그 순서 문제를 고쳤습니다</div>
+      <div class="b sm t-run" style="margin:12px 0 4px">바꾼 점</div><div class="muted" style="line-height:1.75">OnEndDrag 가 OnDrop 보다 먼저 올 때 인덱스를 지우던 순서를 바꿨습니다. 같은 슬롯에 놓는 경우를 따로 처리했습니다.</div>
+      <div class="b sm t-run" style="margin:14px 0 4px">확인한 내용</div><div class="muted">· 빌드 통과 · 슬롯 교환 수동 확인</div>
+      <div class="code" style="margin-top:12px"><div class="l">if (source == null || source.Slot == this) return;</div></div></div></div>${note('본문 폭 제한 · 문단 간격', 20, 360)}` },
+  { no: 6, by: 'Codex', area: '작업 화면', name: '동작의 위계', level: '하',
+    concept: '주 동작 하나만 채운 단추, 보조 동작은 글자 단추, 중단처럼 되돌리기 어려운 동작은 간격을 두고 따로 둡니다.',
+    html: () => `<div class="card row"><span class="b grow">스킬 쿨타임 UI 개선</span><span class="btn pri">✓ 완료 처리</span><span class="btn txt">변경 파일</span><span class="btn txt">복제</span><span class="btn txt">⋯</span><span style="width:28px"></span><span class="btn danger">삭제</span></div>
+      <div class="row" style="gap:40px;margin-top:20px"><div class="col"><span class="btn pri">주 동작</span><span class="dim xs">한 화면에 하나</span></div><div class="col"><span class="btn txt">보조 동작</span><span class="dim xs">글자만</span></div><div class="col"><span class="btn danger">위험 동작</span><span class="dim xs">간격 두고 맨 끝</span></div></div>` },
+  { no: 7, by: 'Codex', area: '작업 패널', name: '이름이 보이는 탭', level: '중',
+    concept: '오른쪽 패널 탭을 두 줄 격자로 놓아 줄인 이름 대신 전체 이름을 보여 주고, 배지는 탭 오른쪽 끝 같은 자리에 둡니다.',
+    html: () => `<div class="side" style="width:340px;border-radius:10px;padding:10px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">
+      ${[['결과·검증', '③', 1], ['변경 파일', '12'], ['체크리스트', '2/5'], ['코드 지도', ''], ['같은 분야', '4'], ['프로젝트', '']].map(([t, b, on]) => `<div class="row" style="padding:6px 8px;border-radius:6px;${on ? 'background:#232836;' : ''}font-size:12px"><span class="grow ${on ? '' : 'muted'}">${t}</span><span class="faint xs">${b}</span></div>`).join('')}
+    </div><div class="sep" style="margin:8px 0"></div><div class="dim sm">…결과·검증 탭 내용…</div></div>` },
+  { no: 8, by: 'Codex', area: '작업 패널', name: '체크리스트 들여쓰기', level: '하',
+    concept: '항목·세부 단계·설명에 일정한 들여쓰기와 연결선을 주고 개수는 오른쪽 끝에 맞춥니다.',
+    html: () => `<div class="card" style="width:420px">${[['✓', '원인 찾기', '2/2', 't-ok'], ['▶', '드롭 순서 수정', '1/3', 't-run']].map(([s, t, c, cl]) => `<div class="row" style="padding:4px 0"><span class="${cl}">${s}</span><span class="grow">${t}</span><span class="dim xs">${c}</span></div>`).join('')}
+      <div style="margin-left:7px;padding-left:16px;border-left:1px solid #2c313d">${[['✓', 'OnEndDrag 순서 확인'], ['▶', 'OnDrop 에서 인덱스 초기화 이동'], ['○', '같은 슬롯 재배치 분기']].map(([s, t]) => `<div class="row sm" style="padding:3px 0;position:relative"><span style="position:absolute;left:-16px;top:12px;width:12px;border-top:1px solid #2c313d"></span><span class="dim">${s}</span><span class="muted">${t}</span></div>`).join('')}
+      <div class="xs faint" style="padding:2px 0 6px">완료 조건: 같은 슬롯에 놓아도 수량이 유지됨</div></div>
+      <div class="row" style="padding:4px 0"><span class="dim">○</span><span class="grow">빌드 확인</span><span class="dim xs">0/1</span></div></div>` },
+  { no: 9, by: 'Codex', area: '작업 패널', name: '파일명 우선 목록', level: '하',
+    concept: '파일명을 첫 줄에 굵게, 폴더 경로는 작은 둘째 줄로 나누고 변경량은 오른쪽 고정 열에 맞춥니다.',
+    html: () => `<div class="side" style="width:380px;border-radius:10px;padding:8px">${[['InventorySlot.cs', 'Assets/Scripts/UI/Inventory', 18, 6], ['InventoryDragHandler.cs', 'Assets/Scripts/UI/Inventory', 7, 2], ['SkillSlot.prefab', 'Assets/Prefabs/UI/Skill', 4, 3], ['ItemTable.csv', 'YGSTable/Output', 120, 0]].map(([n, d, a, r]) => `<div class="row" style="padding:6px 8px;border-radius:6px"><div class="grow"><div class="mono b" style="font-size:12.5px">${n}</div><div class="faint xs ell">${d}</div></div><div style="width:84px;text-align:right" class="mono xs"><span class="add">+${a}</span> <span class="del">−${r}</span></div></div>`).join('')}</div>` },
+  { no: 10, by: 'Codex', area: '작업 패널', name: '참고 작업 색인', level: '하',
+    concept: '같은 분야 탭의 참고 작업을 제목·참고함/겹침 표식·날짜가 같은 자리에 오는 색인 카드로 정리합니다.',
+    html: () => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${[['인벤토리 정렬 버튼 추가', '참고함', '겹침 2', '10-24'], ['아이템 툴팁 위치 보정', '', '겹침 1', '10-21'], ['창고 슬롯 확장', '', '', '10-18'], ['드래그 미리보기 이미지', '참고함', '', '10-12']].map(([t, r, o, d]) => `<div class="card col" style="gap:4px"><div class="row"><span class="b grow ell">${t}</span><span class="faint xs">${d}</span></div><div class="row">${r ? `<span class="chip on">${r}</span>` : ''}${o ? `<span class="chip t-warn">${o} 파일</span>` : ''}<span class="dim xs">UI › 인벤토리</span></div></div>`).join('')}</div>` },
+  { no: 11, by: 'Codex', area: 'diff·파일 보기', name: '구간 머리 고정', level: '중',
+    concept: '긴 변경 구간을 내려 읽는 동안 지금 파일명과 hunk 머리줄이 위에 붙어 있어 어디를 보고 있는지 놓치지 않습니다.',
+    html: () => `<div style="position:relative;flex:1;border-radius:8px;overflow:hidden;background:#0b0d10">
+      <div class="row mono" style="position:sticky;top:0;padding:6px 12px;background:#16202e;color:#7aa2ff;box-shadow:0 4px 10px rgba(0,0,0,.5)">InventorySlot.cs<span class="faint">·</span>@@ -40,7 +40,9 @@ public void OnDrop(PointerEventData e)</div>
+      ${codeLines([[52, '        var target = this;'], [53, '        if (source.Item.Stackable && target.Item?.Id == source.Item.Id)', 'a'], [54, '        {', 'a'], [55, '            MergeStack(source, target);', 'a'], [56, '            return;', 'a'], [57, '        }', 'a'], [58, '        Swap(source, target);'], [59, '        DragContext.Clear();'], [60, '    }']])}</div>${note('스크롤해도 위에 고정', 520, 22)}` },
+  { no: 12, by: 'Codex', area: 'diff·파일 보기', name: '단어 단위 대비', level: '중',
+    concept: '추가·삭제 줄의 옅은 바탕 위에 실제로 달라진 글자만 진하게 칠해 변경 지점이 바로 보입니다.',
+    html: () => codeLines([[41, '    public void OnDrop(PointerEventData e)'], [42, '    {'], [43, '        var source = DragContext.<mark class="d">Current</mark>;', 'd'], [43, '        var source = DragContext.<mark class="a">Peek()</mark>;', 'a'], [44, '        slotIndex = <mark class="d">-1</mark>;', 'd'], [44, '        slotIndex = <mark class="a">source?.Index ?? -1</mark>;', 'a'], [45, '        Swap(source.Slot, this);']]) + note('바뀐 단어만 진하게', 470, 30) },
+  { no: 13, by: 'Codex', area: 'diff·파일 보기', name: '코드 여백 설계', level: '중',
+    concept: '줄 번호와 본문 사이를 넓히고 들여쓰기 안내선과 현재 줄 표시를 더해 긴 코드에서 위치감을 줍니다.',
+    html: () => `<div class="code" style="flex:1">${[[40, 0, 'public void OnDrop(PointerEventData e)'], [41, 0, '{'], [42, 1, 'var source = DragContext.Current;'], [43, 1, 'if (source == null)'], [44, 1, '{'], [45, 2, 'ResetDrag();', 1], [46, 2, 'return;'], [47, 1, '}'], [48, 1, 'Swap(source.Slot, this);'], [49, 0, '}']].map(([n, ind, t, cur]) => `<div class="l" style="${cur ? 'background:#1a2133;' : ''}"><span class="n" style="width:44px;margin-right:22px;${cur ? 'color:#7aa2ff;' : ''}">${n}</span>${'<span style="display:inline-block;width:28px;border-left:1px dotted #2c313d;height:19px"></span>'.repeat(ind)}${t}</div>`).join('')}</div>` },
+  { no: 14, by: 'Codex', area: '허브 대화', name: '발화의 정렬', level: '중',
+    concept: '사용자 메시지는 오른쪽 좁은 폭, AI 답변은 왼쪽 본문 폭, 도구 기록은 한 단계 들여써서 누가 말했는지 모양으로 구분합니다.',
+    html: () => `<div class="col" style="gap:10px"><div style="align-self:flex-end;max-width:60%;padding:8px 12px;border-radius:12px 12px 4px 12px;background:#1f2840">작업 패널 변경 파일 탭에 정렬 옵션 추가해줘</div>
+      <div style="max-width:88%"><div class="dim xs">Claude</div>WorkPanel.jsx 에 이름순·변경량순 정렬을 넣고 선택값을 저장하도록 했습니다.</div>
+      <div class="mono xs dim" style="margin-left:24px;padding-left:10px;border-left:2px solid #2c313d">Read WorkPanel.jsx · Edit WorkPanel.jsx · Edit 03-screens.md</div>
+      <div style="align-self:flex-end;max-width:60%;padding:8px 12px;border-radius:12px 12px 4px 12px;background:#1f2840">새로고침해도 유지돼?</div>
+      <div style="max-width:88%"><div class="dim xs">Claude</div>네, localStorage 에 저장합니다.</div></div>` },
+  { no: 15, by: 'Codex', area: '허브 대화', name: '입력 도크', level: '중',
+    concept: '허브 구역 입력창을 둥근 독립 표면으로 띄우고 첨부는 위, 전송·대기 상태는 아래 줄에 정렬합니다.',
+    html: () => `<div class="dim sm" style="flex:1">…대화 로그…</div><div style="padding:10px 12px;border-radius:16px;background:#1c2029;box-shadow:0 8px 28px rgba(0,0,0,.5)">
+      <div class="row" style="margin-bottom:6px"><span class="chip">📎 console.log</span><span class="chip">🖼 capture.png</span></div>
+      <div class="muted" style="min-height:48px">Codex 지적 2건 반영해줘</div>
+      <div class="row"><span class="chip on">Claude 에게</span><span class="dim xs">주고받기 2/5 · 끝나면 자동 전송</span><span class="grow"></span><span class="btn">📎</span><span class="btn pri">보내기</span></div></div>` },
+  { no: 16, by: 'Codex', area: '통계·설정', name: '숫자와 단위', level: '하',
+    concept: '지표 숫자는 크게, 단위는 작게, 기간은 같은 기준선에 둬서 카드끼리 바로 비교됩니다.',
+    html: () => `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${[['12.4', 'USD', '오늘 비용'], ['38', '건', '이번 주 작업'], ['91', '%', '검증 통과율'], ['6.2', '분', '평균 실행']].map(([v, u, l]) => `<div class="card"><div style="display:flex;align-items:baseline;gap:4px"><span style="font-size:30px;font-weight:600;font-variant-numeric:tabular-nums">${v}</span><span class="dim sm">${u}</span></div><div class="dim xs">${l}</div></div>`).join('')}</div>` },
+  { no: 17, by: 'Codex', area: '통계·설정', name: '표 속 막대', level: '중',
+    concept: '통계 표의 숫자 옆에 같은 열 기준의 짧은 막대를 더해 크기 비교를 돕고, 정확한 숫자는 그대로 둡니다.',
+    html: () => `<div class="card"><table><tr><th>분야</th><th>작업</th><th style="width:220px">비용</th><th>실패</th></tr>${[['UI', 18, 6.2, 1], ['전투', 9, 3.1, 2], ['데이터 테이블', 7, 1.4, 0], ['서버 연동', 4, 2.6, 1]].map(([n, c, v, f]) => `<tr><td>${n}</td><td>${c}</td><td><div class="row"><span style="width:44px">$${v.toFixed(1)}</span><div class="bar grow"><i style="width:${v / 6.2 * 100}%;background:#7aa2ff"></i></div></div></td><td class="${f ? 't-bad' : 'dim'}">${f}</td></tr>`).join('')}</table></div>` },
+  { no: 18, by: 'Codex', area: '통계·설정', name: '설정의 기준선', level: '중',
+    concept: '설정 항목마다 왼쪽에 이름·설명, 오른쪽에 조작을 두는 두 열 구조. 좁아지면 위아래로 바뀝니다.',
+    html: () => `<div class="card col" style="gap:0">${[['동시에 실행할 작업 수', '대기열에서 동시에 꺼내 실행할 개수', '<span class="input">2</span>'], ['완료 소리', '작업이 끝나면 짧은 소리', '<span class="chip on">켜짐</span>'], ['화면 테마', '미드나이트 / 클래식', '<span class="input">미드나이트</span>'], ['자리 비움 모드', '질문에 AI 가 기본값으로 답하고 계속', '<span class="chip">꺼짐</span>']].map(([t, d, c]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05)"><div class="grow"><div>${t}</div><div class="dim xs">${d}</div></div><div style="width:160px;text-align:right">${c}</div></div>`).join('')}</div>` },
+  { no: 19, by: 'Codex', area: '팔레트·대화 상자·알림', name: '명령 색인', level: '하',
+    concept: '명령 팔레트를 종류별 소제목 아래 정렬하고 명령 이름·설명·단축키를 각각 일정한 열에 둡니다.',
+    html: () => `<div class="card" style="width:560px;margin:0 auto;padding:0;overflow:hidden"><div class="input" style="border:0;border-radius:0;padding:10px 14px;border-bottom:1px solid #2c313d">완료</div>
+      ${[['작업', [['완료 처리', '과거 기록으로 이동', 'Alt+E', 1], ['완료 처리하고 다음 검토', '다음 검토 필요 작업 열기', '']]], ['화면', [['홈', '진행 장부·검토 데스크', 'Alt+H'], ['완료한 작업 보기', '사이드바 과거 기록', '']]]].map(([g, items]) => `<div class="faint xs" style="padding:6px 14px 2px">${g}</div>${items.map(([n, d, k, on]) => `<div class="row" style="padding:6px 14px;${on ? 'background:#1f2840' : ''}"><span style="width:200px">${n}</span><span class="dim xs grow">${d}</span><span style="width:60px;text-align:right">${k ? `<kbd>${k}</kbd>` : ''}</span></div>`).join('')}`).join('')}</div>` },
+  { no: 20, by: 'Codex', area: '팔레트·대화 상자·알림', name: '판단하기 쉬운 대화창', level: '하',
+    concept: '확인 창을 제목 → 대상 → 영향 → 단추 순서로 통일하고 긴 경로는 따로 한 줄에 둡니다.',
+    html: () => `<div style="position:absolute;inset:0;background:rgba(0,0,0,.55)"></div><div class="card" style="position:relative;width:440px;margin:30px auto 0;padding:18px 20px">
+      <div class="lg b">변경을 버릴까요?</div>
+      <div class="dim xs" style="margin-top:10px">대상</div><div class="mono" style="padding:6px 8px;border-radius:6px;background:#0b0d10;word-break:break-all">C:\\Users\\Admin\\Documents\\YulGangS\\.worktrees\\task-1027-inventory-drag</div>
+      <div class="dim xs" style="margin-top:10px">영향</div><div class="muted sm">· 파일 3개 변경 사라짐 · 브랜치 삭제 · 되돌릴 수 없음</div>
+      <div class="row end" style="margin-top:16px"><span class="btn">취소</span><span class="btn danger">변경 버리기</span></div></div>` },
+  { no: 21, by: 'Codex', area: '팔레트·대화 상자·알림', name: '가장자리 알림', level: '하',
+    concept: '알림을 화면 오른쪽 가장자리 같은 폭에 아이콘·본문·동작·닫기 순서로 정렬해 글이 길어도 단추 자리가 같습니다.',
+    html: () => `<div class="dim sm" style="flex:1">…화면…</div><div class="col" style="position:absolute;right:16px;bottom:16px;width:330px;gap:8px">${[['✓', '#57c27a', '스킬 쿨타임 UI 개선', '완료 · 확인 필요', '열기'], ['⚠', '#f06c6c', '길드 창 레이아웃 정리 작업이 컴파일 오류로 실패했습니다', '실패', '진단']].map(([i, c, t, s, a]) => `<div class="card row" style="align-items:flex-start;border-left:3px solid ${c};padding:10px 12px"><span style="color:${c}">${i}</span><div class="grow"><div class="sm">${t}</div><div class="dim xs">${s}</div></div><span class="btn txt">${a}</span><span class="faint">✕</span></div>`).join('')}</div>` },
+  { no: 22, by: 'Codex', area: '빈 상태·로딩·오류', name: '윤곽 빈 상태', level: '하',
+    concept: '큰 이모지 대신 그 화면을 닮은 작은 선 그림 + 한 문장 + 시작 동작 하나를 가운데 둡니다.',
+    html: () => `<div class="col" style="flex:1;align-items:center;justify-content:center;gap:12px"><svg width="120" height="80" viewBox="0 0 120 80" fill="none" stroke="#3a4150" stroke-width="2"><rect x="10" y="8" width="100" height="64" rx="8"/><path d="M24 26h50M24 40h70M24 54h36" stroke-linecap="round"/><circle cx="94" cy="26" r="5" stroke="#7aa2ff"/></svg>
+      <div class="muted">검토할 작업이 없습니다</div><span class="btn pri">+ 새 작업</span></div>` },
+  { no: 23, by: 'Codex', area: '빈 상태·로딩·오류', name: '자리 잡힌 로딩', level: '중',
+    concept: '불러오는 동안 실제 행·카드와 같은 높이의 정적인 윤곽을 보여 줘 다 불러온 뒤 화면이 튀지 않습니다.',
+    html: () => `<div class="dim xs">진행 중 · 불러오는 중</div>${[0, 1, 2, 3, 4].map((i) => `<div class="row" style="padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.05)"><i class="dot" style="background:#232836"></i><span style="height:12px;width:${220 - i * 20}px;border-radius:4px;background:#1c2029"></span><span class="grow"></span><span style="height:5px;width:80px;border-radius:3px;background:#1c2029"></span><span style="height:12px;width:40px;border-radius:4px;background:#1c2029"></span></div>`).join('')}${note('깜박이지 않는 정적 윤곽', 470, 30)}` },
+  { no: 24, by: 'Codex', area: '빈 상태·로딩·오류', name: '복구 가능한 오류 표면', level: '중',
+    concept: '조회가 실패해도 기존 내용은 흐리게 남기고, 실패 영역 안에 요약·기술 상세(접힘)·다시 시도를 나눠 보여 줍니다.',
+    html: () => `<div class="card" style="opacity:.45"><div class="b">변경 파일 12개</div><div class="dim sm">InventorySlot.cs · InventoryDragHandler.cs · …</div></div>
+      <div class="card" style="border:1px solid #7a3434;background:#1d1416"><div class="row"><span class="t-bad">⚠</span><span class="b grow">변경 파일을 새로 불러오지 못했습니다</span><span class="btn">다시 시도</span></div><div class="dim xs" style="margin:4px 0 6px">위 목록은 3분 전 내용입니다</div>
+      <div class="dim xs">▸ 기술 상세</div><div class="mono xs" style="margin-top:4px;padding:6px 8px;border-radius:6px;background:#0b0d10;color:#f4a9a9">GET /api/sessions/s-1027/changes → 500 ENOENT .worktrees/task-1027</div></div>` },
+  { no: 25, by: 'Codex', area: '접근성·키보드', name: '가려지지 않는 포커스', level: '중',
+    concept: '키보드 포커스에 이중 윤곽선(밝은 선 + 어두운 바깥 선)을 쓰고, 고정 머리·입력창에 가려지지 않게 스크롤 여백을 둡니다.',
+    html: () => `<div class="card row" style="position:relative;z-index:2"><span class="b grow">고정 머리</span></div>
+      <div class="col" style="gap:4px;padding:6px 0">${['원인 찾기', '드롭 순서 수정', '같은 슬롯 재배치', '빌드 확인'].map((t, i) => `<div class="row" style="padding:7px 10px;border-radius:6px;${i === 1 ? 'outline:2px solid #ffffff;box-shadow:0 0 0 5px #000;' : ''}">${t}</div>`).join('')}</div>
+      <div class="card dim sm">고정 입력창</div>${note('흰 선 + 검은 바깥 선 · scroll-padding', 380, 110)}` },
+
+  // ───── Claude 26~50 ─────
+  { no: 26, by: 'Claude', area: '접근성·키보드', name: '고대비 테마', level: '중',
+    concept: '세 번째 테마. 완전 검정 바탕·흰 글자·노란 포커스·두꺼운 테두리로 대비를 WCAG AAA 수준까지 올립니다. 토큰 값만 바꾸면 됩니다.',
+    html: () => `<div style="position:absolute;inset:0;background:#000;padding:16px;display:flex;flex-direction:column;gap:10px;color:#fff">
+      <div class="row"><span class="b lg grow">작업 목록</span><span style="padding:4px 12px;border:2px solid #fff;border-radius:4px">+ 새 작업</span></div>
+      ${[['실행 중', '#66b3ff', '인벤토리 슬롯 드래그 버그 수정', 1], ['확인 필요', '#5cff8a', '스킬 쿨타임 UI 개선'], ['⚠ 실패', '#ff6b6b', '길드 창 레이아웃 정리']].map(([s, c, t, f]) => `<div style="display:flex;gap:10px;padding:8px 10px;border:2px solid ${f ? '#ffd400' : '#fff'};border-radius:4px;${f ? 'box-shadow:0 0 0 2px #ffd400;' : ''}"><span style="color:${c};font-weight:700;width:80px">${s}</span><span>${t}</span></div>`).join('')}
+      <div style="color:#ffd400">노란 테두리 = 키보드 포커스</div></div>` },
+  { no: 27, by: 'Claude', area: '접근성·키보드', name: '색약 안전 상태 모양', level: '하',
+    concept: '상태를 색만이 아니라 모양으로도 구분합니다(● 실행, ◆ 확인 필요, ▲ 주의, ■ 실패, ✓ 완료). 아래 흑백 줄에서도 구분됩니다.',
+    html: () => { const S = [['●', '#7aa2ff', '실행'], ['◆', '#4fc1c9', '확인 필요'], ['▲', '#e8a43a', '주의'], ['■', '#f06c6c', '실패'], ['✓', '#57c27a', '완료']]; return `<div class="card row" style="justify-content:space-around">${S.map(([s, c, l]) => `<div class="col" style="align-items:center"><span style="font-size:26px;color:${c}">${s}</span><span class="sm">${l}</span></div>`).join('')}</div>
+      <div class="dim xs">흑백으로 보면</div><div class="card row" style="justify-content:space-around;filter:grayscale(1)">${S.map(([s, c, l]) => `<div class="col" style="align-items:center"><span style="font-size:26px;color:${c}">${s}</span><span class="sm">${l}</span></div>`).join('')}</div>`; } },
+  { no: 28, by: 'Claude', area: '목록·레이아웃', name: '분야 색 띠', level: '하',
+    concept: '분야마다 고정 색을 정해 사이드바 행·홈 장부·작업 화면 머리에 얇은 색 띠로 보여 줍니다. 상태 색과 섞이지 않게 채도를 낮춥니다.',
+    html: () => `<div class="row" style="align-items:stretch;gap:16px"><div class="side col" style="width:330px;border-radius:10px;padding:8px;gap:2px">${[['#9b7be6', '인벤토리 슬롯 드래그 버그 수정', 'UI'], ['#9b7be6', '스킬 쿨타임 UI 개선', 'UI'], ['#e07b5b', '보스 패턴 타이밍 조정', '전투'], ['#4fc3c9', '몬스터 스폰 테이블 검증', '데이터'], ['#c9c24f', '로그인 패킷 재시도', '서버']].map(([c, t, a]) => `<div class="row" style="padding:6px 8px;border-radius:6px;box-shadow:inset 3px 0 0 ${c}"><span class="grow ell sm">${t}</span><span class="xs" style="color:${c}">${a}</span></div>`).join('')}</div>
+      <div class="col"><div class="dim xs">분야 색</div>${[['#9b7be6', 'UI'], ['#e07b5b', '전투'], ['#4fc3c9', '데이터'], ['#c9c24f', '서버']].map(([c, a]) => `<span class="chip" style="border-color:${c};color:${c}">${a}</span>`).join('')}</div></div>` },
+  { no: 29, by: 'Claude', area: '작업 화면', name: '진행 링 머리', level: '하',
+    concept: '작업 화면 머리 왼쪽에 체크리스트 진척을 둥근 링으로 보여 줍니다. 가운데는 완료/전체, 링 색은 상태 색.',
+    html: () => `<div class="card row" style="gap:14px"><div style="position:relative;width:52px;height:52px">${ring(0.4, 52, '#7aa2ff')}<span class="b" style="position:absolute;inset:0;display:grid;place-items:center;font-size:12px">2/5</span></div>
+      <div class="grow"><div class="lg b">인벤토리 슬롯 드래그 버그 수정</div><div class="dim sm">실행 중 · 구현 단계 · 3분 · $0.62</div></div><span class="btn danger">중단</span></div>
+      <div class="row" style="gap:22px;margin-top:10px">${[[1, '#57c27a', '5/5', '검증 통과'], [0.6, '#c9a94a', '3/5', '중단됨'], [0.2, '#f06c6c', '1/5', '실패']].map(([p, c, t, l]) => `<div class="row"><div style="position:relative;width:40px;height:40px">${ring(p, 40, c, '#2c313d', 5)}<span class="xs" style="position:absolute;inset:0;display:grid;place-items:center">${t}</span></div><span class="dim sm">${l}</span></div>`).join('')}</div>` },
+  { no: 30, by: 'Claude', area: '작업 화면', name: '보고 목차 칩', level: '하',
+    concept: '긴 결과 보고 위에 소제목(바꾼 점·확인한 내용·Codex 검증·남은 문제) 칩을 붙여 두고 누르면 그 부분으로 이동합니다. 스크롤해도 칩 줄은 남습니다.',
+    html: () => `<div class="card" style="flex:1;padding:0;overflow:hidden"><div class="row" style="padding:8px 12px;background:#1c2029;border-bottom:1px solid #2c313d"><span class="b sm">결과 요약</span><span class="chip">결론</span><span class="chip on">바꾼 점</span><span class="chip">확인한 내용</span><span class="chip">Codex 검증</span><span class="chip t-warn">남은 문제 1</span></div>
+      <div style="padding:12px 14px"><div class="b t-run sm">바꾼 점</div><div class="muted">· OnDrop 에서 인덱스 초기화 순서 변경<br>· 같은 슬롯 재배치 분기 추가<br>· 수량 합치기 누락 수정</div><div class="b t-run sm" style="margin-top:10px">확인한 내용</div><div class="muted">· 빌드 통과 · 슬롯 교환 수동 확인</div></div></div>` },
+  { no: 31, by: 'Claude', area: '작업 화면', name: '로그 읽기 진행 막대', level: '하',
+    concept: '로그 맨 위에 2px 진행 막대로 지금 읽는 위치를 보여 주고, 아래에 안 읽은 새 기록이 몇 개인지 오른쪽 끝에 작게 붙입니다.',
+    html: () => `<div style="flex:1;border-radius:8px;overflow:hidden;background:#13161c;position:relative"><div style="height:3px;background:#2c313d"><div style="width:64%;height:100%;background:#7aa2ff"></div></div>
+      <div class="row xs dim" style="padding:4px 12px"><span class="grow">작업 로그</span><span>64% · 아래 새 기록 3</span></div><div class="col sm muted" style="padding:6px 14px;gap:12px"><div>…답변…</div><div>…작업 과정 · 도구 9건…</div><div>…답변…</div></div></div>` },
+  { no: 32, by: 'Claude', area: '작업 화면', name: '턴 구분 머리', level: '중',
+    concept: '로그를 사용자 지시 단위(턴)로 나누는 머리줄을 넣고, 스크롤하면 지금 읽는 턴의 머리가 위에 붙습니다. 턴 번호·시각·걸린 시간·비용이 보입니다.',
+    html: () => `<div style="flex:1;border-radius:8px;overflow:hidden;background:#0e1014">${[['턴 2', '14:02', '4분', '$0.42', 'Codex 지적 반영해줘'], ['턴 3', '14:09', '2분', '$0.18', '같은 슬롯 재배치도 처리해줘']].map(([t, h, d, c, q], i) => `<div class="row xs" style="padding:5px 12px;background:${i ? '#1c2029' : '#232836'};border-bottom:1px solid #2c313d;${i ? '' : 'box-shadow:0 4px 10px rgba(0,0,0,.4)'}"><span class="b">${t}</span><span class="dim">${h} · ${d} · ${c}</span><span class="grow muted ell">“${q}”</span></div><div class="sm muted" style="padding:10px 14px 14px">…답변과 작업 과정…</div>`).join('')}</div>${note('읽는 턴 머리가 위에 고정', 440, 18)}` },
+  { no: 33, by: 'Claude', area: '작업 화면', name: '도구 묶음 칩 요약', level: '하',
+    concept: '접힌 `작업 과정` 줄을 도구 이름 나열 대신 종류별 칩(읽기·검색·수정·실행·실패)과 개수로 보여 줍니다.',
+    html: () => `<div class="card col" style="gap:10px"><div class="dim xs">지금</div><div class="mono sm dim">▸ 작업 과정 · 도구 12건 · Read, Grep, Edit, Bash, Glob · 오류 1</div><div class="sep"></div><div class="dim xs">시안</div>
+      <div class="row"><span class="dim">▸</span><span class="sm">작업 과정</span><span class="chip">📖 읽기 5</span><span class="chip">🔍 검색 3</span><span class="chip" style="border-color:#c9a94a;color:#e8c37a">✎ 수정 3 · +25 −8</span><span class="chip" style="border-color:#57c27a;color:#57c27a">▶ 실행 1</span><span class="chip" style="border-color:#f06c6c;color:#f06c6c">✕ 1</span><span class="faint xs">0:41–2:31</span></div></div>` },
+  { no: 34, by: 'Claude', area: '새 작업 폼', name: '입력창 확장 편집기', level: '중',
+    concept: '긴 요청을 쓸 때 입력창을 화면 절반 크기 편집기로 키우고 `작성 / 미리보기` 탭으로 Markdown 결과를 확인합니다.',
+    html: () => `<div class="card" style="flex:1;display:flex;flex-direction:column;padding:0;overflow:hidden"><div class="row" style="padding:6px 10px;background:#1c2029;border-bottom:1px solid #2c313d"><span class="chip on">작성</span><span class="chip">미리보기</span><span class="grow"></span><span class="dim xs">14줄 · 612자</span><span class="btn">⤡ 줄이기</span></div>
+      <div class="mono" style="flex:1;padding:12px 14px;color:#a7b0bf;line-height:1.7">## 목표<br>인벤토리 드래그 버그 수정<br><br>## 재현<br>1. 아이템을 다른 슬롯으로 빠르게 드래그<br>2. 놓는 순간 마우스를 창 밖으로<br><br>## 완료 조건<br>- 10회 반복해도 원래 자리로 안 돌아감</div>
+      <div class="row end" style="padding:8px 10px;border-top:1px solid #2c313d"><span class="dim xs">Ctrl+Enter 실행</span><span class="btn pri">실행</span></div></div>` },
+  { no: 35, by: 'Claude', area: '작업 화면', name: '입력 모드 색 테두리', level: '하',
+    concept: '추가 지시 입력창 테두리 색과 작은 꼬리표로 Enter 를 누르면 무슨 일이 생기는지 보여 줍니다: 바로 전송 / 대기열에 추가 / 지금 반영.',
+    html: () => [['#2c313d', '바로 전송', '작업이 끝난 상태', '#a7b0bf'], ['#7aa2ff', '대기열에 추가', '실행 중 · 끝나면 자동 전송', '#7aa2ff'], ['#e8a43a', '지금 반영', 'Alt+Shift+Enter · 실행 중인 턴에 끼워 넣기', '#e8c37a']].map(([b, l, d, c]) => `<div style="position:relative;padding:12px;border:2px solid ${b};border-radius:10px;background:#1c2029"><span class="xs b" style="position:absolute;top:-10px;left:12px;padding:0 6px;background:#0e1014;color:${c}">${l}</span><div class="dim sm">${d}</div></div>`).join('') },
+  { no: 36, by: 'Claude', area: '목록·레이아웃', name: '행 호버 미리보기 카드', level: '중',
+    concept: '사이드바 작업 행에 마우스를 0.5초 올리면 옆에 작은 카드로 결과 첫 두 줄·단계·비용·변경 파일 수를 보여 줍니다. 열지 않고 훑어봅니다.',
+    html: () => `<div class="row" style="align-items:flex-start;gap:0"><div class="side col" style="width:300px;border-radius:10px;padding:8px;gap:2px">${['인벤토리 슬롯 드래그 버그 수정', '스킬 쿨타임 UI 개선', '길드 창 레이아웃 정리', 'NPC 대화 로그 저장'].map((t, i) => `<div class="row sm" style="padding:6px 8px;border-radius:6px;${i === 1 ? 'background:#1a1e26' : ''}"><i class="dot ${['run', 'wait', 'bad', 'warn'][i]}"></i><span class="ell">${t}</span></div>`).join('')}</div>
+      <div class="card" style="width:330px;margin:34px 0 0 8px;border:1px solid #2c313d"><div class="b">스킬 쿨타임 UI 개선</div><div class="dim xs">확인 필요 · 검증 통과 · 6분 · $0.84</div><div class="muted sm" style="margin:6px 0">쿨타임 게이지를 fillAmount 로 바꾸고 남은 초를 가운데 표시했습니다. 0.5초 미만은 소수점 한 자리…</div><div class="row xs"><span class="add">+84</span><span class="del">−12</span><span class="dim">파일 3</span></div></div></div>` },
+  { no: 37, by: 'Claude', area: '작업 패널', name: '세로 탭 패널', level: '중',
+    concept: '오른쪽 작업 패널의 탭을 패널 바깥쪽 세로 아이콘 줄로 옮겨 패널 폭 전체를 내용에 씁니다. 아이콘 아래 배지.',
+    html: () => `<div class="row" style="flex:1;align-items:stretch;gap:0;justify-content:flex-end"><div class="dim sm" style="flex:1;padding:10px">…작업 로그…</div><div class="side" style="width:330px;padding:12px;border-radius:10px 0 0 10px"><div class="b sm">체크리스트 2/5</div><div class="dim sm" style="margin-top:6px">…패널 내용이 폭 전체를 씀…</div></div>
+      <div class="col" style="width:48px;background:#0b0d10;border-radius:0 10px 10px 0;padding:8px 0;align-items:center;gap:14px">${[['✓', '결과', ''], ['±', '파일', '12'], ['☑', '체크', '2/5', 1], ['◎', '지도', ''], ['≈', '분야', '4']].map(([i, l, b, on]) => `<div class="col" style="align-items:center;gap:0;${on ? 'color:#7aa2ff' : 'color:#8a93a3'}"><span style="font-size:16px">${i}</span><span style="font-size:9px">${l}</span>${b ? `<span style="font-size:9px;color:#646c7a">${b}</span>` : ''}</div>`).join('')}</div></div>` },
+  { no: 38, by: 'Claude', area: 'diff·파일 보기', name: '좌우 분할 diff', level: '중',
+    concept: '변경 보기에서 `한 줄 / 좌우` 전환. 좌우 보기는 이전 코드와 새 코드를 나란히 놓고 같은 줄 높이를 맞춥니다.',
+    html: () => `<div class="row"><span class="chip">한 줄</span><span class="chip on">좌우</span><span class="dim xs">InventorySlot.cs</span></div><div class="row" style="align-items:stretch;gap:6px;flex:1">
+      ${[['이전', [[43, 'var source = DragContext.Current;', 'd'], [44, 'slotIndex = -1;', 'd'], [45, 'Swap(source.Slot, this);', ''], [46, '', '']]], ['새 코드', [[43, 'var source = DragContext.Peek();', 'a'], [44, 'if (source == null) return;', 'a'], [45, 'slotIndex = source.Index;', 'a'], [46, 'Swap(source.Slot, this);', '']]]].map(([h, ls]) => `<div class="col" style="flex:1;gap:4px"><span class="dim xs">${h}</span>${codeLines(ls)}</div>`).join('')}</div>` },
+  { no: 39, by: 'Claude', area: 'diff·파일 보기', name: '파일 보기 변경 미니맵', level: '중',
+    concept: '파일 보기 오른쪽에 파일 전체 길이 기준 세로 띠를 두고 추가·삭제·Codex 지적 위치를 색 표시. 누르면 그 위치로 이동합니다.',
+    html: () => `<div class="row" style="flex:1;align-items:stretch;gap:6px"><div class="grow">${codeLines([[120, '    void Update()'], [121, '    {'], [122, '        if (!dragging) return;'], [123, '        rect.position = Input.mousePosition;', 'a'], [124, '    }'], [125, ''], [126, '    public void OnDrop(PointerEventData e)'], [127, '    {'], [128, '        slotIndex = -1;', 'd']])}</div>
+      <div style="width:14px;border-radius:7px;background:#13161c;position:relative">${[[8, '#57c27a', 4], [22, '#57c27a', 10], [41, '#f06c6c', 3], [58, '#57c27a', 6], [77, '#ffd866', 3]].map(([t, c, h]) => `<i style="position:absolute;left:3px;right:3px;top:${t}%;height:${h}%;background:${c};border-radius:2px"></i>`).join('')}<i style="position:absolute;left:0;right:0;top:36%;height:18%;border:1px solid #7aa2ff;border-radius:4px"></i></div></div>${note('노랑 = Codex 지적 줄', 520, 300)}` },
+  { no: 40, by: 'Claude', area: 'diff·파일 보기', name: '파일 종류 표식', level: '하',
+    concept: '변경 파일 목록의 작은 색 네모를 종류 글자 표식(C#·PFB·SCN·CSV·MAT)으로 바꿔 Unity 에셋과 코드를 한눈에 구분합니다.',
+    html: () => `<div class="side col" style="width:420px;border-radius:10px;padding:8px;gap:2px">${[['C#', '#9b7be6', 'InventorySlot.cs'], ['PFB', '#5b8def', 'SkillSlot.prefab'], ['SCN', '#4fc3c9', 'Lobby.unity'], ['CSV', '#57c27a', 'ItemTable.csv'], ['MAT', '#e0a84f', 'SlotHighlight.mat'], ['JSX', '#e07b5b', 'WorkPanel.jsx']].map(([k, c, n]) => `<div class="row" style="padding:5px 8px"><span class="mono" style="width:36px;font-size:10px;text-align:center;padding:1px 0;border-radius:4px;border:1px solid ${c};color:${c}">${k}</span><span class="mono sm">${n}</span></div>`).join('')}</div>` },
+  { no: 41, by: 'Claude', area: '허브 대화', name: '주고받기 흐름선', level: '중',
+    concept: '허브의 Claude·Codex 구역 사이에 좁은 세로 띠를 두고 주고받은 순서를 화살표와 번호로 보여 줍니다. 누르면 양쪽이 그 지점으로 스크롤됩니다.',
+    html: () => `<div class="row" style="flex:1;align-items:stretch;gap:0"><div class="card" style="flex:1;border-radius:10px 0 0 10px"><div class="b sm">Claude</div><div class="dim sm" style="margin-top:8px">…작업 보고…</div></div>
+      <div class="col" style="width:70px;align-items:center;justify-content:space-around;background:#0b0d10">${[['1 →', '#7aa2ff', '검토 요청'], ['← 2', '#57c27a', '지적 2'], ['3 →', '#7aa2ff', '반영'], ['← 4', '#57c27a', '확인']].map(([a, c, l]) => `<div class="col" style="align-items:center;gap:0"><span class="b" style="color:${c}">${a}</span><span style="font-size:9px;color:#8a93a3">${l}</span></div>`).join('')}</div>
+      <div class="card" style="flex:1;border-radius:0 10px 10px 0"><div class="b sm">Codex</div><div class="dim sm" style="margin-top:8px">…검토 피드백…</div></div></div>` },
+  { no: 42, by: 'Claude', area: '팔레트·대화 상자·알림', name: '측면 시트 대화 상자', level: '중',
+    concept: '프로젝트 설정·분야 편집처럼 긴 양식은 가운데 창 대신 오른쪽에서 밀려 나오는 시트로 엽니다. 뒤 화면 맥락이 보입니다.',
+    html: () => `<div class="dim sm" style="flex:1">…작업 화면…</div><div style="position:absolute;inset:0;background:rgba(0,0,0,.45)"></div><div class="card col" style="position:absolute;top:0;right:0;bottom:0;width:340px;border-radius:12px 0 0 12px;gap:8px">
+      <div class="row"><span class="b lg grow">프로젝트 설정</span><span class="faint">✕</span></div><div class="dim xs">YulGangS</div>
+      <div class="dim xs">프로젝트 지침</div><div class="input" style="height:70px">C# 은 명사형 주석, Unity 2022 API…</div><div class="dim xs">테스트 명령</div><div class="input">scripts/unity.js compile</div><div class="dim xs">수정 금지 경로</div><div class="input">Assets/Plugins/**</div>
+      <div class="grow"></div><div class="row end"><span class="btn">취소</span><span class="btn pri">저장</span></div></div>` },
+  { no: 43, by: 'Claude', area: '팔레트·대화 상자·알림', name: '알림 묶음과 남은 시간', level: '하',
+    concept: '완료 알림이 여러 개 오면 카드 뒤로 겹쳐 `외 2건` 으로 묶고, 자동으로 사라지는 알림은 아래에 남은 시간 막대를 보여 줍니다.',
+    html: () => `<div class="dim sm" style="flex:1">…화면…</div><div style="position:absolute;right:20px;bottom:24px;width:330px">
+      <div class="card" style="position:absolute;left:12px;right:-12px;top:-14px;height:60px;opacity:.35"></div><div class="card" style="position:absolute;left:6px;right:-6px;top:-7px;height:60px;opacity:.6"></div>
+      <div class="card" style="position:relative;padding:10px 12px 0;overflow:hidden"><div class="row"><span class="t-ok">✓</span><span class="grow sm">몬스터 스폰 테이블 검증 완료</span><span class="chip">외 2건</span></div><div class="dim xs" style="margin:2px 0 8px 22px">확인 필요</div><div style="height:3px;margin:0 -12px;background:#2c313d"><div style="width:35%;height:100%;background:#57c27a"></div></div></div></div>` },
+  { no: 44, by: 'Claude', area: '팔레트·대화 상자·알림', name: '팔레트 미리보기', level: '중',
+    concept: '명령 팔레트에서 작업을 고르면 오른쪽 칸에 상태·마지막 결과 첫 줄·변경량이 미리 보입니다. 열기 전에 맞는 작업인지 확인합니다.',
+    html: () => `<div class="card row" style="padding:0;align-items:stretch;overflow:hidden;height:300px"><div style="width:320px;border-right:1px solid #2c313d"><div class="input" style="border:0;border-radius:0;padding:10px 12px;border-bottom:1px solid #2c313d">인벤</div>
+      ${['인벤토리 슬롯 드래그 버그 수정', '인벤토리 정렬 버튼 추가', '창고 슬롯 확장'].map((t, i) => `<div class="row sm" style="padding:7px 12px;${i === 0 ? 'background:#1f2840' : ''}"><span class="dim xs" style="width:34px">작업</span><span class="ell">${t}</span></div>`).join('')}</div>
+      <div class="col grow" style="padding:12px 14px"><div class="b">인벤토리 슬롯 드래그 버그 수정</div><div class="row"><span class="chip"><i class="dot run"></i>실행 중</span><span class="dim xs">구현 · 3분 · $0.62</span></div><div class="muted sm">지금: InventorySlot.cs 수정 중</div><div class="row xs"><span class="add">+25</span><span class="del">−8</span><span class="dim">파일 2 · 체크 2/5</span></div><div class="grow"></div><div class="dim xs">Enter 열기 · Ctrl+Enter 단축키 지정</div></div></div>` },
+  { no: 45, by: 'Claude', area: '접근성·키보드', name: 'Alt 키 힌트 겹침', level: '중',
+    concept: 'Alt 를 누르고 있으면 화면 단추 위에 그 단축키 꼬리표가 겹쳐 보입니다. 단축키를 외우지 않아도 됩니다.',
+    html: () => `<div class="card row" style="position:relative"><span class="b grow">인벤토리 슬롯 드래그 버그 수정</span>${[['완료 처리', 'E'], ['변경 파일', 'V'], ['복제', 'C'], ['중단', '⇧S']].map(([l, k]) => `<span style="position:relative"><span class="btn">${l}</span><span class="mono" style="position:absolute;top:-10px;right:-6px;padding:0 5px;border-radius:4px;background:#ffd866;color:#111;font-size:11px;font-weight:700">${k}</span></span>`).join('')}</div>
+      <div class="row" style="gap:14px;margin-top:14px">${[['홈', 'H'], ['새 작업', 'N'], ['다음 검토', 'U'], ['허브', 'J'], ['팔레트', 'P']].map(([l, k]) => `<span style="position:relative"><span class="btn">${l}</span><span class="mono" style="position:absolute;top:-10px;right:-6px;padding:0 5px;border-radius:4px;background:#ffd866;color:#111;font-size:11px;font-weight:700">${k}</span></span>`).join('')}</div>${note('Alt 를 누르는 동안만 표시', 20, 340)}` },
+  { no: 46, by: 'Claude', area: '목록·레이아웃', name: '완료 순간 한 번의 표시', level: '하',
+    concept: '반복 애니메이션 대신 상태가 바뀌는 순간에만 0.6초 한 번 움직입니다. 작업이 끝나면 행 점이 ✓ 로 그려지며 바뀌고 행이 한 번 옅게 빛납니다.',
+    html: () => `<div class="side col" style="width:420px;border-radius:10px;padding:8px;gap:2px">${[['run', '인벤토리 슬롯 드래그 버그 수정', ''], ['done', '스킬 쿨타임 UI 개선', 1], ['wait', 'NPC 대화 로그 저장', '']].map(([s, t, flash]) => `<div class="row sm" style="padding:7px 8px;border-radius:6px;${flash ? 'background:linear-gradient(90deg,rgba(87,194,122,.22),transparent)' : ''}">${s === 'done' ? '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="none" stroke="#57c27a" stroke-width="1.6"/><path d="M4 7.2l2 2 4-4.4" fill="none" stroke="#57c27a" stroke-width="1.8" stroke-linecap="round"/></svg>' : `<i class="dot ${s}"></i>`}<span class="grow">${t}</span>${flash ? '<span class="t-ok xs">방금 완료</span>' : ''}</div>`).join('')}</div>${note('바뀌는 순간 0.6초 한 번만', 440, 40)}` },
+  { no: 47, by: 'Claude', area: '통계·설정', name: '시간대 히트맵', level: '중',
+    concept: '통계에 요일 × 시간대 칸으로 작업 실행량을 칠해 언제 많이 돌리는지 보여 줍니다(사용량 한도 계획용).',
+    html: () => { const days = ['월', '화', '수', '목', '금', '토', '일']; return `<div class="card"><div class="row xs dim" style="margin-left:24px;gap:0">${Array.from({ length: 24 }, (_, h) => `<span style="width:24px">${h % 3 === 0 ? h : ''}</span>`).join('')}</div>${days.map((d, di) => `<div class="row" style="gap:2px;margin-top:2px"><span class="xs dim" style="width:20px">${d}</span>${Array.from({ length: 24 }, (_, h) => { const v = Math.max(0, Math.sin((h - 8) / 4) * (di < 5 ? 1 : 0.4) + ((h * 7 + di * 3) % 5) / 10); return `<i style="width:22px;height:22px;border-radius:3px;background:rgba(122,162,255,${Math.min(0.9, v * 0.8).toFixed(2)});${v < 0.08 ? 'background:#1c2029' : ''}"></i>`; }).join('')}</div>`).join('')}</div>`; } },
+  { no: 48, by: 'Claude', area: '통계·설정', name: '사용량 동심 링', level: '하',
+    concept: 'Claude·Codex 사용량을 바깥 링(5시간)·안쪽 링(7일) 겹 링으로 보여 주고 가운데에 리셋까지 남은 시간을 둡니다.',
+    html: () => `<div class="row" style="justify-content:space-around;flex:1">${[['Claude', 0.62, 0.21, '#e0915f', '2시간 14분'], ['Codex', 0.18, 0.44, '#5b8def', '4시간 02분']].map(([n, a, b, c, r]) => `<div class="col" style="align-items:center"><div style="position:relative;width:170px;height:170px">${ring(a, 170, c, '#2c313d', 12)}<div style="position:absolute;inset:20px">${ring(b, 130, c + 'aa', '#232836', 10)}</div><div class="col" style="position:absolute;inset:0;align-items:center;justify-content:center;gap:0"><span class="b">${Math.round(a * 100)}%</span><span class="dim xs">리셋 ${r}</span></div></div><span class="b">${n}</span><span class="dim xs">바깥 5시간 ${Math.round(a * 100)}% · 안쪽 7일 ${Math.round(b * 100)}%</span></div>`).join('')}</div>` },
+  { no: 49, by: 'Claude', area: '통계·설정', name: '설정 목차와 검색', level: '중',
+    concept: '길어진 설정 화면 왼쪽에 구역 목차를 고정하고 위에 검색 칸을 둬 항목 이름으로 바로 찾습니다. 일치한 글자는 강조.',
+    html: () => `<div class="row" style="flex:1;align-items:stretch;gap:12px"><div class="side col" style="width:170px;border-radius:10px;padding:10px;gap:4px">${['화면', '실행 설정', '실행 자동화', '알림', '내 프롬프트', '단축키', '예약 작업'].map((t, i) => `<div class="sm" style="padding:4px 8px;border-radius:6px;${i === 2 ? 'background:#1f2840;color:#fff' : 'color:#a7b0bf'}">${t}</div>`).join('')}</div>
+      <div class="col grow"><div class="input">🔍 헛돌</div><div class="card col" style="gap:8px"><div class="dim xs">실행 자동화</div><div class="row"><span class="grow"><mark style="background:#ffd86655;color:#fff">헛돌</mark>기 감지 기준</span><span class="input">3분</span></div><div class="row"><span class="grow"><mark style="background:#ffd86655;color:#fff">헛돌</mark>기 감지 시 자동 찌르기</span><span class="chip">꺼짐</span></div></div></div></div>` },
+  { no: 50, by: 'Claude', area: '목록·레이아웃', name: '레이아웃 프리셋', level: '중',
+    concept: '사이드바·작업 패널 폭과 접힘 상태를 `작성 / 검토 / 허브` 같은 이름으로 저장해 레일에서 한 번에 바꿉니다.',
+    html: () => `<div class="row" style="gap:14px;flex:1;align-items:center;justify-content:center">${[['작성', [40, 160, 0], 1], ['검토', [40, 110, 70]], ['허브', [40, 0, 0]], ['넓은 diff', [40, 0, 40]]].map(([n, [s, m, p], on]) => `<div class="col" style="align-items:center"><div class="row" style="gap:3px;width:150px;height:96px;padding:6px;border-radius:8px;border:2px solid ${on ? '#7aa2ff' : '#2c313d'};background:#13161c;align-items:stretch"><i style="width:8px;background:#232836;border-radius:2px"></i>${m ? `<i style="width:${m / 4}px;background:#1f2840;border-radius:2px"></i>` : ''}<i style="flex:1;background:#1c2029;border-radius:2px"></i>${p ? `<i style="width:${p / 2}px;background:#232836;border-radius:2px"></i>` : ''}</div><span class="sm ${on ? 'b' : 'muted'}">${n}</span></div>`).join('')}</div><div class="dim sm" style="text-align:center">레일 맨 아래 단추 또는 Alt+1~4 (사용 중 키와 겹치지 않게 조정)</div>` },
+];
+
+// ── 화면 ──
+const W = 720, H = 400;
+let cur = Number(localStorage.getItem('mockup2-current') || 1);
+let mode = 'one';
+const picks = new Set(JSON.parse(localStorage.getItem('mockup2-picks') || '[]'));
+const savePicks = () => localStorage.setItem('mockup2-picks', JSON.stringify([...picks].sort((a, b) => a - b)));
+const render = (m) => `<div class="mock">${m.html()}</div>`;
+function frame(html, width) {
+  const k = width / W;
+  return `<div class="frame" style="width:${W * k}px;height:${H * k}px">${html.replace('<div class="mock"', `<div class="mock" style="transform:scale(${k})"`)}</div>`;
+}
+function renderNav() {
+  const groups = AREAS.map((area) => ({ area, items: MOCKS.filter((m) => m.area === area) })).filter((g) => g.items.length);
+  document.getElementById('navList').innerHTML = groups.map((g) => `<div class="grp">${g.area}</div>${g.items.map((m) => `<button class="nav-item ${m.no === cur && mode === 'one' ? 'on' : ''}" data-no="${m.no}"><span class="no">${m.no}</span><span class="nm">${m.name}</span><span class="by">${m.by}</span>${picks.has(m.no) ? '<span class="star">★</span>' : ''}</button>`).join('')}`).join('');
+  const list = [...picks].sort((a, b) => a - b);
+  const text = list.map((n) => `${n}. ${MOCKS.find((m) => m.no === n).name}`).join(', ');
+  document.getElementById('picks').innerHTML = list.length
+    ? `선택한 시안 <b>${list.length}</b>개<div style="margin-top:4px">${text}</div><div class="row"><button id="copyPicks">복사</button><button id="clearPicks">모두 해제</button></div>`
+    : '아직 선택한 시안이 없습니다. 시안을 보고 <b>☆ 이 시안 선택</b>(S) 을 누르세요.';
+  const copy = document.getElementById('copyPicks');
+  if (copy) copy.onclick = () => {
+    const msg = `UI 디자인 시안 2차 선택: ${text}`;
+    (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(() => { copy.textContent = '복사됨'; }, () => prompt('복사해서 붙여 넣으세요', msg));
+  };
+  const clear = document.getElementById('clearPicks');
+  if (clear) clear.onclick = () => { picks.clear(); savePicks(); draw(); };
+}
+function draw() {
+  localStorage.setItem('mockup2-current', cur);
+  document.getElementById('modeOne').classList.toggle('on', mode === 'one');
+  document.getElementById('modeAll').classList.toggle('on', mode === 'all');
+  const view = document.getElementById('view');
+  const avail = Math.min(1100, view.clientWidth || (document.querySelector('.content').clientWidth - 44));
+  if (mode === 'one') {
+    const m = MOCKS.find((x) => x.no === cur) ?? MOCKS[0];
+    view.innerHTML = `<div class="detail"><div><h2>${m.no}. ${m.name}<small>${m.by} · ${m.area}</small></h2><p class="concept">${m.concept}</p><div class="meta"><span>난이도 ${m.level}</span><span>대상 ${m.area}</span></div></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="pick ${picks.has(m.no) ? 'on' : ''}" id="pick">${picks.has(m.no) ? '★ 선택됨' : '☆ 이 시안 선택'}</button><div style="display:flex;gap:6px"><button id="prev">← 이전</button><button id="next">다음 →</button></div></div></div>${frame(render(m), avail)}`;
+    document.getElementById('pick').onclick = () => togglePick(m.no);
+    document.getElementById('prev').onclick = () => move(-1);
+    document.getElementById('next').onclick = () => move(1);
+  } else {
+    view.innerHTML = `<div class="grid">${MOCKS.map((m) => `<div class="cell" data-no="${m.no}"><div class="cap"><b>${m.no}</b> ${m.name}<span class="faint" style="font-size:11px;color:#646c7a">${m.by}</span>${picks.has(m.no) ? '<span class="star">★</span>' : ''}</div>${frame(render(m), 312)}</div>`).join('')}</div>`;
+    view.querySelectorAll('.cell').forEach((c) => { c.onclick = () => { cur = Number(c.dataset.no); mode = 'one'; draw(); document.querySelector('.content').scrollTo(0, 0); }; });
+  }
+  renderNav();
+}
+function move(d) { const i = MOCKS.findIndex((m) => m.no === cur); cur = MOCKS[(i + d + MOCKS.length) % MOCKS.length].no; mode = 'one'; draw(); }
+function togglePick(no) { picks.has(no) ? picks.delete(no) : picks.add(no); savePicks(); draw(); }
+document.getElementById('navList').addEventListener('click', (e) => { const b = e.target.closest('.nav-item'); if (b) { cur = Number(b.dataset.no); mode = 'one'; draw(); } });
+document.getElementById('modeOne').onclick = () => { mode = 'one'; draw(); };
+document.getElementById('modeAll').onclick = () => { mode = 'all'; draw(); };
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input, textarea')) return;
+  if (e.key === 'ArrowRight') move(1);
+  else if (e.key === 'ArrowLeft') move(-1);
+  else if (e.code === 'KeyS' && mode === 'one') togglePick(cur);
+});
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 150); });
+draw();
+</script>
+</body>
+</html>

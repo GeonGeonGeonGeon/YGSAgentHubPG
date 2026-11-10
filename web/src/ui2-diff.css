@@ -1,0 +1,91 @@
+/* UI 디자인 시안 2차 (docs/design/ui-mockups-2.html) — 작업 패널·변경 보기·파일 보기 묶음(8·12·13·37·38·39·40). styles.css 뒤에 불러와 덮어씀. 색은 :root 토큰 */
+
+/* 8 체크리스트 들여쓰기: 머리는 번호·제목·상태·세부 개수(오른쪽 고정 열)·펼침 표시의 격자,
+   세부 단계는 세로 연결선 + 꺾인 가지, 설명은 제목 시작 위치에 맞춤 */
+.checklist-item-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 3.2em auto; align-items: center; column-gap: 8px; }
+.checklist-step-count { text-align: right; font-variant-numeric: tabular-nums; }
+.checklist-item-body { padding: 0 10px 8px 36px; }
+.checklist-steps { margin: 6px 0 2px; padding: 0; border-left: 0; }
+.checklist-step { position: relative; padding: 3px 0 3px 18px; }
+.checklist-step::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--border); }
+.checklist-step:last-child::before { bottom: auto; height: 14px; }
+.checklist-step::after { content: ''; position: absolute; left: 0; top: 14px; width: 12px; border-top: 1px solid var(--border); }
+.checklist-step .checklist-symbol { width: 14px; }
+.checklist-step .checklist-item-title { flex-wrap: nowrap; justify-content: space-between; }
+.checklist-step .checklist-item-title > span:first-child { min-width: 0; }
+.checklist-item-body .checklist-detail, .checklist-item-body .checklist-evidence, .checklist-item-body .checklist-files { padding-left: 0; }
+.checklist-step .checklist-detail, .checklist-step .checklist-files, .checklist-step .checklist-evidence { margin-left: 0; }
+
+/* 13 코드 여백 설계: 넓은 줄 번호 여백(수정 조각 안 번호), 들여쓰기 안내선, 누른 줄 = 현재 줄 */
+.code-num { min-width: 3.2em; padding: 0 8px 0 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.code-num + .code-num { padding-left: 4px; }
+.code-sign { padding: 0 6px; border-left: 1px solid var(--border-soft); }
+.code-text { padding: 0 16px 0 8px; }
+.code-same .code-text { color: var(--text-muted); }
+.code-indent { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.09); }
+.code-row[data-row] { cursor: default; }
+.code-current > td { background-image: linear-gradient(rgba(122, 162, 255, 0.12), rgba(122, 162, 255, 0.12)); }
+.code-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.code-current .code-num { color: var(--text); }
+.code-finding > td:last-child { box-shadow: inset -3px 0 0 var(--warn-text); }
+.blame-line-number { min-width: 3.2em; padding: 0 10px 0 12px; font-variant-numeric: tabular-nums; border-right: 1px solid var(--border-soft); }
+.blame-code { padding-left: 10px; }
+.blame-table tr:hover { background: var(--surface-hover); }
+
+/* 12 단어 단위 대비: 바뀐 줄의 옅은 바탕 위에 실제로 달라진 부분만 진하게 */
+.code-word { padding: 0; border-radius: 2px; color: inherit; font-weight: 600; }
+.code-add .code-word { background: #2b6a3c; color: #c8f5d4; }
+.code-remove .code-word { background: #7a2e33; color: #ffd0d0; }
+
+/* 38 좌우 분할 diff: 왼쪽 이전·오른쪽 새 코드. 같은 행이라 높이가 맞고, 좌우 보기는 항상 줄바꿈 */
+.code-view-split .code-table { width: 100%; table-layout: fixed; }
+.code-view-split .code-num { width: 3.6em; min-width: 0; }
+.code-view-split .code-sign { width: 1.8em; }
+.code-view-split .code-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-view-split .code-row > td:nth-child(4) { border-left: 1px solid var(--border); }
+.code-view-split td.code-add { background: #15261a; }
+.code-view-split td.code-add.code-text, .code-view-split td.code-add.code-sign { color: #7fd99a; }
+.code-view-split td.code-remove { background: #2a1719; }
+.code-view-split td.code-remove.code-text, .code-view-split td.code-remove.code-sign { color: #f08a8a; }
+.code-view-split td.code-empty { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.025) 6px 12px); }
+.diff-layout-toggle { display: inline-flex; flex-shrink: 0; }
+.diff-layout-toggle button { padding: 2px 10px; font-size: var(--fs-xs); }
+.diff-layout-toggle button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.diff-layout-toggle button:last-child { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
+.diff-layout-toggle button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+
+/* 39 파일 보기 변경 미니맵: 코드 오른쪽 세로 띠에 전체 길이 기준 추가·삭제·Codex 지적 위치. 누르면 그 줄로 */
+.code-frame { flex: 1; min-height: 0; display: flex; }
+.code-frame > .code-view { flex: 1; min-width: 0; }
+.code-minimap { position: relative; flex: 0 0 12px; background: var(--surface-code); border-left: 1px solid var(--border-soft); }
+.code-minimap-mark { all: unset; position: absolute; left: 2px; right: 2px; height: 3px; border-radius: 1px; cursor: pointer; }
+/* 추가는 왼쪽 절반, 삭제는 오른쪽 절반 (같은 높이에 겹쳐도 둘 다 보임) */
+.code-minimap-mark.add { left: 1px; right: 6px; background: var(--status-completed); }
+.code-minimap-mark.del { left: 6px; right: 1px; background: var(--status-failed); }
+.code-minimap-mark.finding { left: 0; right: 0; height: 4px; z-index: 1; background: var(--warn-text); }
+.code-minimap-mark:hover { outline: 1px solid var(--text); }
+
+/* 40 파일 종류 표식: 색 네모 대신 확장자 글자 표식 */
+.file-kind {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  min-width: 2.7em; height: 16px; padding: 0 3px; border-radius: 3px;
+  background: color-mix(in srgb, var(--kind-color) 16%, transparent); color: var(--kind-color);
+  font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; line-height: 1; letter-spacing: 0;
+}
+.diff-file .file-kind { margin-right: 2px; }
+
+/* 37 세로 탭 패널: 탭은 패널 오른쪽 바깥 세로 아이콘 줄(아이콘·짧은 이름·배지), 패널 폭 전체는 내용 */
+.work-panel-vtabs { flex-direction: row; }
+.work-panel-vtabs > .wp-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.wp-vtab-rail { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-left: 1px solid var(--border-soft); background: var(--surface-side); }
+.wp-vtab-rail .work-panel-toggle { margin: 0 0 6px; }
+.wp-vtab-list { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+.wp-vtab {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 44px; padding: 6px 0 5px;
+  border: 0; border-radius: var(--radius); background: transparent; color: var(--text-dim); font-size: var(--fs-2xs); line-height: 1.2;
+}
+.wp-vtab:hover { background: var(--surface-hover); color: var(--text); }
+.wp-vtab.selected { background: var(--surface-3); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.wp-vtab:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.wp-vtab-label { white-space: nowrap; }
+.wp-vtab .wp-tab-badge { max-width: 42px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; line-height: 14px; }
