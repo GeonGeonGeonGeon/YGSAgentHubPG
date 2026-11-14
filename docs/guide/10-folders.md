@@ -62,7 +62,6 @@ web/src/
   TaskAutomationCards.jsx 작업 화면의 도구 승인 요청·계획 승인·한도 재시도 안내 카드
   ProjectSettings.jsx 프로젝트별 설정 창
   attachments.jsx     첨부파일 업로드
-  templates.js        작업 템플릿
   Usage.jsx           제목 줄과 사용량 표시
   markdown.jsx        답변 Markdown 렌더러
   reportParts.js      결과 보고 글을 보고 구역(결론·변경·검증·남은 문제)으로 나눔 (결과 요약 카드)
@@ -96,10 +95,8 @@ scripts/
   doc-index.js        안내서 소제목 줄 범위 색인: docs/guide 의 제목·굵은 항목을 파일:시작-끝 으로, 검색어를 주면 들어 있는 가장 좁은 항목만 (7장 `코드그래프와 시스템 지도`)
   output-trim-hook.js Claude PreToolUse 훅: 빌드·테스트 명령의 긴 출력을 앞·오류·끝 줄만 남김 (5장 `긴 명령 출력 줄이기`)
   snapshot-hook.js    Claude PreToolUse 훅: 파일을 처음 고치기 직전 원본 보관 (작업 전으로 되돌리기)
-  split-readme.js     README 를 목차 + docs/guide 장별 문서로 나눈 일회성 스크립트 (2026-10-22 실행함)
   backup-yulgang.bat  PC 포맷 대비: YulGangS 의 git 밖 파일(.claude·docs·results·tasks·FieldLogcatViewer·CLAUDE/AGENTS/GEMINI.md·보조 스크립트)을 바탕화면 YulGangFiles 로 복사 (더블클릭)
   backup-hub.bat      PC 포맷 대비: 허브 git 밖 파일을 바탕화면 YulGangFiles 로 복사 (더블클릭). YGSAgentHubPG\ 아래 data(첨부 data/uploads 약 2.9GB 는 제외)·workspaces → 허브 폴더로, UserHome\ 아래 .claude(projects·hooks·settings.json·history.jsonl)·.claude.json·.codex(config.toml·skills·sessions·기록 색인) → %USERPROFILE% 로 되돌림. node_modules·web/dist·.codegraph·로그인 파일·플러그인은 제외(재설치·재생성)
-  unity.js            (2026-11-13 Unity 연동 제거 뒤 남겨 둔 파일) 지워진 server/unity-*.js 를 불러와 실행되지 않음
   move-hub.js         허브 폴더를 Documents\AgentHubPG → Documents\YGSAgentHubPG 로 옮긴 일회성 스크립트 (서버 중지·복사·data 경로 치환·Claude/Codex 설정·바탕화면 바로가기·색인 갱신, 원본은 남김)
 docs/guide/           안내서 3~11장 (README 는 개요·1·2장·목차)
 ```

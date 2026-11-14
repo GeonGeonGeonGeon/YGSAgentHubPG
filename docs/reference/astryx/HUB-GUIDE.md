@@ -36,7 +36,7 @@ Astryx 를 정식으로 쓴다. 보존본 스킬(`plugins/astryx/skills/astryx/S
 
 ## 3. 핵심 원칙 (허브·Unity 에도 통하는 것)
 
-`packages/cli/assets/docs/principles.doc.mjs`, `docs/design/*.md` 요약.
+`node_modules/@astryxdesign/cli/assets/docs/principles.doc.mjs`, `docs/design/*.md` 요약.
 
 - 부품 우선: 공용 부품이 있는 패턴은 부품으로 만든다. 없는 props·부품을 지어내지 않는다 (먼저 문서 확인)
 - 틀 먼저: 화면 껍데기와 영역 배분을 정한 뒤 내용을 채운다. 빈 화면에서 시작하지 말고 비슷한 기존 화면(템플릿)에서 시작해 틀·간격·패딩을 유지한다
@@ -50,7 +50,7 @@ Astryx 를 정식으로 쓴다. 보존본 스킬(`plugins/astryx/skills/astryx/S
 
 ## 4. 납품 전 점검표
 
-`packages/cli/assets/docs/is-my-code-good.doc.mjs` 의 공통 기준을 줄인 것. 항목마다 `좋음`·`손볼 것`·`확인 못 함` 으로 판단하고, 증거가 없는 것을 통과로 치지 않는다.
+`node_modules/@astryxdesign/cli/assets/docs/is-my-code-good.doc.mjs` 의 공통 기준을 줄인 것. 항목마다 `좋음`·`손볼 것`·`확인 못 함` 으로 판단하고, 증거가 없는 것을 통과로 치지 않는다.
 
 1. 앱 맞춤: 같은 일을 하는 옆 화면과 껍데기·머리줄·동작 버튼·간격·밀도를 비교했다. 문서화된 앱 관례는 일반 패턴과 달라도 결함이 아니다
 2. 부품: 공용 부품이 맡을 수 있는 패턴을 raw 요소로 다시 만들지 않았다 (raw 요소를 PascalCase 도우미로 감싼 것도 같은 문제)
@@ -62,17 +62,17 @@ Astryx 를 정식으로 쓴다. 보존본 스킬(`plugins/astryx/skills/astryx/S
 
 ## 5. 보존본 지도 (질문별로 읽을 파일)
 
-모든 경로는 이 폴더 기준. `.doc.mjs` 는 JS 객체로 된 문서라 `title`·`text`·`items` 값만 읽으면 된다. 큰 파일은 Grep 으로 `title:` 을 찾아 필요한 범위만 읽는다. 이 폴더는 허브 루트 `.ignore`·`codegraph.json` 에서 검색·색인을 빼 두었으므로, 찾을 때는 Grep 의 경로를 이 폴더로 직접 지정한다.
+모든 경로는 이 폴더 기준이고, `node_modules/@astryxdesign/` 경로만 허브 루트 기준이다(2026-11-14 보존본 `packages/` 사본(0.7.14)을 지우고 설치본(0.7.13) 문서를 보게 함). `.doc.mjs` 는 JS 객체로 된 문서라 `title`·`text`·`items` 값만 읽으면 된다. 큰 파일은 Grep 으로 `title:` 을 찾아 필요한 범위만 읽는다. 이 폴더는 허브 루트 `.ignore`·`codegraph.json` 에서 검색·색인을 빼 두었으므로, 찾을 때는 Grep 의 경로를 이 폴더로 직접 지정한다.
 
-- AI 사용법 전체: `plugins/astryx/skills/astryx/SKILL.md`(1.8KB), `packages/cli/assets/docs/working-with-ai.doc.mjs`, `packages/cli/assets/docs/tree/agent-guidance.doc.mjs`
-- 원칙·규칙: `packages/cli/assets/docs/principles.doc.mjs` (짧은 판 `principles.doc.dense.mjs`)
-- 결과 점검: `packages/cli/assets/docs/is-my-code-good.doc.mjs`
-- 시작하기·스타일: `packages/cli/assets/docs/{getting-started,styling-overview,spacing,color,shape,elevation,motion,theme}.doc.mjs`
-- 토큰·레이아웃: `packages/cli/assets/docs/tree/{tokens,tokens-usage,layout,layout-spacing,responsive,build-the-template}.doc.mjs`, 종류별 토큰 `tree/tokens-{spacing,color,radius,shadow,typography,type-scale,duration,ease,…}.doc.mjs`, 실제 값은 `packages/core/src/theme/tokens.ts`·`tokens.stylex.ts`, 테마는 `packages/themes/`
+- AI 사용법 전체: `plugins/astryx/skills/astryx/SKILL.md`(1.8KB), `node_modules/@astryxdesign/cli/assets/docs/working-with-ai.doc.mjs`, `node_modules/@astryxdesign/cli/assets/docs/tree/agent-guidance.doc.mjs`
+- 원칙·규칙: `node_modules/@astryxdesign/cli/assets/docs/principles.doc.mjs` (짧은 판 `principles.doc.dense.mjs`)
+- 결과 점검: `node_modules/@astryxdesign/cli/assets/docs/is-my-code-good.doc.mjs`
+- 시작하기·스타일: `node_modules/@astryxdesign/cli/assets/docs/{getting-started,styling-overview,spacing,color,shape,elevation,motion,theme}.doc.mjs`
+- 토큰·레이아웃: `node_modules/@astryxdesign/cli/assets/docs/tree/{tokens,tokens-usage,layout,layout-spacing,responsive,build-the-template}.doc.mjs`, 종류별 토큰 `tree/tokens-{spacing,color,radius,shadow,typography,type-scale,duration,ease,…}.doc.mjs`, 실제 값은 `node_modules/@astryxdesign/core/src/theme/tokens.ts`·`tokens.stylex.ts`, 테마는 `node_modules/@astryxdesign/theme-neutral/`(설치한 neutral 테마만)
 - 디자인 명세(사람이 정한 시각·상호작용 의도): `docs/design/` — `README.md`(목록), `spatial-hierarchy`·`control-rhythm`·`shape-relationships`·`elevation-hierarchy`·`typography-hierarchy`·`mobile-typography`·`iconography`·`color-emphasis`·`motion`·`reduced-motion`·`bidirectionality`(RTL)·`user-states`·`system-states`·`agentic-states`·`ordered-collection-reordering`·`template-composition`
-- 컴포넌트별 props·변형·예제·접근성: `packages/core/src/**/<Name>.doc.mjs` (예: Grep 으로 `name: 'Button'` 검색)
-- 페이지·블록 템플릿 예제: `packages/cli/assets/templates/pages/<이름>/template.doc.mjs`(ai-chat·checkout-wizard·canvas-editor 등), `packages/cli/assets/templates/blocks/components/<부품>/*.tsx`
-- CLI 설명: `packages/cli/README.md`, `packages/cli/assets/docs/tree/{cli,commands,quick-start}.doc.mjs`
+- 컴포넌트별 props·변형·예제·접근성: `node_modules/@astryxdesign/core/src/**/<Name>.doc.mjs` (예: Grep 으로 `name: 'Button'` 검색)
+- 페이지·블록 템플릿 예제: `node_modules/@astryxdesign/cli/assets/templates/pages/<이름>/template.doc.mjs`(ai-chat·checkout-wizard·canvas-editor 등), `node_modules/@astryxdesign/cli/assets/templates/blocks/components/<부품>/*.tsx`
+- CLI 설명: `node_modules/@astryxdesign/cli/README.md`, `node_modules/@astryxdesign/cli/assets/docs/tree/{cli,commands,quick-start}.doc.mjs`
 
 ## 6. 주의
 
@@ -104,7 +104,7 @@ Astryx 를 정식으로 쓴다. 보존본 스킬(`plugins/astryx/skills/astryx/S
 - 함정 (2026-11-11 4단계): legacy 층은 Astryx 부품 층보다 아래라 Astryx 단추에 직접 건 `display`·`position` 은 듣지 않는다 → 감싸는 요소에 건다. 닫힌 상태를 읽던 `:has(> .history-toggle[aria-expanded])` 는 감싸는 div 의 `data-expanded` 로 바꿨다. `Popover` 는 기본(`isModal=true`)이면 열린 동안 `aria-modal` 이 붙어 허브 단축키가 멈추니 `isModal={false}`. 토스트 표면은 반전색이라 허브 토큰(:root 고정)이 아니라 Astryx 토큰만 쓴다. Astryx 부품마다 `astryx-<부품>-<부분>` 고정 클래스가 붙어 legacy CSS 에서 겨눌 수 있다. `BaseProps` 는 `title` 을 타입에서 빼지만 실행 시 DOM 까지 전달되고, `Banner` 의 `title` 은 본문 제목이다
 - 동작이 달라진 점 (4단계, 화면 확인 필요): 띠 모양 안내가 카드형 `Banner`, 결과 요약 판정색은 배지로만, '지금 반영' Alt 힌트 `⇧Enter`, 체크리스트 삭제·이동 아이콘 단추, blame 단추가 눌림 토글, 범위 밖 파일 목록이 경고 상자 안 접이식, 허브 보기 메뉴 선택 칸이 단추 묶음·바깥 누름/Esc 로 닫힘, 토스트는 반전색 카드·호버/포커스 시 멈춤·F6 이동·5개째부터 대기열·같은 작업은 제자리 덮어씀
 - 확인할 것 (4단계): Alt+C 로 대화 선택 목록이 열리는지, 토스트가 확인 창 위로 뜨는지, `Popover` 안 `SegmentedControl` 폭, `Banner`·`Badge` 의 `className` 이 바깥 요소에 붙는지(`.session-view > .error` 순서가 기댐), `TextInput onBlur` 로 제목 저장, `NumberInput` 비웠을 때, `disabledMessage` 체크박스의 ↑↓ 이동
-- 쓰는 곳 없는 것(지우지 않음): `ModelAuction.jsx`, `useModalFocus.js`, CSS `.work-panel-tab*`·`.wp-tab-short/-long`·`.review-badge-protected/-afterCheck`(`.work-panel-empty` 는 마무리 ② 에서 삭제)
+- 쓰는 곳 없는 것(지우지 않음, `ModelAuction.jsx`·`useModalFocus.js` 는 2026-11-14 삭제): CSS `.work-panel-tab*`·`.wp-tab-short/-long`·`.review-badge-protected/-afterCheck`(`.work-panel-empty` 는 마무리 ② 에서 삭제)
 - [x] 마무리 ② 안 쓰는 legacy CSS 삭제 (2026-11-11, 빌드 확인 전·화면 확인 전): Codex 가 CSS 클래스를 web/src 의 JS·JSX·server JS 와 대조한 스캔(동적 조합 `접두사-${…}` 는 보류)에서 '안 쓰임 확실' 로 나온 61개(+ 함께 죽은 `.hub-tabs button`)의 규칙을 `styles.css`·`ui2-forms.css` 에서 지웠다. 예: 예전 사이드바 2줄 행·과거 기록 압축 행·체크리스트 진척 막대·허브 탭 막대·통계 카드·분야 필터/태그·`danger-*`·`sr-only`·`diff-add/remove/hunk`·`ledger-dot`. 선택자 목록·`:is()` 안의 것은 그 이름만 뺐고, `:not(.sidebar-collapsed)` 처럼 부정에 쓰인 것은 규칙이 늘 적용되므로 그대로 뒀다. 동적 의심 79개(`tone-*`·`report-part-*`·`event-*`·`hub-section-*` 등)는 지우지 않음
 - 코드로 확인한 '확인할 것' (2026-11-11): `Banner`·`Badge` 의 `className` 은 바깥 요소에 합쳐짐(소스 `dist/Banner/Banner.js`·`dist/Badge/Badge.js`), `NumberInput` 은 `hasClear` 없으면 올바른 숫자만 onChange 로 넘기고 blur·Enter 에 반영(비우면 마지막 값 유지), `TextInput onBlur` 는 실제 input 에 붙음. 나머지(Alt+C 목록 열림, 토스트·확인 창 겹침, Popover 안 SegmentedControl 폭, `disabledMessage` 체크박스 ↑↓)는 화면에서만 확인 가능
 - 남은 일 (2026-11-11 마무리 ② 후): 사용자 화면 점검 — `npm start` 로 빌드·재시작(허브 대화가 끊김) 후 위 '확인할 것' 의 화면 항목과 '동작이 달라진 점', 테마 3개·밀도 3단계·좁은 폭을 보고 고칠 것을 알려 주면 그때 고친다. 코드로 할 이식 작업은 끝

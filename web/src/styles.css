@@ -1158,17 +1158,9 @@ button.partial-line.picked { opacity: 1; }
 .blame-color-0 { --blame-color: var(--color-data-categorical-blue); } .blame-color-1 { --blame-color: var(--color-data-categorical-orange); } .blame-color-2 { --blame-color: var(--color-data-categorical-green); } .blame-color-3 { --blame-color: var(--color-data-categorical-pink); }
 .blame-color-4 { --blame-color: var(--color-data-categorical-purple); } .blame-color-5 { --blame-color: var(--color-data-categorical-cyan); } .blame-color-6 { --blame-color: var(--color-data-categorical-brown); } .blame-color-7 { --blame-color: var(--color-data-categorical-red); }
 
-/* 모델 견적 (ModelAuction.jsx, 새 작업 폼) */
-.model-auction { margin: 4px 0 8px; font-size: var(--fs-sm); }
-.model-auction-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.model-auction-body { padding: 4px 0 0 16px; }
-.model-auction-table tr.recommended td { background: #1f3326; }
-
 /* 체크리스트 단계 실행기 진행 (TaskChecklist.jsx StepRunStatus, 상자는 Astryx Banner) */
 .step-run-status { margin: 6px 0; }
 .step-run-results { margin: 0; padding-left: 18px; font-size: var(--fs-xs); }
-
-/* 실시간 코드그래프 지도 (CodeMapView.jsx) */
 
 /* 자리 비움 결정 목록 (AutomationSettings.jsx AwayDecisions) */
 .away-section { margin: 8px 0 16px; padding: 8px 12px; border: 1px solid var(--color-border-warning); border-radius: 6px; }

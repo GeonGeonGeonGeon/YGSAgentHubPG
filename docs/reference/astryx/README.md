@@ -1,3 +1,5 @@
+> 허브 보존본 메모(2026-11-14): 이 사본의 `packages/` 폴더는 지웠다. 아래 `packages/cli`·`packages/core`·`packages/themes` 링크와 실행 경로는 허브 루트의 `node_modules/@astryxdesign/cli`·`core`·`theme-neutral`(설치본 0.7.13)로 바꿔 읽는다 (예: `npm run astryx -- …`). `packages/build` 는 설치하지 않았다.
+
 <!-- SYNC CONTRACT: Architecture changes require documentation updates. -->
 
 <div align="center">

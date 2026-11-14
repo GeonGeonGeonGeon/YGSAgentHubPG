@@ -81,7 +81,6 @@ export const approvePlan = (sessionId) => request('POST', `/api/sessions/${sessi
 // 작업 기준 blame: 변경 파일(표시 경로)의 줄마다 마지막으로 바꾼 허브 작업·요청
 export const fetchBlame = (sessionId, filePath) => request('GET', `/api/sessions/${sessionId}/blame?path=${encodeURIComponent(filePath)}`);
 // 모델 견적: { scope, samples, models, recommended }
-export const fetchEstimates = ({ project, category, purpose }) => request('GET', `/api/estimates?${new URLSearchParams({ project: project ?? '', category: category ?? '', purpose: purpose ?? '' })}`);
 // 실행 전 되묻기: { prompt, cwd, category, purpose } → { questions, error? }
 export const clarify = (input) => request('POST', '/api/clarify', input);
 // 실행 전 요청 쪼개기 미리보기: { tasks: [{ key, title, prompt, dependsOnKey }] } (실패해도 200 { tasks: [], error })
@@ -104,7 +103,6 @@ export const restoreSnapshots = (sessionId, { keys, point } = {}) => request('PO
 export const testNotify = (notify) => request('POST', '/api/notify/test', { notify });
 export const fetchScheduleState = () => request('GET', '/api/schedules/state');
 // 레시피 실행: { cwd, goal, mode, options } → { sessions } (단계마다 작업, 앞 단계가 선행 작업)
-export const runRecipe = (recipeId, body) => request('POST', `/api/recipes/${encodeURIComponent(recipeId)}/run`, body);
 // 자리 비움 모드: 확인 안 한 대신 정한 결정 [{ sessionId, title, status, decisions }] · 확인 처리(decisionId 생략하면 그 작업 전부)
 export const fetchAwayDecisions = () => request('GET', '/api/away/decisions');
 export const ackAwayDecision = (sessionId, decisionId) => request('POST', `/api/away/decisions/${sessionId}/ack`, { decisionId });
