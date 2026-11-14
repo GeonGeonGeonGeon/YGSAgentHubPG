@@ -1,0 +1,9 @@
+/* 허브 기존 CSS 를 legacy 층으로 묶음 (층 순서는 astryx-setup.css). Astryx 부품 스타일이 이 규칙들을 이김.
+   화면을 Astryx 로 옮기면 그 화면에서만 쓰던 규칙은 각 파일에서 지워 감 */
+@import './styles.css' layer(legacy);
+@import './ui2-session.css' layer(legacy);
+@import './ui2-diff.css' layer(legacy);
+@import './ui2-hub.css' layer(legacy);
+@import './ui2-forms.css' layer(legacy);
+@import './ui2-shell.css' layer(legacy);
+@import './ui2-panel.css' layer(legacy);

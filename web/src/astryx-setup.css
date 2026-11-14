@@ -1,0 +1,16 @@
+/* Astryx 이식 기초 (docs/reference/astryx/HUB-GUIDE.md 7장). main.jsx 에서 가장 먼저 import
+   층 순서: Astryx 초기화 < 허브 기존 CSS(legacy) < Astryx 부품 < Astryx 테마.
+   층 없는 CSS 는 모든 층을 이기므로 허브 기존 CSS 는 legacy.css 에서 legacy 층으로 묶음 */
+@layer reset, legacy, astryx-base, astryx-theme;
+
+/* Astryx 부품 글꼴: neutral 테마의 Figtree 에는 한글이 없어 Pretendard·맑은 고딕으로 이어 받음.
+   테마가 [data-astryx-theme] 요소(html·Theme 래퍼)마다 값을 다시 정하므로 같은 선택자로 덮음 (층 없는 규칙이라 테마 층을 이김) */
+[data-astryx-theme] {
+  /* 강조색: neutral 테마는 무채색(밝은 회색)이라 선택·주요 단추가 묻혀 정보 파랑으로 바꿈 (HUB-GUIDE 7장 재배치 ③). 허브 --accent 도 이 값을 따름 */
+  --color-accent: var(--color-info);
+  --color-accent-muted: var(--color-info-muted);
+  --color-text-accent: var(--color-text-info);
+  --color-icon-accent: var(--color-text-info);
+  --font-family-body: Figtree, 'Pretendard', 'Pretendard Variable', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  --font-family-heading: Figtree, 'Pretendard', 'Pretendard Variable', 'Segoe UI', 'Malgun Gothic', sans-serif;
+}
