@@ -6,15 +6,17 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
+import { apiErrorHandler, catchAsyncRoutes } from './async-routes.js';
 import * as claudeAdapter from './adapters/claude.js';
 import * as codexAdapter from './adapters/codex.js';
 import { codexModelChoices } from '../shared/codex-models.js';
+import { DEFAULT_ROLE_PROVIDERS, ROLES, normalizeRoleModels } from '../shared/role-models.js';
 import { inScope, normalizeScopePaths } from '../shared/scope-paths.js';
 import { endsWithQuestion } from '../shared/questions.js';
 import { canHold, isHeld } from '../shared/workflow.js';
 import { lowConfidenceNote, parseFindings, reviewPassed } from '../shared/review-findings.js';
 import * as changes from './changes.js';
-import { compactEditSnippets } from './review-diff.js';
+import { compactEditSnippets, splitCsvLine } from './review-diff.js';
 import { mapsGuide } from './maps.js';
 import { auditShellCommands, isDangerTool } from '../shared/danger-commands.js';
 import { reviewEffortFor } from './review-effort.js';
@@ -30,8 +32,6 @@ import { createScheduler, runBlocker } from './scheduler.js';
 import * as sessions from './sessions.js';
 import { applyUserOps, checklistReviewRequest, describeChanges } from './checklist.js';
 import { TITLE_MAX_CHARS, classifyCategory, fallbackTitle, needsSummary, summarizeTitle } from './title.js';
-import { batchStatus, readBatchFrame, startBatch, stopBatch } from './unity-batch.js';
-import { unityStatus } from './unity-bridge.js';
 import * as usage from './usage.js';
 import { createWorktree, git as runGit, mergeWorktree, removeWorktree } from './worktree.js';
 import { cleanOrphans, findOrphans } from './orphans.js';
@@ -40,13 +40,12 @@ import { activeChildrenOf, approveAllProposals, approveProposal, beginWorktreeCl
 import { commitFiles, fileHunks, gitStates } from './commit.js';
 import { SHELL_CHANGE_TOOL, filterDetected, pathKey, trackTurn } from './shell-changes.js';
 import * as yulgang from './yulgang.js';
+import * as toolsRegistry from './tools-registry.js';
 import { sanitizeNotify, sendNotification } from './notify.js';
 import { LIMIT_RETRY_MAX, holdText, limitFailure, usageHold } from './usage-guard.js';
-import { runTestCommand, touchesUnityScripts, unityCompileCheck } from './auto-checks.js';
+import { runTestCommand } from './auto-checks.js';
 import * as permissions from './permissions.js';
 import { SNAPSHOTS_DIR, SNAPSHOT_HOOK, START_POINT, removeSnapshots, restoreTo, snapshotDirOf, snapshotState } from './snapshots.js';
-import * as unityTests from './unity-tests.js';
-import { UNITY_PROJECT_DIR, runScratch } from './unity-scratch.js';
 import { lastRunDates, sanitizeSchedules, startScheduleLoop } from './schedules.js';
 import { askClarifyingQuestions } from './clarify.js';
 import { previewSplit } from './split-preview.js';
@@ -74,24 +73,18 @@ const DATA_DIR = fileURLToPath(new URL('../data', import.meta.url));
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 // 첨부파일 보관 폴더. Claude 는 --add-dir 로 이 폴더를 읽을 수 있음
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
-// 허브 관리 대화의 작업 폴더 (이 프로젝트 루트)
+// 허브 관리 작업의 작업 폴더 (이 프로젝트 루트, AgentHubPG 프로젝트)
 const HUB_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+// 경로가 허브 폴더인지 (Windows 는 대소문자 구분 없음)
+const isHubPath = (dir) => typeof dir === 'string' && dir.trim() !== '' && path.resolve(dir).toLowerCase() === HUB_DIR.toLowerCase();
 const UPLOAD_MAX_BYTES = 1024 * 1024 * 1024;
 const MAX_CONCURRENT_LIMIT = 10;
 const MAX_TIME_LIMIT_MINUTES = 24 * 60;
 const PROMPT_TITLE_MAX_CHARS = 40;
-// 허브 관리 대화에서 한 AI 가 상대 AI 에게 보낸 요청을 왕복 전달하는 최대 횟수 (사용자 메시지 1번당)
-const HUB_RELAY_MAX_HOPS = 5;
-// 그중 자동 검토 요청의 최대 횟수 (사용자 메시지 1번당): 결과물 감사 1회 + 반영 확인 1회
-const HUB_REVIEW_MAX = 2;
-// 역할 고정: Claude 가 메인 작업자, Codex 는 결과물 감사자 (사용자 요청 2026-10-21·10-22, 작업·허브 대화 공통, 화면에서 바꿀 수 없음)
-const TASK_WORKER = claudeAdapter.id;
-const TASK_REVIEWER = codexAdapter.id;
-// 작업 하나당 Codex 검증 횟수: 결과물 감사 1회 + (지적이 있으면) 반영 확인 1회. 확인에도 남은 지적은 더 고치지 않고 사용자에게 넘김
-const TASK_REVIEW_MAX = 2;
-// 답변 끝의 ```peer ... ``` 블록이 상대 AI 에게 보내는 요청
-const PEER_REQUEST_BLOCK = /```peer[^\n]*\n([\s\S]*?)```\s*$/;
-// 주고받는 요청·답변 길이 상한. 넘으면 앞부분과 결론이 있는 끝부분을 남기고 가운데를 생략
+// 역할: 메인 모델의 AI 가 작업하고 검증 모델의 AI 가 결과물을 감사 (2026-11-13 사용자 요청으로 Claude·Codex 를 역할별로 고름, 예전에는 Claude 작업·Codex 검증 고정)
+// 작업 하나당 검증 횟수(2026-11-13 사용자 요청 3회): 결과물 감사 1회 + (지적이 있으면) 반영 확인 최대 2회. 마지막 확인에도 남은 지적은 더 고치지 않고 사용자에게 넘김
+const TASK_REVIEW_MAX = 3;
+// 검증 피드백 길이 상한. 넘으면 앞부분과 결론이 있는 끝부분을 남기고 가운데를 생략
 const PEER_MESSAGE_MAX_CHARS = 6000;
 const PEER_MESSAGE_HEAD_CHARS = 4000;
 const clipPeerMessage = (text) => (text.length <= PEER_MESSAGE_MAX_CHARS ? text : [
@@ -103,15 +96,12 @@ const clipPeerMessage = (text) => (text.length <= PEER_MESSAGE_MAX_CHARS ? text 
 // 응답이 사용자에게 묻고 답을 기다리며 끝났는지(endsWithQuestion, shared/questions.js)
 // 이런 응답은 결과물이 아니라 검증하지 않고, 그 응답의 수정은 답을 받은 뒤의 응답과 합쳐 검증 (turnStartIndex)
 
-// 허브 관리 대화는 큰 작업 묶음마다 새로 시작하므로, 대화 사이 맥락은 README(목차)·docs/guide(장별 문서)로 이어감
-// 같은 폴더에서 다른 AI 도 허브 대화를 하므로 협업 방법과 동시 수정 주의를 함께 안내
-// withPeer=false: 작업 목록의 허브 관리 작업(상대 AI 와 주고받기를 하지 않음)은 협업 안내를 뺌
-function hubInstructions(provider, { withPeer = true } = {}) {
-  const self = adaptersById[provider];
-  const peer = withPeer ? Object.values(adaptersById).find((adapter) => adapter.id !== provider) : null;
+// 허브 관리 작업(AgentHubPG 프로젝트 작업)의 지시문. 작업마다 새로 시작하므로 맥락은 README(목차)·docs/guide(장별 문서)로 이어감
+// (2026-11-13: 옛 허브 관리 대화의 Claude ⇄ Codex 주고받기는 없앴고, 검증은 일반 작업의 Codex 검증으로 함)
+function hubInstructions() {
   return [
     '이 폴더는 AgentHubPG(Claude Code·Codex CLI 를 로컬 웹에서 실행·관리하는 대시보드) 프로젝트입니다.',
-    '이전 대화 기록은 이어지지 않습니다. README.md 는 개요와 안내서 목차이고, 3장부터는 docs/guide/NN-*.md 장별 문서에 있습니다. README.md 를 먼저 읽고, 요청과 관련된 장 문서는 Grep 으로 줄 번호를 찾아 그 범위만 Read(offset·limit)한 뒤 필요한 소스 파일을 직접 확인하세요. 장 문서도 크니 통째로 읽지 마세요.',
+    '이전 대화 기록은 이어지지 않습니다. README.md 는 개요와 안내서 목차이고, 3장부터는 docs/guide/NN-*.md 장별 문서에 있습니다. README.md 를 먼저 읽고, 요청과 관련된 장 문서는 `node scripts/doc-index.js <검색어>` 로 소제목과 줄 범위(파일:시작-끝)를 찾아 그 범위만 Read(offset·limit)한 뒤 필요한 소스 파일을 직접 확인하세요(색인에 없으면 Grep). 장 문서도 크니 통째로 읽지 마세요.',
     '기능·화면·동작을 바꾸면 해당 장 문서(docs/guide/)의 설명도 같은 작업 안에서 갱신하세요(해당 소제목만 찾아 Edit). README 와 docs/guide 는 다음 대화가 이어받는 유일한 인수인계 문서입니다.',
     '서버(server/)를 고치면 재시작해야 적용되고, 화면(web/src/)은 npm start 가 빌드합니다. 이 대화도 그 서버 위에서 실행 중이라 재시작하면 중단된다는 점을 사용자에게 알려주세요.',
     '',
@@ -120,37 +110,22 @@ function hubInstructions(provider, { withPeer = true } = {}) {
     '- 파일은 검색으로 위치를 먼저 찾고 필요한 범위만 읽으세요. 큰 파일(data/sessions/*.json 등)을 통째로 읽지 마세요.',
     '- 이 대화에서 이미 읽은 파일은 바뀌었을 수 있을 때만 다시 읽으세요.',
     '- 서로 관계없는 읽기·검색은 한 번에 함께 호출하고, 같은 파일의 수정은 모아서 하세요.',
+    `- ${BULK_EDIT_GUIDE}`,
     // 화면이 도구 사이의 짧은 진행 멘트를 작업 과정에 접지만, 긴 중간 설명은 그대로 보여 읽을 양이 늘어남
     '- 도구 호출 사이의 진행 설명은 한 줄로 짧게 쓰거나 생략하세요. 판단 근거와 질문은 최종 답에 씁니다.',
-    // 상대 AI 가 검증한 결과는 직접 확인한 내용과 섞지 않고 별도 항목으로 구분
-    `- 사용자에게 하는 답변은 정해진 형식으로 짧게 씁니다. 첫 줄은 결론 한 문장, 그 아래 \`바꾼 점\`·\`확인한 내용\`${peer ? `·\`${peer.label} 검증\`` : ''}·\`남은 문제\` 순서로 항목마다 3줄 이내로 쓰고 해당 없는 항목은 뺍니다.${peer ? ` \`확인한 내용\` 에는 당신이 직접 확인한 것만 쓰고, ${peer.label} 가 실행·검토한 결과(실행한 명령과 결과, 지적과 그 반영·반박)는 \`${peer.label} 검증\` 에 따로 씁니다.` : ''} 아이디어·선택지는 추천 1~3개만 쓰세요. 서론·표·긴 요약은 쓰지 말고, 코드도 답변에 다시 옮겨 적지 마세요. 질문과 peer 블록은 이 형식 뒤 맨 끝에 둡니다.`,
-    peer && [
-      '',
-      `## ${peer.label} 와 협업`,
-      `당신은 ${self.label} 입니다. 같은 폴더에서 ${peer.label} 도 허브 관리 대화를 하고 있으며, 서로 요청·피드백을 주고받을 수 있습니다.`,
-      '- 사용자가 당신에게 요청한 일의 구현(파일 수정)은 당신이 직접 합니다. 상대에게는 검증·피드백만 맡기세요.',
-      '- 요구사항이나 기존 동작 중 헷갈리는 부분이 있으면 추측하지 말고 상대에게 질문해 답을 받은 뒤 진행하세요.',
-      `${peer.label} 에게 질문·검토·검증(명령 실행 등)을 맡기려면 답변의 맨 마지막에 아래 블록을 쓰세요. 서버가 그대로 전달하고, ${peer.label} 의 답변을 다음 메시지로 돌려줍니다.`,
-      '```peer',
-      '요청 내용 (상대는 이 대화를 모르므로 배경·대상 파일·원하는 결과를 구체적으로)',
-      '```',
-      `- 블록은 답변당 하나, 맨 끝에만 씁니다. 꼭 필요할 때만 쓰고, 주고받기는 사용자 메시지 1번당 최대 ${HUB_RELAY_MAX_HOPS}회입니다.`,
-      `- peer 요청과 상대에게 보내는 답은 핵심만 3000자 이내로 쓰세요. ${PEER_MESSAGE_MAX_CHARS}자를 넘으면 서버가 가운데를 잘라 전달합니다.`,
-      '- 상대의 답을 받은 뒤 더 필요하면 다시 블록을 쓰고, 충분하면 블록 없이 사용자에게 최종 정리를 답하세요.',
-      '- 상대에게서 온 요청([… 의 요청])에는 요청받은 일만 하고 결과를 답하세요. 그 답은 자동으로 요청한 쪽에 전달됩니다.',
-      provider === TASK_WORKER
-        ? `- 파일을 고치고 답변을 마치면 서버가 자동으로 ${peer.label} 에게 결과물 감사를 요청하고, 피드백을 다음 메시지로 돌려줍니다. 타당한 지적은 반영하고 동의하지 않는 지적은 이유를 적으세요. 반영하면 ${peer.label} 가 반영 여부만 한 번 확인하고 끝납니다. 피드백을 받은 뒤의 답변이 사용자에게 보이는 최종 답이므로, 지적 대응만 쓰지 말고 원래 요청에 대한 답을 다시 쓰세요. 결론과 \`바꾼 점\` 은 처음 작업과 지적 반영을 하나의 결과로 자연스럽게 합친 최종 상태로 쓰고(초안과 수정분을 나눠 쓰지 않음), 지적별 반영·반박은 \`${peer.label} 검증\` 에 적으세요. 그러니 답변에는 무엇을 왜 바꿨는지와 직접 확인한 내용을 분명히 적으세요.\n- 작업 중 사용자의 답이 필요해 멈출 때는 질문을 답변 맨 끝에 물음표로 끝나게 쓰세요. 그 응답은 감사하지 않고, 고친 내용은 답을 받은 뒤의 응답과 함께 감사합니다. 반대로 작업을 마친 보고는 물음표로 끝내지 마세요.`
-        : `- 사용자가 따로 정하지 않으면 ${peer.label} 가 메인 작업자이고 당신은 그 결과물의 감사자입니다. 당신이 파일을 고쳐도 ${peer.label} 에게 자동 검토를 요청하지 않습니다.`,
-      '- 작업 검토 요청([… 의 작업 검토 요청])을 받으면 파일을 직접 고치지 말고, 변경을 확인·검증한 뒤 피드백만 하세요.',
-      provider === 'claude'
-        ? `- 당신은 이 대화에서 셸 명령을 실행할 수 없습니다(시스템 지도 점검 \`node scripts/map-check.js\` 만 예외). 빌드·테스트 등 명령 실행이 필요하면 ${peer.label} 에게 요청하세요.`
-        : `- ${peer.label} 는 이 대화에서 셸 명령을 실행할 수 없으니, 명령 실행이 필요한 요청은 당신이 맡습니다.`,
-      `- 두 AI 가 같은 파일을 동시에 고치면 서로의 변경을 덮어쓸 수 있습니다. 상대에게 작업을 맡겼으면 그 파일은 답을 받을 때까지 고치지 말고, 파일을 고치기 전에 내용이 바뀌었을 수 있으니 다시 읽으세요.`,
-    ].join('\n'),
+    '- 사용자에게 하는 답변은 정해진 형식으로 짧게 씁니다. 첫 줄은 결론 한 문장, 그 아래 `바꾼 점`·`확인한 내용`·`남은 문제` 순서로 항목마다 3줄 이내로 쓰고 해당 없는 항목은 뺍니다. 아이디어·선택지는 추천 1~3개만 쓰세요. 서론·표·긴 요약은 쓰지 말고, 코드도 답변에 다시 옮겨 적지 마세요. 질문은 이 형식 뒤 맨 끝에 둡니다.',
   ].filter(Boolean).join('\n');
 }
-
 const adaptersById = { [claudeAdapter.id]: claudeAdapter, [codexAdapter.id]: codexAdapter };
+// 작업의 메인 모델(작업 AI)·검증 모델(검증 AI) { main: { provider, model }, review: { provider, model } } (shared/role-models.js).
+// 예전 저장값 { claude, codex } 도 같은 모양으로 읽음 (그 작업의 provider 가 메인, Codex 가 검증)
+const roleModelsOf = (session) => normalizeRoleModels(session.options?.models, session.provider);
+const parseModelOf = (provider, value) => adaptersById[provider]?.parseModel(value) ?? {};
+// 고른 모델 ID 는 두고 effort 만 바꾼 모델 값
+const withEffort = (provider, value, effort) => {
+  const { modelId } = parseModelOf(provider, value);
+  return modelId ? `${modelId}:${effort}` : effort;
+};
 // 세션 실행 중 수신한 사용량. 메모리 보관이라 서버 재시작 시 수동 갱신 캐시로 대체
 const liveUsageByProvider = {};
 // 실행 시간 한도 타이머. 실행이 끝나면 해제
@@ -175,6 +150,19 @@ sessions.setNoteHooks({
 sessions.setChecklistHintsHook((session) => (session.category
   ? yulgang.sanitizeCategories(readSettings().categories).find((category) => category.id === session.category)?.checklistHints ?? ''
   : ''));
+// 허브 툴 등록부 (server/tools-registry.js, 허브 폴더 tools/registry.json): 작업 지시문에 이 소분류의 활성 툴만 + 툴 후보 제안 안내
+const toolsGuideFor = (category, label) => [toolsRegistry.toolsGuideText(toolsRegistry.readRegistry(HUB_DIR), category, { hubDir: HUB_DIR, label }), toolsRegistry.TOOL_CANDIDATE_GUIDE].filter(Boolean).join('\n\n');
+// 작업 AI 의 <agenthub-tool-candidate> → session.toolCandidates (승인 대기). 승인은 POST /api/sessions/:id/tool-candidates/:cid/approve
+sessions.setToolCandidateHook((session, blocks) => {
+  const { added, invalid } = toolsRegistry.storeToolCandidates(session, blocks);
+  if (!added.length && !invalid) return;
+  const text = [added.length && `툴 후보 ${added.length}개 제안됨 (작업 화면에서 승인하면 툴 제작 허브 작업이 생김): ${added.map((candidate) => candidate.task).join(' / ').slice(0, 300)}`, invalid && `툴 후보 태그 ${invalid}개는 형식(JSON {task, evidence, io})이 맞지 않아 버림`].filter(Boolean).join(' · ');
+  setImmediate(() => {
+    if (!sessions.getSession(session.id)) return;
+    sessions.appendEvent(session, { kind: 'stage', text }, handleSessionChange);
+    sessions.publish(session, handleSessionChange, { touch: false });
+  });
+});
 // 셸·에디터로 바꾼 파일 (server/shell-changes.js): 턴 전후 git 상태를 비교해 파일 도구 기록이 없는 변경을 shell_change 기록으로 남김
 // 이 턴 동안 어느 작업이든 파일 도구(Edit·Write·Codex file_change)로 고친 파일은 이미 잡혔거나 그 작업 몫이라 뺌
 function loggedEditKeys(startedAt) {
@@ -204,6 +192,8 @@ sessions.setTurnScanHook((session, startedAt) => {
 });
 
 const app = express();
+
+catchAsyncRoutes(app);
 
 const isDirectory = (directoryPath) => Boolean(directoryPath) && fs.existsSync(directoryPath) && fs.statSync(directoryPath).isDirectory();
 
@@ -258,15 +248,21 @@ app.post('/api/uploads', (req, res) => {
   req.pipe(output);
 });
 
+// 보내기 전에 칩 × 로 뺀 첨부를 지움. id 는 업로드마다 만든 폴더 이름(UUID)이라 그 폴더(원본·풀어 둔 내용)째 삭제
+app.delete('/api/uploads/:id', (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(400).json({ error: '잘못된 첨부 id' });
+  fs.rm(path.join(UPLOADS_DIR, req.params.id), { recursive: true, force: true }, (error) => {
+    if (error) return res.status(500).json({ error: error.message });
+    res.json({ ok: true });
+  });
+});
+
 app.use(express.json());
 
 // ── 설정 ────────────────────────────────────────────────────────
 // projects: 프로젝트 경로별 { defaultProvider, defaultMode, instructions, testCommand, protectedPaths }
 // prompts: 내 프롬프트 [{ id, title, text }]
-// hubAutoReview: 허브에서 Claude 가 파일을 고치면 Codex 에게 자동으로 결과물 감사 요청 (Codex 수정은 대상 아님)
-// hubModels: 허브 대화에 쓸 AI 별 모델(Claude)·추론 강도(Codex) { claude: 'sonnet', codex: 'low' }. 없으면 CLI 기본값
-// hubReviewModels: 허브 자동 검토(일회성 대화)에 쓸 AI 별 모델·강도. 비면 hubModels 를 씀
-// hubReviewMinChars: 이번 응답이 바꾼 글자 수가 이 값 이하이고 파일이 하나면 자동 검토를 생략 (0 이면 항상 검토)
+// hubModels: 마지막으로 만든 허브 관리 작업의 AI 별 모델·강도 { claude: 'sonnet', codex: 'low' }. 새 작업 폼이 허브 관리일 때 기본값으로 채움
 // autoTitle: 새 작업 제목을 haiku 로 요약 (끄면 첫 줄 사용, 호출 없음)
 // codexModelIds: Codex 모델 선택지에 더할 모델 ID 목록 (예: 가벼운 모델). 비어 있으면 추론 강도만 고름
 // categories: 작업 분야 [{ id, label, keywords, hint }] (server/yulgang.js). 세션에는 id 만 저장
@@ -275,7 +271,6 @@ app.use(express.json());
 // autoRetryOnLimit: 사용량 한도로 실패한 작업을 리셋 뒤 자동으로 다시 시도 (같은 지시 최대 LIMIT_RETRY_MAX 회)
 // autoResume: 서버 재시작(또는 비정상 종료)으로 중단된 작업을 다시 켜질 때 대기열에 넣어 이어서 실행
 // notify: 휴대폰 알림 웹훅 { url, completed, failed, waiting } (notify.js)
-// autoCompileCheck: 작업이 Unity 프로젝트의 .cs 를 고치면 Codex 검증 전에 에디터 컴파일을 확인 (auto-checks.js)
 // skipPermissions: 작업 Claude 가 모든 도구(Bash·작업 폴더 밖 편집 등)를 승인 없이 사용 (--permission-mode bypassPermissions). 켜면 permissionPrompts 는 쓰이지 않음
 // dangerCommandGuard: skipPermissions 여도 rm -rf·git push --force·reset --hard 같은 명령은 실행 전에 화면에서 확인 (scripts/danger-hook.js)
 // stallMinutes: 실행 중인 작업이 이 시간(분) 동안 파일 수정·체크리스트 진척이 없으면 헛돌기로 알림 (0 이면 시간 기준 끔, server/stall.js)
@@ -286,12 +281,14 @@ app.use(express.json());
 // recipes: 레시피(다단계 흐름) [{ id, name, steps: [{ title, prompt }] }] (recipes.js)
 // detachedRuns: 작업 Claude 를 분리된 중계 프로세스로 실행해 서버를 재시작해도 끊기지 않고 새 서버가 다시 붙음 (detached-run.js, 기본 꺼짐)
 // rereadGuard: 이미 읽고 안 바뀐 파일 범위를 다시 Read 하면 "앞서 읽음" 안내로 바꿈 (scripts/reread-hook.js)
+// outputTrim: 승인 없이 모두 사용일 때 작업 Claude 의 빌드·테스트 명령 출력이 길면 앞·오류·끝 줄만 남김 (scripts/output-trim-hook.js)
+// syntaxCheck: 작업·허브 Claude 가 .js·.mjs·.cjs 를 고친 직후 node --check 로 문법을 검사해 오류를 바로 알려 줌 (scripts/syntax-check-hook.js)
 // reportLimit: 작업 목적별 최종 보고 글자 수 상한을 지시문에 알리고 넘으면 표시 (task-checks.js REPORT_LIMITS)
 // investigateReadOnly: 목적이 조사·파악인 새 작업은 기본으로 읽기 전용 (새 작업 폼에서 작업마다 끌 수 있음)
 // quickModel: 한 줄 질문 빠른 경로의 모델 (options.quick)
 // lightExploreSubagents: 프로젝트·사용자 .claude/agents 의 읽기 전용·모델 미지정 서브에이전트를 haiku 로 실행 (subagent-models.js)
 const QUICK_MODEL = 'haiku';
-const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubAutoReview: true, hubModels: { claude: 'sonnet' }, hubReviewModels: { claude: 'sonnet:low', codex: 'low' }, hubReviewMinChars: 200, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), autoCompileCheck: true, skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, schedules: [], awayMode: false, recipes: DEFAULT_RECIPES, detachedRuns: false, rereadGuard: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
+const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: { claude: 'sonnet' }, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, schedules: [], awayMode: false, recipes: DEFAULT_RECIPES, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
 const CODEX_MODEL_IDS_MAX = 8;
 const SHORTCUTS_MAX = 100;
 const SHORTCUT_COMBO = /^Alt\+(Shift\+)?[A-Z0-9]$/;
@@ -320,8 +317,6 @@ function sanitizeProjects(projects) {
     autoTest: Boolean(project?.autoTest),
     protectedPaths: text(project?.protectedPaths, 2000),
     noMcp: Boolean(project?.noMcp),
-    // Unity 에디터 연동(McpBridge 조회)을 새 작업의 기본값으로 켬
-    unity: Boolean(project?.unity),
     // 작업 폴더가 저장소 루트가 아닐 때(저장소가 안쪽 폴더) 변경 파일 탭의 커밋이 쓸 git 저장소 경로
     ...(project?.gitPath && { gitPath: text(project.gitPath, 500) }),
   }]));
@@ -362,16 +357,19 @@ function sanitizeShortcuts(shortcuts) {
   return Object.fromEntries(entries.slice(0, SHORTCUTS_MAX));
 }
 
-// 고를 수 있는 모델 목록에 있는 값만 남김
-function sanitizeHubModels(hubModels, settings = readSettings()) {
-  return Object.fromEntries(Object.entries(hubModels ?? {})
-    .filter(([provider, model]) => modelChoices(provider, settings).some((candidate) => candidate.id === model)));
+// 역할별 모델 { main, review } (예전 { claude, codex } 도 받음). 없는 AI 는 역할 기본 AI, 고를 수 없는 모델 값은 비움(기본 모델)
+function sanitizeRoleModels(models, settings = readSettings()) {
+  return Object.fromEntries(Object.entries(normalizeRoleModels(models)).map(([role, { provider, model }]) => {
+    const id = adaptersById[provider] ? provider : DEFAULT_ROLE_PROVIDERS[role];
+    return [role, { provider: id, model: modelChoices(id, settings).some((candidate) => candidate.id === model) ? model : '' }];
+  }));
 }
 
 const MAX_BUDGET_USD = 1000;
 const sanitizeBudget = (value) => Math.min(MAX_BUDGET_USD, Math.max(0, Math.round(Number(value) * 100) / 100 || 0));
 
-app.get('/api/settings', (req, res) => res.json(readSettings()));
+// hubDir: 허브 폴더(AgentHubPG 프로젝트) 경로. 저장값이 아니라 화면이 허브 관리 작업·프로젝트 탭을 알아보는 데 씀 (PUT 은 무시)
+app.get('/api/settings', (req, res) => res.json({ ...readSettings(), hubDir: HUB_DIR }));
 // 예약 작업별 마지막 실행 날짜 { id: 'YYYY-MM-DD' } (설정 화면 표시용)
 app.get('/api/schedules/state', (req, res) => res.json({ lastRun: lastRunDates() }));
 
@@ -394,22 +392,18 @@ app.put('/api/settings', (req, res) => {
     projects: sanitizeProjects(body.projects ?? current.projects),
     maxConcurrent,
     oneTaskPerProject: Boolean(body.oneTaskPerProject ?? current.oneTaskPerProject),
-    hubAutoReview: Boolean(body.hubAutoReview ?? current.hubAutoReview),
     autoTitle: Boolean(body.autoTitle ?? current.autoTitle),
     codexModelIds: sanitizeCodexModelIds(body.codexModelIds ?? current.codexModelIds),
     prompts: sanitizePrompts(body.prompts ?? current.prompts),
     categories: yulgang.sanitizeCategories(body.categories ?? current.categories),
     shortcuts: sanitizeShortcuts(body.shortcuts ?? current.shortcuts),
   };
-  // 허브 모델은 바뀐 codexModelIds 기준으로 검사 (지운 모델 ID 를 고른 값은 빠짐)
-  settings.hubModels = sanitizeHubModels(body.hubModels ?? current.hubModels, settings);
-  settings.hubReviewModels = sanitizeHubModels(body.hubReviewModels ?? current.hubReviewModels, settings);
-  settings.hubReviewMinChars = Math.min(5000, Math.max(0, Math.round(Number(body.hubReviewMinChars ?? current.hubReviewMinChars)) || 0));
+  // 허브 관리 작업의 마지막 모델(새 작업 폼 기본값). 바뀐 codexModelIds 기준으로 검사 (지운 모델 ID 를 고른 값은 빠짐)
+  settings.hubModels = sanitizeRoleModels(body.hubModels ?? current.hubModels, settings);
   settings.usageHoldPercent = Math.min(100, Math.max(0, Math.round(Number(body.usageHoldPercent ?? current.usageHoldPercent)) || 0));
   settings.autoRetryOnLimit = Boolean(body.autoRetryOnLimit ?? current.autoRetryOnLimit);
   settings.autoResume = Boolean(body.autoResume ?? current.autoResume);
   settings.notify = sanitizeNotify(body.notify ?? current.notify);
-  settings.autoCompileCheck = Boolean(body.autoCompileCheck ?? current.autoCompileCheck);
   settings.skipPermissions = Boolean(body.skipPermissions ?? current.skipPermissions);
   settings.dangerCommandGuard = Boolean(body.dangerCommandGuard ?? current.dangerCommandGuard);
   settings.stallMinutes = Math.min(120, Math.max(0, Math.round(Number(body.stallMinutes ?? current.stallMinutes)) || 0));
@@ -421,11 +415,11 @@ app.put('/api/settings', (req, res) => {
   settings.awayMode = Boolean(body.awayMode ?? current.awayMode);
   settings.recipes = sanitizeRecipes(body.recipes ?? current.recipes);
   settings.detachedRuns = Boolean(body.detachedRuns ?? current.detachedRuns);
-  for (const key of ['rereadGuard', 'reportLimit', 'investigateReadOnly', 'lightExploreSubagents']) settings[key] = Boolean(body[key] ?? current[key]);
+  for (const key of ['rereadGuard', 'outputTrim', 'syntaxCheck', 'reportLimit', 'investigateReadOnly', 'lightExploreSubagents']) settings[key] = Boolean(body[key] ?? current[key]);
   const quickModel = String(body.quickModel ?? current.quickModel ?? QUICK_MODEL).trim();
   settings.quickModel = /^[a-z0-9.\-]{1,40}(:[a-z]{1,10})?$/.test(quickModel) ? quickModel : QUICK_MODEL;
   writeSettings(settings);
-  res.json(settings);
+  res.json({ ...settings, hubDir: HUB_DIR });
   // 자리 비움을 켜면 이미 질문·계획 승인을 기다리던 작업도 바로 이어감
   if (settings.awayMode && !current.awayMode) setImmediate(() => awayMode.sweep());
   // 동시 실행 한도를 올렸으면 대기 작업을 바로 시작
@@ -446,24 +440,20 @@ function projectInstructions(projectPath) {
   return parts.join('\n\n');
 }
 
-// ── YulGangS 작업 분류·참고 작업·Unity ──────────────────────────
-// options.category: 분야 id 또는 'auto'(createTaskSession 이 AI 로 고르고, 실패하면 여기서 요청 글의 추정 단어로), options.purpose: 작업 목적, options.unity: 없으면 프로젝트 기본값
-const UNITY_EDITOR_WORDS = /unity|유니티|에디터|editor|씬|scene|프리팹|콘솔|스크린샷|플레이 ?모드|하이어라키|hierarchy/i;
+// ── YulGangS 작업 분류·참고 작업 ──────────────────────────
+// options.category: 분야 id 또는 'auto'(createTaskSession 이 AI 로 고르고, 실패하면 여기서 요청 글의 추정 단어로), options.purpose: 작업 목적
 function workGuide({ cwd, prompt, options, settings }) {
-  const categories = yulgang.sanitizeCategories(settings.categories);
-  const category = yulgang.resolveCategory(options.category, prompt, categories);
+  // 허브 폴더 작업은 허브 분야 안에서만, 다른 프로젝트는 허브 분야 밖에서만 고름 (yulgang.categoriesFor)
+  const { list: categories, fallback } = yulgang.categoriesFor(yulgang.sanitizeCategories(settings.categories), isHubPath(cwd));
+  const category = yulgang.resolveCategory(options.category, prompt, categories, fallback);
   const found = categories.find((candidate) => candidate.id === category);
   const { hint } = found;
   const label = found.group && !found.label.startsWith(found.group) ? `${found.group} / ${found.label}` : found.label;
   const similar = yulgang.similarTasks(sessions.listSessions(), { project: cwd, category, prompt });
   const purpose = yulgang.sanitizePurpose(options.purpose);
-  // 프로젝트 기본값이 켜져 있어도, 코드만 읽는 조사·파악은 요청에 에디터 관련 말이 있을 때만 켬 (Unity 도구 정의가 맥락에 실리지 않게)
-  const projectUnity = Boolean(settings.projects?.[cwd]?.unity)
-    && (purpose !== 'investigate' || UNITY_EDITOR_WORDS.test(prompt));
   return {
     category,
     purpose,
-    unity: options.unity === undefined ? projectUnity : Boolean(options.unity),
     categoryInfo: { label, hint },
     similarIds: similar.map((task) => task.id),
     similarText: yulgang.similarTasksText(similar, { getFull: sessions.getSession }),
@@ -473,20 +463,23 @@ function workGuide({ cwd, prompt, options, settings }) {
 // 일반 작업의 실행 옵션 (프로젝트 지침 + 작업 안내 + 모델·MCP·서브에이전트 설정)
 // codegraphDir: 코드그래프 색인을 붙일 작업 폴더 (색인 없음·독립 작업 공간이면 null, codegraphDirOf)
 // readOnly: 'subtask'(읽기 전용 하위 작업) 또는 'investigate'(조사 작업 읽기 전용 기본) 안내를 붙임 (실제 차단은 workerTurnOptions 의 access 'read-only')
-const READ_ONLY_TASK_GUIDE = '이 작업은 읽기 전용 하위 작업입니다. 파일 수정 도구와 Bash 가 막혀 있으니 파일을 고치지 말고, 코드·자료를 읽어 조사·분석한 결과를 최종 보고로 정리하세요. 같은 폴더에서 다른 작업이 동시에 파일을 고치고 있을 수 있습니다. Unity 에디터 연동이 있어도 씬·에셋을 바꾸는 명령은 쓰지 마세요.';
-const INVESTIGATE_READ_ONLY_GUIDE = '이 작업은 조사·파악 작업이라 읽기 전용으로 실행됩니다. 파일 수정 도구와 Bash 가 막혀 있으니 파일을 고치지 말고, 코드·자료를 읽어 조사한 결과를 최종 보고로 정리하세요. 고쳐야 할 점을 찾았으면 고칠 위치와 방법을 ## 남은 문제 에 적으세요(사용자가 쓰기 허용으로 바꾸거나 새 작업으로 고칩니다). Unity 에디터 연동이 있어도 씬·에셋을 바꾸는 명령은 쓰지 마세요.';
+const READ_ONLY_TASK_GUIDE = '이 작업은 읽기 전용 하위 작업입니다. 파일 수정 도구와 Bash 가 막혀 있으니 파일을 고치지 말고, 코드·자료를 읽어 조사·분석한 결과를 최종 보고로 정리하세요. 같은 폴더에서 다른 작업이 동시에 파일을 고치고 있을 수 있습니다.';
+const INVESTIGATE_READ_ONLY_GUIDE = '이 작업은 조사·파악 작업이라 읽기 전용으로 실행됩니다. 파일 수정 도구와 Bash 가 막혀 있으니 파일을 고치지 말고, 코드·자료를 읽어 조사한 결과를 최종 보고로 정리하세요. 고쳐야 할 점을 찾았으면 고칠 위치와 방법을 ## 남은 문제 에 적으세요(사용자가 쓰기 허용으로 바꾸거나 새 작업으로 고칩니다).';
 // 한 줄 질문 빠른 경로 (options.quick) 지시문. 모델은 설정 quickModel (기본 QUICK_MODEL)
 const QUICK_GUIDE = '짧은 질문에 바로 답하는 빠른 경로입니다. 도구 없이 아는 내용으로 핵심만 600자 이내로 답하세요. 파일·코드를 직접 확인해야 정확히 답할 수 있는 질문이면 추측하지 말고 그렇다고 한 줄로 말한 뒤, 일반 작업으로 다시 물어 달라고 안내하세요.';
 // scopePaths: 하위 작업 수정 범위 안내 (같은 폴더의 다른 하위 작업이 범위 밖을 동시에 고치고 있을 수 있음)
 const scopeGuide = (paths) => `이 하위 작업의 수정 범위(작업 폴더 기준): ${paths.join(', ')}. 범위가 겹치지 않는 다른 하위 작업이 같은 폴더에서 동시에 실행되므로 범위 밖 파일은 고치지 마세요(읽기는 괜찮음). 범위 밖을 꼭 고쳐야 하면 고치지 말고 최종 보고의 ## 남은 문제 에 적으세요.`;
+// 반복 치환은 스크립트로: 같은 수정을 Edit 로 수십 번 하면 출력 토큰이 늘고 빠뜨리거나 잘못 고치기 쉬움 (허브 지시문·일반 작업 공통)
+const BULK_EDIT_GUIDE = '같은 바꾸기를 여러 곳(대략 5곳 이상)에 할 때는 Edit 를 반복하지 말고 스크립트(node -e·sed 등)로 한 번에 바꾼 뒤, 검색으로 남은 곳과 잘못 바뀐 곳이 없는지 확인하세요.';
 // mapsText: 요청과 관련된 시스템 지도 본문 + 나머지 지도 이름 (server/maps.js mapsGuide)
-function taskRunOptions({ instructions, guideOptions, models, provider, noMcp, noSubagents, codegraphDir, readOnly = false, scopePaths = [], mapsText = '' }) {
+// toolsText: 이 분야의 등록된 툴 + 툴 후보 제안 안내 (toolsGuideFor)
+function taskRunOptions({ instructions, guideOptions, models, provider, noMcp, noSubagents, codegraphDir, readOnly = false, scopePaths = [], mapsText = '', toolsText = '' }) {
   const codegraph = provider === 'claude' ? taskCodegraphOptions(codegraphDir) : null;
-  // Unity MCP 와 코드그래프 MCP 를 한 --mcp-config 로 합침 (프로젝트의 noMcp 와 무관하게 붙음)
-  const mcpParts = [guideOptions.mcpConfig && guideOptions, codegraph].filter(Boolean);
+  // 코드그래프 MCP 를 --mcp-config 로 붙임 (프로젝트의 noMcp 와 무관하게 붙음)
+  const mcpParts = [codegraph].filter(Boolean);
   return {
-    appendSystemPrompt: [instructions, guideOptions.text, codegraph?.text, mapsText, noSubagents && '이 작업에서는 서브에이전트(Task 도구·.claude/agents)를 쓰지 말고 직접 하세요.', readOnly && (readOnly === 'investigate' ? INVESTIGATE_READ_ONLY_GUIDE : READ_ONLY_TASK_GUIDE), scopePaths.length && scopeGuide(scopePaths)].filter(Boolean).join('\n\n') || undefined,
-    ...(models[provider] && { model: models[provider] }), ...(noMcp && { noMcp }), ...(noSubagents && { noSubagents }),
+    appendSystemPrompt: [instructions, guideOptions.text, codegraph?.text, mapsText, toolsText, !readOnly && BULK_EDIT_GUIDE, noSubagents && '이 작업에서는 서브에이전트(Task 도구·.claude/agents)를 쓰지 말고 직접 하세요.', readOnly && (readOnly === 'investigate' ? INVESTIGATE_READ_ONLY_GUIDE : READ_ONLY_TASK_GUIDE), scopePaths.length && scopeGuide(scopePaths)].filter(Boolean).join('\n\n') || undefined,
+    ...(models.main.model && { model: models.main.model }), ...(noMcp && { noMcp }), ...(noSubagents && { noSubagents }),
     // Codex 웹 검색 도구는 코드 작업에 거의 쓰이지 않아 일반 작업에서는 끔 (허브 대화는 켜 둠)
     ...(provider === 'codex' && { webSearch: false, ...(noMcp && { codexNoMcp: true }) }),
     ...(guideOptions.agents && { agents: guideOptions.agents }),
@@ -520,48 +513,6 @@ app.get('/api/sessions/:id/similar', (req, res) => {
       };
     });
   res.json({ category, tasks });
-});
-
-// batch: 화면 없이 띄운 백그라운드 에디터(unity-batch.js) 상태. 켜져 있으면 브리지 연결도 그 에디터의 것
-app.get('/api/unity/status', async (req, res) => {
-  const status = await unityStatus();
-  res.json({ ...status, batch: await batchStatus(status) });
-});
-app.post('/api/unity/batch/start', async (req, res) => {
-  const result = await startBatch({ scene: typeof req.body?.scene === 'string' && req.body.scene.trim() ? req.body.scene.trim() : undefined });
-  if (result.status === 'error') return res.status(409).json({ error: result.reason, ...result });
-  res.json(result);
-});
-app.post('/api/unity/batch/stop', async (req, res) => {
-  const result = await stopBatch();
-  if (result.status === 'error') return res.status(409).json({ error: result.reason, ...result });
-  res.json(result);
-});
-// Unity 회귀 테스트 모음 (unity-tests.js). 실행은 즉석 실행과 같아 컴파일·리로드 두 번(수십 초~분)이 걸리고 끝날 때까지 응답을 붙잡음
-app.get('/api/unity/tests', (req, res) => res.json(unityTests.listTests()));
-app.post('/api/unity/tests', (req, res) => {
-  try {
-    res.status(201).json(unityTests.saveTest(req.body ?? {}));
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
-});
-app.delete('/api/unity/tests/:id', (req, res) => {
-  if (!unityTests.deleteTest(req.params.id)) return res.status(400).json({ error: '잘못된 테스트 id' });
-  res.json({ deleted: true });
-});
-app.post('/api/unity/tests/:id/run', async (req, res) => {
-  const test = unityTests.getTest(req.params.id);
-  if (!test) return res.status(404).json({ error: '테스트 없음' });
-  const result = await runScratch({ code: test.code, usings: test.usings, timeoutSeconds: test.timeoutSeconds });
-  res.json({ result, test: unityTests.recordRun(test.id, result) });
-});
-
-// 미리보기 화면 한 장. 화면이 없으면 204 (요청 자체가 "보는 중" 표시라 열어 둔 동안만 캡처됨)
-app.get('/api/unity/batch/frame', (req, res) => {
-  const frame = readBatchFrame();
-  if (!frame) return res.status(204).end();
-  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=60' }).send(frame);
 });
 
 // ── 준비 상태·사용량 ────────────────────────────────────────────
@@ -677,7 +628,7 @@ const estimateFor = ({ project, category, purpose }) => estimateModels(sessions.
 });
 app.get('/api/estimates', (req, res) => res.json(estimateFor(req.query)));
 
-// 실행 전 되묻기·요청 쪼개기 미리보기가 haiku 에게 줄 요청·맥락 (본문 { prompt, cwd, category, purpose, completionCriteria })
+// 실행 전 되묻기·요청 쪼개기 미리보기가 haiku 에게 줄 요청·맥락 (본문 { prompt, cwd, category, purpose })
 function preflightInput(body) {
   const settings = readSettings();
   const cwd = typeof body.cwd === 'string' ? body.cwd : '';
@@ -687,7 +638,6 @@ function preflightInput(body) {
     project: cwd ? path.basename(cwd) : '',
     category: categoryId === 'auto' ? '자동 (작업 생성 때 AI 가 요청 내용으로 판단)' : yulgang.sanitizeCategories(settings.categories).find((item) => item.id === categoryId)?.label ?? categoryId,
     purpose: yulgang.PURPOSES.find((item) => item.id === body.purpose)?.label ?? '',
-    criteria: String(body.completionCriteria ?? '').slice(0, 1000),
     instructions: cwd && isDirectory(cwd) ? projectInstructions(cwd) : '',
   };
 }
@@ -769,9 +719,8 @@ app.post('/api/work-signals/task', async (req, res) => {
   const report = workSignalsOf(req.body?.days);
   const task = suggestionTask(report, req.body?.kind, req.body?.key);
   if (!task) return res.status(404).json({ error: '제안을 찾을 수 없음 (다시 불러오세요)' });
-  const isHub = path.resolve(task.project).toLowerCase() === path.resolve(HUB_DIR).toLowerCase();
   const result = await createTaskSession({
-    mode: isHub ? 'hub' : 'single',
+    mode: isHubPath(task.project) ? 'hub' : 'single',
     cwd: task.project,
     title: task.title,
     prompt: task.prompt,
@@ -878,7 +827,7 @@ app.post('/api/sessions', async (req, res) => {
 });
 
 // 새 작업 만들기 (POST /api/sessions 본문과 같은 입력). 성공하면 { session }, 실패하면 { status, error }
-// options.parentId: 하위 작업. 부모의 작업 폴더(worktree 면 그 경로)·분야·목적·모델·Unity·MCP·서브에이전트 설정만 물려받고
+// options.parentId: 하위 작업. 부모의 작업 폴더(worktree 면 그 경로)·분야·목적·모델·MCP·서브에이전트 설정만 물려받고
 // 부모가 hub 모드여도 일반 작업으로 만듦. 독립 작업 공간(isolate)은 만들지 않음 (병합·폐기는 부모 몫, subtasks.js)
 // title: 주면 그 제목을 쓰고 자동 제목 요약을 하지 않음 (승인한 하위 작업 제안)
 // recipe: 레시피 단계 정보 { id, name, step, total, goal, previousId } (서버 안에서만, /api/recipes/:id/run)
@@ -896,7 +845,7 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   const readOnly = Boolean(inherited && options.readOnly);
   if (inherited) {
     // isolate: 하위 작업도 자기 독립 작업 공간(부모 작업 폴더에서 만든 브랜치)을 가질 수 있음. 그러면 형제와 병렬로 돌고 병합은 부모 브랜치로
-    options = { ...options, category: inherited.category, purpose: inherited.purpose, models: inherited.models, unity: inherited.unity, noSubagents: inherited.noSubagents, isolate: Boolean(options.isolate) && !readOnly };
+    options = { ...options, category: inherited.category, purpose: inherited.purpose, models: inherited.models, noSubagents: inherited.noSubagents, isolate: Boolean(options.isolate) && !readOnly };
   }
   // paths: 하위 작업이 부모 폴더에서 고칠 범위(작업 폴더 기준 하위 폴더·파일). 겹치지 않는 형제와 병렬 실행 (subtasks.js workspaceConflict)
   // 독립 작업 공간·읽기 전용이면 필요 없어 버림. 일반 작업은 무시
@@ -905,10 +854,14 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   // 부모의 '하위 작업 계획은 동시에, 구현은 차례로'(기본 켬, 옛 부모도 켬): 부모 폴더를 함께 쓰는 하위 작업은 계획 턴 먼저(자동 승인)
   // 계획 턴은 읽기 전용이라 형제와 동시에 돌고(subtasks.js isPlanningTask), 승인된 구현만 작업 공간 잠금을 지켜 하나씩 실행
   const planInParallel = Boolean(parent) && !readOnly && !options.isolate && parent.options?.subtaskPlanParallel !== false;
-  // 새 작업은 항상 Claude 가 작업하고 Codex 가 검증함 (요청에 AI 를 지정해도 무시)
-  const provider = TASK_WORKER;
-  // 허브 관리 작업: 프로젝트 폴더는 허브 폴더로 고정
-  const isHubTask = mode === 'hub' && !parent;
+  // 메인 모델의 AI 가 작업하고 검증 모델의 AI 가 검증 (options.models = { main, review }, 같은 AI 끼리도 됨). 하위 작업은 부모 값
+  // 한 줄 질문 빠른 경로(options.quick): 가벼운 모델·도구 없음·검증 없음으로 바로 답 (하위 작업은 제외). 도구 없는 Claude 실행이라 메인을 설정의 빠른 답 모델로 고정
+  const quick = Boolean(options.quick) && !parent;
+  const models = sanitizeRoleModels(options.models);
+  if (quick) models.main = { provider: claudeAdapter.id, model: readSettings().quickModel || QUICK_MODEL };
+  const provider = models.main.provider;
+  // 허브 관리 작업: 실행 방식 '허브 관리'를 골랐거나 프로젝트로 허브 폴더(AgentHubPG)를 고른 작업. 프로젝트 폴더는 허브 폴더로 고정
+  const isHubTask = !parent && (mode === 'hub' || isHubPath(requestCwd));
   // project: 설정·지침·참고 작업을 찾는 프로젝트 폴더, workDir: 실제로 작업할 폴더 (하위 작업은 부모와 같은 폴더)
   const project = inherited ? inherited.project : isHubTask ? HUB_DIR : requestCwd;
   const workDir = inherited ? inherited.cwd : project;
@@ -924,43 +877,46 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   if (!settings.projectPaths.includes(cwd)) writeSettings({ ...settings, projectPaths: [...settings.projectPaths, cwd] });
 
   const instructions = projectInstructions(cwd);
-  // models: AI 별 모델·Codex 추론 강도
-  const models = sanitizeHubModels(options.models);
+  // 허브 관리 작업에서 고른 모델은 다음 허브 작업 폼의 기본값 (설정 hubModels)
+  if (isHubTask && !options.quick && JSON.stringify(models) !== JSON.stringify(settings.hubModels ?? {})) writeSettings({ ...readSettings(), hubModels: { ...models } });
   const noMcp = inherited ? inherited.noMcp : Boolean(settings.projects?.[cwd]?.noMcp);
   const noSubagents = Boolean(options.noSubagents);
-  // 한 줄 질문 빠른 경로(options.quick): 가벼운 모델·도구 없음·Codex 검증 없음으로 바로 답 (하위 작업은 제외)
-  const quick = Boolean(options.quick) && !parent;
   // 분야 '자동'(고르지 않음): haiku 가 요청 내용을 보고 분야를 고름. 실패하면 workGuide 가 추정 단어로 고름 (빠른 답·하위 작업은 호출 안 함)
-  const categoryChoices = yulgang.sanitizeCategories(settings.categories);
+  // 허브 작업은 허브 분야 안에서만, 다른 프로젝트 작업은 허브 분야 밖에서만 고름
+  const categoryChoices = yulgang.categoriesFor(yulgang.sanitizeCategories(settings.categories), isHubTask || isHubPath(project)).list;
   const autoCategory = !inherited && !quick && categoryChoices.length > 1 && !categoryChoices.some((candidate) => candidate.id === options.category);
   const aiCategory = autoCategory ? await classifyCategory(prompt, categoryChoices) : null;
   if (aiCategory) options = { ...options, category: aiCategory };
-  // 작업 분야·목적·Unity 연동과 같은 분야 참고 작업 → 작업 안내(guide). 시작 때 만든 값을 이후 실행에도 그대로 씀
+  // 작업 분야·목적과 같은 분야 참고 작업 → 작업 안내(guide). 시작 때 만든 값을 이후 실행에도 그대로 씀
   const guide = workGuide({ cwd, prompt, options, settings });
   // 조사 작업 읽기 전용 기본: 목적이 조사·파악인 작업은 모든 턴을 수정 도구·Bash 없이 실행 (폼의 options.writable 또는 설정 investigateReadOnly 로 끔)
   const investigateReadOnly = !parent && !quick && guide.purpose === 'investigate' && !options.writable && settings.investigateReadOnly !== false;
   const readOnlyRun = readOnly || investigateReadOnly;
   // 모델 견적 자동 배정(options.modelAuction): 작업 모델을 고르지 않은 일반 작업이면 지난 기록으로 추천한 모델을 씀 (server/estimates.js)
   // 하위 작업은 부모 모델을 물려받아 하지 않음. 추천이 없으면(표본 부족) 아래 기본 effort
-  const auction = options.modelAuction && !models[TASK_WORKER] && !isHubTask && !parent && !quick
+  const auction = options.modelAuction && provider === claudeAdapter.id && !models.main.model && !isHubTask && !parent && !quick
     ? estimateFor({ project: cwd, category: guide.category, purpose: guide.purpose })
     : null;
-  if (auction?.recommended?.value) models[TASK_WORKER] = auction.recommended.value;
-  // 빠른 답은 폼에 저장된 작업 모델과 무관하게 설정의 빠른 답 모델을 씀
-  if (quick) models[TASK_WORKER] = settings.quickModel || QUICK_MODEL;
+  if (auction?.recommended?.value) models.main.model = auction.recommended.value;
   // 모델·effort 를 고르지 않았으면 작업 목적별 기본 effort (조사는 low, 그 외 medium). 작업 AI·검증 AI 모두
-  const chosenWorkerModel = models[TASK_WORKER];
-  // 변경 위험도별 검증 effort: Codex 검증 강도를 고르지 않았으면 검증 때마다 변경 위험도로 정함 (review-effort.js). 하위 작업은 부모를 따름
-  const reviewEffortAuto = inherited ? Boolean(parent.options?.reviewEffortAuto) : !codexAdapter.parseModel(models[TASK_REVIEWER]).effort;
-  for (const providerId of [TASK_WORKER, TASK_REVIEWER]) {
-    if (!models[providerId]) models[providerId] = yulgang.defaultEffortForPurpose(guide.purpose);
+  const chosenWorkerModel = models.main.model;
+  // 변경 위험도별 검증 effort: 검증 모델의 effort 를 고르지 않았으면 검증 때마다 변경 위험도로 정함 (review-effort.js). 하위 작업은 부모를 따름
+  const reviewEffortAuto = inherited ? Boolean(parent.options?.reviewEffortAuto) : !parseModelOf(models.review.provider, models.review.model).effort;
+  for (const role of ROLES) {
+    if (!models[role].model) models[role].model = yulgang.defaultEffortForPurpose(guide.purpose);
   }
   const codegraphDir = codegraphDirOf(cwd, (Boolean(options.isolate) && !isHubTask) || Boolean(inherited?.isolated));
-  const guideOptions = yulgang.guideRunOptions(guide, provider, { noSubagents, codegraph: Boolean(codegraphDir) });
   // 프로젝트에 시스템 지도(docs/maps)가 있으면 요청·분야·목적과 맞는 지도만 내용째, 나머지는 이름만 (고른 이름은 guide.mapNames 로 남김)
   const categoryInfo = yulgang.sanitizeCategories(settings.categories).find((candidate) => candidate.id === guide.category);
   const maps = mapsGuide(cwd, { text: [prompt, guide.purpose, categoryInfo?.group, categoryInfo?.label, categoryInfo?.keywords].filter(Boolean).join('\n') });
   if (maps) guide.mapNames = maps.names;
+  // 분야 전문가 서브에이전트 재료: 분야 설정·같은 프로젝트·분야 작업 메모·관련 지도 (yulgang.expertAgent). 작업 시작 때 한 번 만듦
+  const expert = categoryInfo && { category: categoryInfo, notes: notesStore.notesOf({ id: '', project: cwd, category: guide.category }).category.map((note) => note.text), mapNames: maps?.names ?? [] };
+  const guideOptions = yulgang.guideRunOptions(guide, provider, { noSubagents, codegraph: Boolean(codegraphDir), expert });
+  // 이 소분류의 활성 툴 + 툴 후보 제안 안내 (빠른 답 제외). Codex 메인은 첫 턴 지시문으로만 받음
+  const toolsText = quick ? '' : toolsGuideFor(guide.category, guide.categoryInfo.label);
+  // 허브 관리 작업은 목적별 서브에이전트(YulGangS 전용)·작업 안내 없이 분야 전문가만 붙임
+  const hubExpert = isHubTask && !quick ? yulgang.expertRunOptions(guide, provider, { noSubagents, codegraph: Boolean(codegraphDir), expert }) : null;
   const session = sessions.createSession({
     provider,
     cwd: workDir,
@@ -970,10 +926,10 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
     // 프로젝트 지침·작업 안내를 시스템 지시문으로
     // 빠른 경로는 지침·지도·MCP·서브에이전트 없이 도구도 싣지 않음 (CLI 가 스스로 읽는 CLAUDE.md 만 남음)
     runOptions: quick
-      ? { model: models[TASK_WORKER], noMcp: true, noTools: true, noSubagents: true, appendSystemPrompt: QUICK_GUIDE }
+      ? { model: models.main.model, noMcp: true, noTools: true, noSubagents: true, appendSystemPrompt: QUICK_GUIDE }
       : isHubTask
-      ? { ...hubRunOptions({ provider, runOptions: {} }), ...(chosenWorkerModel && { model: chosenWorkerModel }), appendSystemPrompt: [hubInstructions(provider, { withPeer: false }), maps?.text, noSubagents && '이 작업에서는 서브에이전트(Task 도구·.claude/agents)를 쓰지 말고 직접 하세요.', investigateReadOnly && INVESTIGATE_READ_ONLY_GUIDE].filter(Boolean).join('\n\n'), ...(noSubagents && { noSubagents }) }
-      : taskRunOptions({ instructions, guideOptions, models, provider, noMcp, noSubagents, codegraphDir, readOnly: readOnly ? 'subtask' : investigateReadOnly && 'investigate', scopePaths: scope.paths, mapsText: maps?.text }),
+      ? { ...hubRunOptions({ provider, runOptions: {} }), ...(chosenWorkerModel && { model: chosenWorkerModel }), appendSystemPrompt: [hubInstructions(), maps?.text, toolsText, hubExpert?.text, noSubagents && '이 작업에서는 서브에이전트(Task 도구·.claude/agents)를 쓰지 말고 직접 하세요.', investigateReadOnly && INVESTIGATE_READ_ONLY_GUIDE].filter(Boolean).join('\n\n'), ...(noSubagents && { noSubagents }), ...(hubExpert?.agents && { agents: hubExpert.agents }) }
+      : taskRunOptions({ instructions, guideOptions, models, provider, noMcp, noSubagents, codegraphDir, readOnly: readOnly ? 'subtask' : investigateReadOnly && 'investigate', scopePaths: scope.paths, mapsText: maps?.text, toolsText }),
   });
   session.project = cwd;
   if (parent) session.parentId = parent.id;
@@ -981,7 +937,6 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   if (isHubTask) session.hubTask = true;
   session.category = guide.category;
   session.purpose = guide.purpose;
-  session.completionCriteria = typeof options.completionCriteria === 'string' ? options.completionCriteria.trim().slice(0, 4000) : '';
   // 최종 보고 길이 상한(목적별 글자 수, task-checks.js REPORT_LIMITS): 작업 지시문에 알리고 넘으면 턴 끝에 표시 (설정 reportLimit 로 끔)
   if (!quick && settings.reportLimit !== false) session.reportLimit = reportLimitOf(guide.purpose);
   // guide: 참고한 작업 표시(similarIds)용
@@ -994,13 +949,12 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
     timeLimitMinutes: Math.min(MAX_TIME_LIMIT_MINUTES, Math.max(0, Math.round(Number(options.timeLimitMinutes)) || 0)),
     isolate: Boolean(options.isolate) && !isHubTask,
     models,
-    // 작업 AI(Claude)가 끝내면 Codex 가 검증 (models.claude·models.codex 가 각각의 모델·강도). 빠른 경로는 검증 없음
+    // 메인 AI 가 끝내면 검증 AI 가 검증 (models.main·models.review 가 각각의 AI·모델). 빠른 경로는 검증 없음. 이름은 예전 그대로
     codexReview: !quick,
     ...(quick && { quick: true }),
     ...(reviewEffortAuto && !quick && { reviewEffortAuto: true }),
     noMcp,
     noSubagents,
-    unity: guide.unity,
     // 비용 한도(USD, 0 이면 없음)
     budgetUsd: sanitizeBudget(options.budgetUsd) || undefined,
     // 작업 AI 의 하위 작업 제안을 사용자 승인 없이 바로 대기열 자식으로 만듦 (하위 작업 자신은 제안할 수 없어 끔)
@@ -1077,7 +1031,7 @@ function startQueuedSession(session) {
   runTaskTurn(session, context ? `${context}\n\n${prompt}` : prompt, resume ? { keepChecklist: true, displayText } : {});
 }
 
-// 일반 작업의 한 턴. 새 작업(options.codexReview)은 Claude 가 끝낸 뒤 허브 자동 확인(컴파일·테스트) → Codex 검증, 지적이 있으면 Claude 가 반영해 다시 검증받음
+// 일반 작업의 한 턴. 새 작업(options.codexReview)은 메인 AI 가 끝낸 뒤 허브 자동 확인(컴파일·테스트) → 검증 AI 검증, 지적이 있으면 메인 AI 가 반영해 다시 검증받음
 // 이 과정이 끝날 때까지 작업은 running 으로 유지되어, 완료 알림·대기 작업 시작은 검증까지 마친 뒤에 일어남
 // 계획 먼저(session.planPending)인 작업은 계획만 세우고 승인을 기다림 (runPlanTurn)
 // autoRetryAttempt: 사용량 한도 실패 뒤 자동 재시도한 횟수 (scheduleLimitRetry)
@@ -1106,11 +1060,11 @@ function runTaskTurn(session, prompt, { displayText = prompt, keepChecklist = fa
     });
   }
   const chainFailed = (error) => {
-    console.error(`Codex 검증 처리 실패: ${error.message}`);
-    sessions.appendEvent(session, { kind: 'error', text: `Codex 검증 중 오류가 나 검증을 마치지 못했습니다: ${error.message}` }, handleSessionChange);
+    console.error(`검증 처리 실패: ${error.message}`);
+    sessions.appendEvent(session, { kind: 'error', text: `검증 중 오류가 나 검증을 마치지 못했습니다: ${error.message}` }, handleSessionChange);
     sessions.settleTurn(session, handleSessionChange);
   };
-  const reviewed = session.options?.codexReview && session.provider === TASK_WORKER && session.kind === 'single';
+  const reviewed = session.options?.codexReview && session.kind === 'single';
   // 체크리스트 단계 실행기: 계획 승인 지시를 항목별 턴으로 나눠 실행 (남은 항목이 없으면 평소 구현 턴)
   if (reviewed && session.options?.stepRunner && prompt === PLAN_APPROVED_PROMPT) {
     const steps = stepRunner.run(session);
@@ -1141,6 +1095,7 @@ function warnOutOfScope(session) {
 function runTaskEndChecks(session, { turnStart, rereadBefore }) {
   if (!sessions.getSession(session.id) || session.kind !== 'single') return;
   const stage = (text) => sessions.appendEvent(session, { kind: 'stage', text }, handleSessionChange);
+  trackToolRuns(session, stage);
   const replaced = rereadReplacedCount(session.id) - rereadBefore;
   if (replaced > 0) stage(`같은 범위 재읽기 ${replaced}번을 '앞서 읽음' 안내로 바꿨습니다`);
   const workerResults = session.events.slice(turnStart).filter((event) => event.kind === 'result' && !event.source && typeof event.text === 'string');
@@ -1166,6 +1121,50 @@ function runTaskEndChecks(session, { turnStart, rereadBefore }) {
   session.untestedLogic = untested;
   if (untested) stage(`테스트·확인 근거 없이 로직 파일 ${untested.count}개가 바뀌었습니다 (테스트 파일 변경·테스트/빌드 실행·허브 자동 확인 통과 없음): ${untested.files.slice(0, 5).join(', ')}${untested.count > 5 ? ' 외' : ''}`);
   sessions.publish(session, handleSessionChange, { touch: false });
+  if (session.toolBuild && !session.toolBuild.registered) registerToolBuild(session).catch((error) => console.error(`툴 등록 실패: ${error.message}`));
+}
+
+// 등록된 툴 실행 결과 반영: 지난 점검 뒤의 기록(session.toolRunsSeen 부터)에서 툴 실행 성공·실패를 세어 등록부에 기록
+// 연속 2회 실패한 툴은 비활성으로 바꾸고 이 작업 기록에 보고 (tools-registry.js applyToolRuns)
+function trackToolRuns(session, stage) {
+  const from = Math.min(session.toolRunsSeen ?? 0, session.events.length);
+  session.toolRunsSeen = session.events.length;
+  const tools = toolsRegistry.readRegistry(HUB_DIR);
+  if (!tools.length) return;
+  const runs = toolsRegistry.toolRunsOf(session.events.slice(from), tools);
+  if (!runs.length) return;
+  const { tools: next, deactivated } = toolsRegistry.applyToolRuns(tools, runs);
+  toolsRegistry.writeRegistry(HUB_DIR, next);
+  for (const name of deactivated) stage(`툴 ${name} 이(가) 연속 ${toolsRegistry.TOOL_FAIL_LIMIT}회 실패해 비활성으로 바꿨습니다 (tools/registry.json). 고친 뒤 status 를 active 로 되돌리면 다시 지시문에 들어갑니다`);
+}
+
+// 툴 제작 허브 작업(session.toolBuild, 툴 후보 승인으로만 생김)이 끝나면 이번 작업이 만든 tools/<이름>/tool.json 의 test 를 허브 폴더에서 실행해
+// 통과한 툴만 등록부에 활성으로 올림. 실패·tool.json 없음은 기록만 남기고, 다음 지시가 끝날 때 다시 확인
+const TOOL_TEST_TIMEOUT_MS = 5 * 60_000;
+async function registerToolBuild(session) {
+  const stage = (text) => sessions.appendEvent(session, { kind: 'stage', text }, handleSessionChange);
+  const edited = changes.successfulToolEvents(session.events).flatMap((event) => changes.editsOfEvent(event)).map((edit) => relativeTo(session.cwd, edit.path));
+  const names = toolsRegistry.builtToolNames(edited);
+  if (!names.length) return stage('툴 등록 보류: 이 작업에서 만든 tools/<이름>/tool.json 을 찾지 못했습니다');
+  for (const name of names) {
+    const { manifest, error } = toolsRegistry.readManifest(HUB_DIR, name);
+    if (error) { stage(`툴 ${name} 등록 보류: ${error}`); continue; }
+    stage(`툴 ${name} 테스트 실행: ${manifest.test}`);
+    const test = await runTestCommand(HUB_DIR, manifest.test, { timeoutMs: TOOL_TEST_TIMEOUT_MS });
+    if (!sessions.getSession(session.id)) return;
+    if (!test.ok) { stage(`툴 ${name} 테스트 ${test.summary}: 등록하지 않았습니다${test.text ? `\n${test.text.slice(-800)}` : ''}`); continue; }
+    const today = new Date().toISOString().slice(0, 10);
+    toolsRegistry.writeRegistry(HUB_DIR, toolsRegistry.registerTool(toolsRegistry.readRegistry(HUB_DIR), manifest, today));
+    session.toolBuild = { ...session.toolBuild, registered: name };
+    stage(`툴 ${name} 테스트 통과 → 등록부(tools/registry.json)에 활성으로 등록 (분야 ${manifest.category || '없음'}, 검증일 ${today})`);
+    const source = sessions.getSession(session.toolBuild.sourceId);
+    const candidate = source?.toolCandidates?.find((item) => item.id === session.toolBuild.candidateId);
+    if (candidate) {
+      candidate.toolName = name;
+      sessions.publish(source, handleSessionChange, { touch: false });
+    }
+  }
+  sessions.publish(session, handleSessionChange, { touch: false });
 }
 
 // 작업 AI(Claude) 의 모든 턴(작업·자동 확인 반영·Codex 지적 반영)에 붙일 실행 옵션
@@ -1176,18 +1175,21 @@ function runTaskEndChecks(session, { turnStart, rereadBefore }) {
 function workerTurnOptions(session) {
   const options = workerAccessOptions(session);
   // 분리 실행(설정 detachedRuns): 작업 Claude 를 중계 밑에서 실행해 서버 재시작에도 끊기지 않게 (detached-run.js, reattachDetachedTurns)
-  return session.provider === TASK_WORKER && readSettings().detachedRuns ? { ...options, detached: true } : options;
+  return session.provider === claudeAdapter.id && readSettings().detachedRuns ? { ...options, detached: true } : options;
 }
 // 읽기 전용은 조사 작업 기본값(options.readOnly, 일반 작업)도 포함. rereadGuard: 이미 읽고 안 바뀐 범위를 다시 Read 하면 "앞서 읽음" 안내로 바꿈
 // (scripts/reread-hook.js, 설정 rereadGuard 로 끔). 한 줄 질문 빠른 경로(options.quick)는 도구가 없어 아무것도 붙이지 않음
 function workerAccessOptions(session) {
-  if (session.provider !== TASK_WORKER || session.kind !== 'single' || session.options?.quick) return {};
+  if (session.kind !== 'single' || session.options?.quick) return {};
   const settings = readSettings();
-  const common = { ...(settings.rereadGuard !== false && { rereadGuard: rereadGuardOptions(session) }), ...lightAgentOptions(session, settings) };
+  // 메인이 Codex 면 훅·승인 MCP 가 없어 샌드박스 등급만: 읽기 전용, 승인 없이 모두 사용이면 샌드박스 해제(edit-and-run), 아니면 기본 workspace-write
+  if (session.provider !== claudeAdapter.id) return session.options?.readOnly ? { access: 'read-only' } : settings.skipPermissions !== false ? { access: 'edit-and-run' } : {};
+  const common = { ...(settings.rereadGuard !== false && { rereadGuard: rereadGuardOptions(session) }), ...syntaxCheckOptions(settings), ...lightAgentOptions(session, settings) };
   if (session.options?.readOnly) return { access: 'read-only', ...common };
   if (settings.skipPermissions !== false) {
     // 승인 없이 모두 사용해도 되돌리기 어려운 명령은 화면에서 확인 (scripts/danger-hook.js). 승인 방식일 때는 Bash 자체를 승인받으므로 불필요
-    return { access: 'full', snapshot: snapshotOptions(session), ...(settings.dangerCommandGuard !== false && { dangerGuard: dangerGuardOptions(session) }), ...common };
+    // 긴 빌드·테스트 출력 줄이기(scripts/output-trim-hook.js)는 명령을 허용하며 바꾸므로 이 경우에만
+    return { access: 'full', snapshot: snapshotOptions(session), ...(settings.dangerCommandGuard !== false && { dangerGuard: dangerGuardOptions(session) }), ...(settings.outputTrim !== false && { outputTrim: { hook: OUTPUT_TRIM_HOOK } }), ...common };
   }
   return {
     ...(settings.permissionPrompts !== false && { permissionPrompt: permissionPromptOptions(session) }),
@@ -1219,11 +1221,15 @@ function permissionPromptOptions(session) {
 
 const snapshotOptions = (session) => ({ dir: snapshotDirOf(session.id), hook: SNAPSHOT_HOOK });
 const DANGER_HOOK = fileURLToPath(new URL('../scripts/danger-hook.js', import.meta.url));
+const OUTPUT_TRIM_HOOK = fileURLToPath(new URL('../scripts/output-trim-hook.js', import.meta.url));
 const dangerGuardOptions = (session) => ({ hook: DANGER_HOOK, url: `http://${HOST}:${PORT}`, token: permissions.PERMISSION_TOKEN, sessionId: session.id });
 // 같은 범위 재읽기 대체: 세션마다 상태 파일 하나 (CLI 대화가 바뀌면 훅이 기록을 새로 시작, shared/reread.js)
 const REREAD_HOOK = fileURLToPath(new URL('../scripts/reread-hook.js', import.meta.url));
 const REREAD_DIR = path.join(DATA_DIR, 'reread');
 const rereadGuardOptions = (session) => ({ hook: REREAD_HOOK, stateFile: path.join(REREAD_DIR, `${session.id}.json`) });
+// 수정 직후 문법 검사 (설정 syntaxCheck): 작업·허브 Claude 공통
+const SYNTAX_CHECK_HOOK = fileURLToPath(new URL('../scripts/syntax-check-hook.js', import.meta.url));
+const syntaxCheckOptions = (settings) => (settings.syntaxCheck !== false ? { syntaxCheck: { hook: SYNTAX_CHECK_HOOK } } : {});
 // 지금까지 "앞서 읽음" 으로 바꾼 횟수 (턴 끝 안내용)
 function rereadReplacedCount(sessionId) {
   try {
@@ -1304,7 +1310,7 @@ function snapshotPointLabel(session, point) {
   if (point.kind === 'legacy') return '턴 구분 전 변경 (2026-10-23 이전 기록)';
   if (point.kind === 'revert') return short || '되돌리기';
   const kind = event?.relayKind === 'check' ? '자동 확인 반영'
-    : event?.relayKind === 'review' ? 'Codex 지적 반영'
+    : event?.relayKind === 'review' ? '검증 지적 반영'
       : event?.relayKind === 'step' ? '단계 실행' : '지시';
   return event?.relay && kind !== '지시' ? kind : `${kind}: ${short}`;
 }
@@ -1344,7 +1350,7 @@ app.post('/api/sessions/:id/snapshots/restore', (req, res) => {
 // ── 계획 턴 먼저 (options.planFirst, 자동 승인) ───────────────────────────────
 // 하위 작업 병렬 계획·단계 실행기만 씀: 첫 지시(와 승인 전 답)는 파일을 고칠 수 없는 읽기 전용 턴으로 계획만 세우고,
 // 질문 없이 끝나면 자동 승인해 구현. 질문으로 끝난 계획·옛 작업(사용자 승인형)만 '계획 승인' 을 기다림
-const PLAN_GUIDE = '(계획 단계입니다. 이번 응답에서는 파일을 고치지 마세요(수정 도구가 막혀 있습니다). 필요한 코드만 읽고 진행 체크리스트로 작업 항목(대상 파일·완료 조건 포함)을 보고한 뒤, 최종 보고에 수정 방향·대상 파일·위험 요소·확인 방법을 정리하세요. 이 응답이 끝나면 이어서 구현합니다. 꼭 답이 필요할 때만 마지막 줄을 물음표로 끝내세요.)';
+const PLAN_GUIDE = '(계획 단계입니다. 이번 응답에서는 파일을 고치지 마세요(수정 도구가 막혀 있습니다). 필요한 코드만 읽고 진행 체크리스트로 작업 항목(대상 파일 포함)을 보고한 뒤, 최종 보고에 수정 방향·대상 파일·위험 요소·확인 방법을 정리하세요. 이 응답이 끝나면 이어서 구현합니다. 꼭 답이 필요할 때만 마지막 줄을 물음표로 끝내세요.)';
 const PLAN_APPROVED_PROMPT = '계획을 승인합니다. 세운 계획과 체크리스트대로 구현하고 평소 형식으로 최종 보고하세요.';
 function runPlanTurn(session, prompt, { displayText, keepChecklist }) {
   const adapter = adaptersById[session.provider];
@@ -1385,16 +1391,14 @@ app.post('/api/sessions/:id/plan/approve', (req, res) => {
 });
 
 // ── 허브 자동 확인 (Codex 검증 전, auto-checks.js) ──────────────
-// 이번 지시에서 고친 파일이 있으면 Unity 컴파일(.cs, 설정 autoCompileCheck)·테스트 명령(프로젝트 autoTest)을 허브가 직접 돌림
+// 이번 지시에서 고친 파일이 있으면 테스트 명령(프로젝트 autoTest)을 허브가 직접 돌림
 // 실패하면 결과를 Claude 에게 돌려 고치게 하고(최대 AUTO_CHECK_FIX_MAX 회) 다시 확인. 결과는 session.autoChecks 와 Codex 검증 요청에 실림
 const AUTO_CHECK_FIX_MAX = 2;
 async function autoCheckResults(session) {
   const changed = changedFilesInLastTurn(session, { task: true });
   if (!changed.length) return [];
-  const settings = readSettings();
   const project = projectOfSession(session);
   const results = [];
-  if (settings.autoCompileCheck !== false && touchesUnityScripts(session.cwd, changed)) results.push(await unityCompileCheck());
   if (project?.autoTest && project.testCommand?.trim()) results.push(await runTestCommand(session.cwd, project.testCommand.trim()));
   return results;
 }
@@ -1405,7 +1409,6 @@ async function runAutoChecks(session, work) {
   // 지난 지시의 확인 결과가 이번 검증 요청에 섞이지 않게
   delete session.autoChecks;
   let current = work;
-  const fixReports = [];
   for (let attempt = 0; ; attempt += 1) {
     const results = await autoCheckResults(session);
     if (session.status !== 'running') return { ...current, held: false };
@@ -1416,21 +1419,21 @@ async function runAutoChecks(session, work) {
     const failures = results.filter((result) => !result.ok && !result.skipped);
     if (!failures.length) break;
     if (attempt >= AUTO_CHECK_FIX_MAX) {
-      stage(`자동 확인 실패가 ${AUTO_CHECK_FIX_MAX}번 고친 뒤에도 남아 Codex 검증으로 넘깁니다`);
+      stage(`자동 확인 실패가 ${AUTO_CHECK_FIX_MAX}번 고친 뒤에도 남아 검증으로 넘깁니다`);
       break;
     }
     const feedback = `[허브 자동 확인 실패]\n${failures.map((failure) => `### ${failure.name}: ${failure.summary}\n${failure.text ?? ''}`).join('\n\n')}`;
-    const guide = '(허브가 작업 뒤 직접 돌린 확인이 실패했습니다. 원인을 찾아 고치고, 지적별로 무엇을 고쳤는지 짧게 보고하세요. 같은 형식(## 변경 사항·## 검증 결과·## 남은 문제)으로 쓰되 ## 남은 문제 는 작업 전체 기준으로 쓰세요. 고친 뒤 허브가 다시 확인합니다.)';
+    const guide = `(허브가 작업 뒤 직접 돌린 확인이 실패했습니다. 원인을 찾아 고치세요. ${REPORT_REWRITE_GUIDE} 고친 뒤 허브가 다시 확인합니다.)`;
     current = await sessions.runTurn(session, adaptersById[session.provider], `${clipPeerMessage(feedback)}\n\n${guide}`, handleSessionChange, feedback,
-      { relay: 'answer', relayKind: 'check', relayFrom: 'agenthub' }, { holdOpen: true, keepChecklist: true, runOptions: workerTurnOptions(session) });
+      { relay: 'answer', relayKind: 'check', relayFrom: 'agenthub', reportRewrite: true }, { holdOpen: true, keepChecklist: true, runOptions: workerTurnOptions(session) });
     if (!current.held || endsWithQuestion(current.resultText)) return current;
-    fixReports.push(current.resultText);
   }
-  // Codex 감사는 처음 작업 보고를 기준으로 하고, 자동 확인 반영 보고는 뒤에 덧붙임
-  return fixReports.length
-    ? { ...current, resultText: [work.resultText, ...fixReports.map((text, index) => `(자동 확인 실패 반영 보고 ${index + 1})\n${text}`)].join('\n\n') }
-    : current;
+  // 반영 턴의 보고는 처음 보고를 고쳐 다시 쓴 전체 보고라 그대로 검증에 넘김 (REPORT_REWRITE_GUIDE)
+  return current;
 }
+// 지적 반영 턴(자동 확인 실패·검증 지적)의 보고 지침: 처음 작업 보고를 그대로 다시 쓰고 지적 때문에 달라진 부분만 고침.
+// 이 보고가 최종 보고로 처음 보고를 대신함 (반영 요청 기록의 reportRewrite, shared/workflow.js taskReports. 사용자 요청 2026-11-14)
+const REPORT_REWRITE_GUIDE = '이번 답이 처음 작업 보고를 대신하는 최종 보고가 됩니다. 처음 작업 보고를 같은 형식(## 변경 사항·## 검증 결과·## 남은 문제)으로 그대로 다시 쓰되, 지적 때문에 달라진 부분(틀린 내용·바뀐 수정·새로 확인한 결과)만 고치고 나머지 문장은 바꾸거나 줄이지 마세요. 지적별 반영·반박은 ## 검증 결과 끝에 한 줄씩 덧붙이고, ## 남은 문제 는 작업 전체 기준으로 쓰세요.';
 
 // ── 사용량 한도 실패 자동 재시도 (usage-guard.js) ───────────────
 // 실패 턴이 한도 때문이면 리셋 시각에 같은 지시를 다시 보냄. 그 사이 사용자가 다시 실행하면 취소 (runTaskTurn 시작 때)
@@ -1515,7 +1518,7 @@ function resumeInterruptedTasks() {
 
 // ── 실행 중 작업 살린 채 재시작 (설정 detachedRuns, server/detached-run.js) ──
 // 재시작 전에 분리 실행하던 턴(session.detachedTurn)에 다시 붙어 출력을 이어 받음. 그 턴이 끝나면 원래 흐름 중 이어갈 수 있는 것만 함:
-// 허브 대화 → afterHubTurn(주고받기·자동 검토), 계획 턴 → 계획 승인 대기(자동 승인 작업은 승인), 검증이 이어질 작업 턴(held) → 자동 확인 → Codex 검증
+// 옛 허브 대화 → 응답만 받고 끝, 계획 턴 → 계획 승인 대기(자동 승인 작업은 승인), 검증이 이어질 작업 턴(held) → 자동 확인 → Codex 검증
 // 이전 서버 메모리에 있던 흐름(Codex 지적 반영 중이던 회차, 단계 실행의 남은 단계)은 잃으므로 검증은 처음 회차부터, 남은 단계는 이어 실행하지 않음
 function reattachDetachedTurns() {
   const active = [];
@@ -1542,7 +1545,8 @@ function reattachDetachedTurns() {
 }
 
 async function continueAfterReattach(session, info, result) {
-  if (session.kind === 'hub') return afterHubTurn(session, result);
+  // 옛 허브 관리 대화가 분리 실행 중이었으면 응답만 받고 끝냄 (주고받기는 없앰)
+  if (session.kind === 'hub') return;
   const stage = (text, extra) => sessions.appendEvent(session, { kind: 'stage', text, ...extra }, handleSessionChange);
   if (result.held && session.planPending) {
     session.planReady = true;
@@ -1553,11 +1557,11 @@ async function continueAfterReattach(session, info, result) {
   } else if (result.held && !info.review) {
     const steps = session.stepRun?.currentId;
     if (steps) session.stepRun = { ...session.stepRun, currentId: null };
-    stage(`재시작 뒤 다시 붙은 응답이 끝나 자동 확인·Codex 검증을 이어서 합니다${steps ? ' (단계 실행의 남은 단계는 이어 실행하지 않으니 필요하면 지시를 보내세요)' : ''}`);
+    stage(`재시작 뒤 다시 붙은 응답이 끝나 자동 확인·검증을 이어서 합니다${steps ? ' (단계 실행의 남은 단계는 이어 실행하지 않으니 필요하면 지시를 보내세요)' : ''}`);
     try {
       await verifyWithCodex(session, await runAutoChecks(session, result));
     } catch (error) {
-      console.error(`Codex 검증 처리 실패: ${error.message}`);
+      console.error(`검증 처리 실패: ${error.message}`);
       sessions.settleTurn(session, handleSessionChange);
     }
   } else if (result.held) {
@@ -1633,7 +1637,7 @@ function maybeReportSubtasks(parentId) {
   parent.subtaskReported = [...reported, ...fresh.map((child) => child.id)];
   const sections = fresh.map((child) => {
     const { result, files } = yulgang.taskDigest(child);
-    const verdict = child.codexReview?.verdict === 'issues' ? ' · Codex 지적 남음' : '';
+    const verdict = child.codexReview?.verdict === 'issues' ? ' · 검증 지적 남음' : '';
     return [`### ${child.title} — ${SUBTASK_STATUS_LABELS[child.status] ?? child.status}${verdict}`, clipText(result || '(보고 없음)', 800), files.length && `고친 파일: ${files.slice(0, 12).join(', ')}`].filter(Boolean).join('\n');
   });
   const prompt = `[하위 작업 결과]\n${sections.join('\n\n')}\n\n(하위 작업이 모두 끝났습니다. 결과를 확인해 처음 요청 기준으로 종합하세요. 빠졌거나 실패한 부분은 직접 마무리하거나 남은 문제로 적고, 평소 형식으로 최종 보고하세요.)`;
@@ -1652,39 +1656,42 @@ function maybeReportSubtasks(parentId) {
 // work: Claude 작업 턴의 결과. 정상 종료해 이어갈 때만 { held: true } (실패·중단이면 이미 최종 상태라 검증하지 않음)
 async function verifyWithCodex(session, work) {
   if (!work.held) return work;
+  // 검증 AI 는 검증 모델의 AI (Claude·Codex 모두, 메인과 같은 AI 도 됨)
+  const reviewer = adaptersById[roleModelsOf(session).review.provider] ?? codexAdapter;
+  const workerLabel = adaptersById[session.provider].label;
   const stage = (text, extra) => sessions.appendEvent(session, { kind: 'stage', text, ...extra }, handleSessionChange);
   const record = (round, verdict, text) => {
-    session.codexReview = { round, maxRounds: TASK_REVIEW_MAX, verdict, text: clipPeerMessage(text ?? ''), at: new Date().toISOString() };
+    session.codexReview = { round, maxRounds: TASK_REVIEW_MAX, provider: reviewer.id, verdict, text: clipPeerMessage(text ?? ''), at: new Date().toISOString() };
     sessions.publish(session, handleSessionChange, { touch: false });
   };
   if (!work.resultText?.trim()) {
-    stage('작업 보고가 비어 있어 Codex 검증을 생략했습니다');
+    stage(`작업 보고가 비어 있어 ${reviewer.label} 검증을 생략했습니다`);
     return sessions.settleTurn(session, handleSessionChange);
   }
   if (endsWithQuestion(work.resultText)) {
-    stage('사용자에게 질문하고 끝난 응답이라 Codex 검증을 미뤘습니다. 답한 뒤 응답의 수정과 함께 검증합니다', { reviewDeferred: true });
+    stage(`사용자에게 질문하고 끝난 응답이라 ${reviewer.label} 검증을 미뤘습니다. 답한 뒤 응답의 수정과 함께 검증합니다`, { reviewDeferred: true });
     return sessions.settleTurn(session, handleSessionChange);
   }
-  // 1회차: 최종 보고·작업물 감사. 지적이 있으면 Claude 가 반영·반박한 뒤 2회차: 반영 여부만 확인하고 끝냄
+  // 1회차: 최종 보고·작업물 감사. 지적이 있으면 Claude 가 반영·반박한 뒤 2·3회차: 반영 여부만 확인 (남으면 다시 반영 → 마지막 확인)
   let current = work;
   let previousReview = null;
   for (let round = 1; round <= TASK_REVIEW_MAX; round += 1) {
     const confirming = previousReview !== null;
-    const step = confirming ? 'Codex 반영 확인' : 'Codex 감사';
+    const step = `${reviewer.label} ${confirming ? '반영 확인' : '감사'}`;
     const effort = reviewEffortOf(session, confirming);
     // 미뤘던 수정까지 이번 검증에 포함했다는 표시 (다음 턴이 더 거슬러 올라가지 않게)
     stage(`${step} 시작 (${round}/${TASK_REVIEW_MAX})${effort ? ` · 검증 강도 ${effort.effort} (${effort.reason})` : ''}`, round === 1 && { reviewDeferred: false });
     const request = confirming
-      ? `${confirmRequest(session, previousReview, current.resultText)}\n\n${confirmGuide(adaptersById[session.provider].label)}`
-      : `${taskReviewRequest(session, current.resultText)}\n\n${auditGuide(adaptersById[session.provider].label)}`;
-    const review = await sessions.runTurn(session, codexAdapter, request, handleSessionChange, request,
+      ? `${confirmRequest(session, previousReview, current.resultText)}\n\n${confirmGuide(workerLabel, round >= TASK_REVIEW_MAX)}`
+      : `${taskReviewRequest(session, current.resultText)}\n\n${auditGuide(workerLabel)}`;
+    const review = await sessions.runTurn(session, reviewer, request, handleSessionChange, request,
       { relay: 'request', relayKind: 'review', relayFrom: session.provider },
       { review: true, holdOpen: true, runOptions: taskReviewRunOptions(session, effort?.effort) });
     // 사용자가 멈췄으면 그대로 끝냄 (검증 실패와 구분)
     if (!['running', 'completed'].includes(session.status)) return review;
     if (review.reviewFailed) {
-      record(round, 'failed', review.resultText || 'Codex 검증을 실행하지 못했습니다');
-      stage('Codex 검증을 실행하지 못했습니다 (작업 결과는 그대로입니다). Codex 로그인·설치를 확인하세요');
+      record(round, 'failed', review.resultText || `${reviewer.label} 검증을 실행하지 못했습니다`);
+      stage(`${reviewer.label} 검증을 실행하지 못했습니다 (작업 결과는 그대로입니다). ${reviewer.label} 로그인·설치를 확인하세요`);
       break;
     }
     if (reviewPassed(review.resultText)) {
@@ -1697,23 +1704,23 @@ async function verifyWithCodex(session, work) {
     const findings = parseFindings(review.resultText);
     if (findings.findings.length) stage(`${step} 지적 ${findings.findings.length}개 · 재현 방법 ${findings.withRepro}개${findings.withoutRepro ? ` · 재현 방법 없음 ${findings.withoutRepro}개(낮은 신뢰)` : ''}`);
     // 검증 인용 확인: 지적이 가리킨 파일·줄·심볼이 실제로 있는지 허브가 확인 (server/citations.js). 화면 칩·작업 AI 안내에 씀
-    const citations = checkCitations(review.resultText, [session.cwd, session.project, session.options?.unity && UNITY_PROJECT_DIR]);
+    const citations = checkCitations(review.resultText, [session.cwd, session.project]);
     session.citationCheck = citations ? { round, ...citations, at: new Date().toISOString() } : null;
     sessions.publish(session, handleSessionChange, { touch: false });
     if (citations?.suspects.length) stage(`검증 인용 확인: 지적 ${citations.findings}개 중 ${citations.suspects.length}개가 없는 파일·줄·심볼을 가리킵니다 (헛지적 의심)`);
-    if (confirming || round >= TASK_REVIEW_MAX) {
-      stage('Codex 반영 확인에서 지적이 남았습니다. 검증을 마쳐 더 고치지 않았으니 남은 지적을 확인하세요');
+    if (round >= TASK_REVIEW_MAX) {
+      stage(`${step}에서 지적이 남았습니다. 검증 횟수(${TASK_REVIEW_MAX}회)를 다 써 더 고치지 않았으니 남은 지적을 확인하세요`);
       break;
     }
-    const feedback = `[Codex 의 검토 피드백]\n${clipPeerMessage(review.resultText || '(답변 내용 없음)')}`;
-    const guide = '(Codex 가 작업 결과물을 감사한 피드백입니다. 타당한 지적은 반영해 수정하고, 동의하지 않는 지적은 이유를 보고에 적으세요. 같은 형식(## 변경 사항·## 검증 결과·## 남은 문제)으로 보고하되, 처음 작업 보고는 결과 요약 본문에 그대로 남으니 이번 보고에는 지적별 반영·반박 내용을 적고 ## 남은 문제 는 작업 전체 기준으로 적으세요. Codex 는 이어서 반영 여부만 한 번 확인하고 검증을 마칩니다.)';
+    const feedback = `[${reviewer.label} 의 ${confirming ? '반영 확인 피드백' : '검토 피드백'}]\n${clipPeerMessage(review.resultText || '(답변 내용 없음)')}`;
+    const guide = `(${reviewer.label} 가 작업 결과물을 ${confirming ? '다시 확인해 남은 지적을 보낸' : '감사한'} 피드백입니다. 타당한 지적은 반영해 수정하고, 동의하지 않는 지적은 이유를 보고에 적으세요. ${REPORT_REWRITE_GUIDE} ${reviewer.label} 는 이어서 반영 여부만 확인합니다(검증은 작업당 최대 ${TASK_REVIEW_MAX}회).)`;
     const lowConfidence = lowConfidenceNote(findings);
     current = await sessions.runTurn(session, adaptersById[session.provider], [feedback, lowConfidence, citationNote(citations), guide].filter(Boolean).join('\n\n'), handleSessionChange, feedback,
-      { relay: 'answer', relayKind: 'review', relayFrom: TASK_REVIEWER }, { holdOpen: true, keepChecklist: true, runOptions: workerTurnOptions(session) });
+      { relay: 'answer', relayKind: 'review', relayFrom: reviewer.id, reportRewrite: true }, { holdOpen: true, keepChecklist: true, runOptions: workerTurnOptions(session) });
     if (!current.held) return current;
     // 지적 반영 중 사용자에게 묻고 멈췄으면 반영 확인 대신 미뤄, 답한 뒤의 보고와 함께 검증
     if (endsWithQuestion(current.resultText)) {
-      stage('사용자에게 질문하고 끝난 응답이라 Codex 반영 확인을 미뤘습니다. 답한 뒤 응답의 수정과 함께 검증합니다', { reviewDeferred: true });
+      stage(`사용자에게 질문하고 끝난 응답이라 ${reviewer.label} 반영 확인을 미뤘습니다. 답한 뒤 응답의 수정과 함께 검증합니다`, { reviewDeferred: true });
       break;
     }
     previousReview = review.resultText ?? '';
@@ -1721,7 +1728,7 @@ async function verifyWithCodex(session, work) {
   sessions.settleTurn(session, handleSessionChange);
 }
 
-// Codex 검증자에게 줄 요청: 사용자 요청 · 완료 조건 · Claude 의 작업 보고 · 변경 파일 · 변경 조각
+// 검증 AI 에게 줄 요청: 사용자 요청 · 작업 AI 의 작업 보고 · 변경 파일 · 변경 조각
 const clipText = (text, maxChars) => (text.length > maxChars ? `${text.slice(0, maxChars)}\n...(이하 생략)` : text);
 // 마지막 사용자 지시 + 그 실행 중 끼워 넣은 추가 지시 (검토자가 추가 지시로 바뀐 동작을 어긋남으로 보지 않게)
 // 질문으로 검증을 미뤘으면 그 앞 지시부터 (답만으로는 원래 요청을 알 수 없으므로)
@@ -1741,8 +1748,7 @@ function taskReviewRequest(session, resultText) {
   const changedFiles = changedFilesInLastTurn(session, { task: true });
   return [
     `사용자 요청:\n${clipText(userRequest, 1500)}`,
-    session.completionCriteria && `완료 조건:\n${clipText(session.completionCriteria, 800)}`,
-    `Claude 의 작업 보고:\n${clipText(resultText || '(보고 없음)', 3000)}`,
+    `${adaptersById[session.provider].label} 의 작업 보고:\n${clipText(resultText || '(보고 없음)', 3000)}`,
     changedFiles.length ? `변경한 파일:\n${changedFiles.map((filePath) => `- ${filePath}`).join('\n')}` : '변경한 파일: 없음 (파일을 고치지 않은 작업)',
     // 허브가 이미 돌린 확인은 다시 돌리지 않아도 되게 결과를 알려 줌
     changedFiles.length && session.autoChecks?.length && `허브 자동 확인 결과 (다시 실행하지 않아도 됨):\n${session.autoChecks.map((check) => `- ${check.name}: ${check.summary}`).join('\n')}`,
@@ -1761,9 +1767,9 @@ function auditGuide(workerLabel) {
 // 지적에 재현 방법 의무화 (shared/review-findings.js parseFindings 가 읽는 형식). 재현 방법이 없는 지적은 화면·작업 AI 에게 낮은 신뢰로 표시
 const REPRO_GUIDE = '지적마다 맨 앞에서 "- " 로 시작하는 목록 한 항목으로 파일:위치와 근거를 쓰고, 그 아래 줄에 "재현:" 으로 시작해 지적을 직접 확인할 방법(실행할 명령, 넣을 입력과 기대·실제 결과, 열어 볼 파일:줄 중 하나 이상)을 쓰세요. 재현 방법을 댈 수 없는 지적은 "재현: 없음" 으로 쓰세요(낮은 신뢰로 표시됩니다).';
 
-// 반영 확인 지침: 새 감사 없이 지난 지적의 반영·반박만 판정하고 끝냄
-function confirmGuide(workerLabel) {
-  return `(지난 감사 지적을 ${workerLabel} 가 반영했는지 확인하는 마지막 단계입니다. 새로 감사하지 말고, 지난 지적 항목마다 반영됐는지(변경 조각과 파일의 해당 위치만 확인) 또는 반박이 타당한지만 판정하세요. 모두 해결됐으면 첫 줄에는 "문제 없음" 네 글자만 쓰세요. 남은 항목이 있으면 첫 줄에 "문제 없음" 을 쓰지 말고 남은 항목만 "- " 목록으로 짧게 쓰되, 항목마다 "재현:" 줄(지난 지적의 재현 방법 또는 "재현: 없음")을 남기세요. 이 답으로 검증을 마치고 사용자에게 넘깁니다.)`;
+// 반영 확인 지침: 새 감사 없이 지난 지적의 반영·반박만 판정. last 면 이 답으로 검증을 마침
+function confirmGuide(workerLabel, last = true) {
+  return `(지난 감사 지적을 ${workerLabel} 가 반영했는지 확인하는 ${last ? '마지막 ' : ''}단계입니다. 새로 감사하지 말고, 지난 지적 항목마다 반영됐는지(변경 조각과 파일의 해당 위치만 확인) 또는 반박이 타당한지만 판정하세요. 모두 해결됐으면 첫 줄에는 "문제 없음" 네 글자만 쓰세요. 남은 항목이 있으면 첫 줄에 "문제 없음" 을 쓰지 말고 남은 항목만 "- " 목록으로 짧게 쓰되, 항목마다 "재현:" 줄(지난 지적의 재현 방법 또는 "재현: 없음")을 남기세요. ${last ? '이 답으로 검증을 마치고 사용자에게 넘깁니다.' : `남은 항목은 ${workerLabel} 에게 전달되어 한 번 더 반영한 뒤 마지막으로 확인합니다.`})`;
 }
 
 // 반영 확인 요청 본문: 지난 지적 · 반영 보고 · 이번 반영 턴의 변경 파일·조각 (마지막 입력이 피드백이라 그 뒤 기록만 봄)
@@ -1794,26 +1800,26 @@ function reviewEffortOf(session, confirming) {
   return reviewEffortFor({ files, autoChecks: session.autoChecks ?? [], dangerCommands, purpose: session.purpose, confirming });
 }
 
-// Codex 는 작업 AI 의 실행 옵션을 물려받지 않으므로 검증용 지시문·모델을 여기서 만듦
-// 읽기 전용 하위 작업은 잠금 없이 병렬로 돌므로 검증도 read-only 샌드박스 (기본 workspace-write 면 검증자가 파일을 고칠 수 있음)
-// effort: 변경 위험도로 정한 검증 강도(reviewEffortOf). 고른 Codex 모델 ID 는 그대로 두고 강도만 바꿈
+// 검증 AI 는 작업 AI 의 실행 옵션을 물려받지 않으므로 검증용 지시문·모델을 여기서 만듦
+// 읽기 전용 작업은 검증도 read-only (Codex 기본 workspace-write 면 검증자가 파일을 고칠 수 있음). Claude 검증자는 빌드·테스트를 돌릴 수 있게 edit-and-run
+// (고치지 말라는 것은 지시문으로만 안내, Codex 와 같음). effort: 변경 위험도로 정한 검증 강도(reviewEffortOf). 고른 모델 ID 는 그대로 두고 강도만 바꿈
 function taskReviewRunOptions(session, effort = null) {
-  const chosen = session.options?.models?.[TASK_REVIEWER];
-  const { modelId } = codexAdapter.parseModel(chosen);
-  const model = effort ? (modelId ? `${modelId}:${effort}` : effort) : chosen;
+  const { provider, model: chosen } = roleModelsOf(session).review;
+  const model = effort ? withEffort(provider, chosen, effort) : chosen;
+  const isCodex = provider === codexAdapter.id;
+  const noMcp = Boolean(session.options?.noMcp);
   return {
-    ...(session.options?.readOnly && { access: 'read-only' }),
-    appendSystemPrompt: [taskReviewInstructions(), projectInstructions(session.project ?? session.cwd)].filter(Boolean).join('\n\n'),
+    ...(session.options?.readOnly ? { access: 'read-only' } : !isCodex && { access: 'edit-and-run' }),
+    appendSystemPrompt: [taskReviewInstructions(adaptersById[session.provider].label), projectInstructions(session.project ?? session.cwd)].filter(Boolean).join('\n\n'),
     ...(model && { model }),
-    webSearch: false,
-    ...(session.options?.noMcp && { codexNoMcp: true }),
+    ...(isCodex ? { webSearch: false, ...(noMcp && { codexNoMcp: true }) } : noMcp && { noMcp }),
   };
 }
 
-function taskReviewInstructions() {
+function taskReviewInstructions(workerLabel) {
   return [
-    '당신은 다른 AI(Claude)가 끝낸 작업의 최종 보고와 작업물을 감사하는 일회성 감사자입니다. 이전 대화 맥락은 없습니다.',
-    '같은 작업을 다시 하지 마세요. 요청에 담긴 사용자 요청·완료 조건·작업 보고·변경 조각을 바탕으로, 보고의 주장과 근거를 확인하는 데 필요한 파일·범위만 읽고 틀린 주장·버그·회귀를 찾으세요.',
+    `당신은 작업 AI(${workerLabel})가 끝낸 작업의 최종 보고와 작업물을 감사하는 일회성 감사자입니다. 이전 대화 맥락은 없습니다.`,
+    '같은 작업을 다시 하지 마세요. 요청에 담긴 사용자 요청·작업 보고·변경 조각을 바탕으로, 보고의 주장과 근거를 확인하는 데 필요한 파일·범위만 읽고 틀린 주장·버그·회귀를 찾으세요.',
     '파일을 직접 고치지 말고 피드백만 하세요. 답은 짧게, 문제는 파일:위치와 근거를 함께 쓰세요. 확인하지 못한 것(Unity 에디터 실행 등)은 "확인 못 함" 으로 구분해 적으세요.',
   ].join('\n');
 }
@@ -1848,16 +1854,17 @@ const stepRunner = createStepRunner({
   onChange: handleSessionChange,
 });
 const pairReview = createPairReview({
-  codexAdapter,
+  // 페어 리뷰도 검증 모델의 AI 가 함
+  adapterOf: (session) => adaptersById[roleModelsOf(session).review.provider] ?? codexAdapter,
   getSession: (id) => sessions.getSession(id),
   appendEvent: (session, event) => sessions.appendEvent(session, event, handleSessionChange),
   publish: (session) => sessions.publish(session, handleSessionChange, { touch: false }),
   injectMessage: (sessionId, text, extra) => sessions.injectMessage(sessionId, text, handleSessionChange, extra),
   requestOf: (session) => lastUserRequest(session),
-  // 짧은 리뷰라 작업에 고른 Codex 모델을 쓰되 추론 강도는 low
+  // 짧은 리뷰라 작업에 고른 검증 모델을 쓰되 추론 강도는 low
   runOptionsOf: (session) => {
-    const { modelId } = codexAdapter.parseModel(session.options?.models?.[TASK_REVIEWER]);
-    return { model: modelId ? `${modelId}:low` : 'low', ...(session.options?.noMcp && { codexNoMcp: true }) };
+    const { provider, model } = roleModelsOf(session).review;
+    return { model: withEffort(provider, model, 'low'), ...(session.options?.noMcp && (provider === codexAdapter.id ? { codexNoMcp: true } : { noMcp: true })) };
   },
 });
 const improveLoop = createImproveLoop({ dataDir: DATA_DIR, hubDir: HUB_DIR });
@@ -1890,8 +1897,7 @@ async function applySummarizedTitle(session, prompt) {
 app.patch('/api/sessions/:id', (req, res) => {
   const session = sessions.getSession(req.params.id);
   if (!session) return res.status(404).json({ error: '세션 없음' });
-  const { title, pinned, archived, category, purpose, completionCriteria, nextAction, unity } = req.body;
-  for (const value of [completionCriteria, nextAction]) if (value !== undefined && (typeof value !== 'string' || value.length > 4000)) return res.status(400).json({ error: '작업 메모는 4000자 이내 문자열' });
+  const { title, pinned, archived, category, purpose, models } = req.body;
   if (title !== undefined) {
     if (!title.trim()) return res.status(400).json({ error: '제목 비어 있음' });
     session.title = title.trim().slice(0, TITLE_MAX_CHARS);
@@ -1902,23 +1908,29 @@ app.patch('/api/sessions/:id', (req, res) => {
     session.category = category;
   }
   if (purpose !== undefined) session.purpose = yulgang.sanitizePurpose(purpose);
-  // Unity 연동 켜기·끄기: 다음 실행부터 적용되도록 작업 안내·MCP 설정을 다시 만듦
-  if (unity !== undefined && Boolean(unity) !== Boolean(session.options?.unity)) {
-    if (session.hubTask || session.kind !== 'single') return res.status(400).json({ error: '일반 작업에서만 Unity 연동을 바꿀 수 있음' });
-    if (session.status === 'running') return res.status(409).json({ error: '실행 중에는 바꿀 수 없음. 끝난 뒤 바꾸세요' });
-    const guide = { ...session.guide, unity: Boolean(unity) };
-    const noSubagents = Boolean(session.options?.noSubagents);
-    const models = session.options?.models ?? {};
-    const noMcp = Boolean(session.options?.noMcp);
-    session.guide = guide;
-    session.options = { ...session.options, unity: guide.unity };
-    // 하위 작업은 worktree 를 소유하지 않아도 부모의 worktree 폴더에서 작업할 수 있어 원래 프로젝트 폴더와 다른지도 봄
-    const codegraphDir = codegraphDirOf(session.cwd, Boolean(session.worktree) || Boolean(session.project && session.cwd !== session.project));
-    session.runOptions = taskRunOptions({
-      instructions: projectInstructions(session.project ?? session.cwd), guideOptions: yulgang.guideRunOptions({ ...guide, purpose: session.purpose ?? guide.purpose }, session.provider, { noSubagents, codegraph: Boolean(codegraphDir) }),
-      models, provider: session.provider, noMcp, noSubagents, codegraphDir, readOnly: isReadOnlyTask(session) ? 'subtask' : Boolean(session.options?.readOnly) && 'investigate', scopePaths: scopeOf(session),
-      mapsText: guide.mapNames ? mapsGuide(session.project ?? session.cwd, { names: guide.mapNames })?.text : '',
-    });
+  // 다음 지시부터 쓸 메인·검증 모델 (작업 화면 입력창의 모델 선택). { main?: { provider, model }, review?: { provider, model } } 중 보낸 역할만 바꾸고
+  // 모델을 비우면 목적별 기본 effort. 메인 AI 는 대화를 이어 가야 해 같은 AI 안의 모델만 바꿈 (검증 AI 는 매번 새 실행이라 바꿀 수 있음)
+  // 실행 중에 바꾸면 이번 실행에서 아직 시작하지 않은 검증·반영 턴부터 적용 (턴마다 session.runOptions·options.models 를 새로 읽음)
+  if (models !== undefined) {
+    if (session.kind !== 'single') return res.status(400).json({ error: '일반 작업에서만 모델을 바꿀 수 있음' });
+    if (!models || typeof models !== 'object') return res.status(400).json({ error: '모델 형식 오류' });
+    if (models.main?.provider !== undefined && models.main.provider !== session.provider) return res.status(400).json({ error: '메인 AI 는 작업 중에 바꿀 수 없음 (같은 AI 의 모델만 바꿀 수 있음)' });
+    // 빠른 답은 검증이 없어 메인 모델만 쓰고, 비우면 설정의 빠른 답 모델
+    const quickModel = session.options?.quick ? readSettings().quickModel || QUICK_MODEL : null;
+    const current = roleModelsOf(session);
+    const chosen = sanitizeRoleModels({ main: { ...current.main, ...models.main, provider: session.provider }, review: { ...current.review, ...models.review } });
+    const next = { ...current };
+    for (const role of ROLES.filter((id) => models[id])) {
+      next[role] = { provider: chosen[role].provider, model: chosen[role].model || (role === 'main' && quickModel) || yulgang.defaultEffortForPurpose(session.purpose) };
+    }
+    session.options = { ...session.options, models: next };
+    if (models.review && !quickModel) session.options.reviewEffortAuto = !parseModelOf(chosen.review.provider, chosen.review.model).effort;
+    if (models.main) {
+      // 허브 관리 작업은 고르지 않으면 모델을 붙이지 않음 (createTaskSession 의 chosenWorkerModel 과 같은 규칙)
+      const workerModel = session.hubTask ? chosen.main.model : next.main.model;
+      const { model: _previous, ...rest } = session.runOptions ?? {};
+      session.runOptions = { ...rest, ...(workerModel && { model: workerModel }) };
+    }
   }
   // 조사 작업 읽기 전용 풀기: 일반 작업만, 다음 실행부터 수정 도구·Bash 사용 (읽기 전용 하위 작업은 병렬 실행의 전제라 풀 수 없음)
   if (req.body.readOnly === false && session.options?.readOnly) {
@@ -1928,8 +1940,6 @@ app.patch('/api/sessions/:id', (req, res) => {
     const prompt = session.runOptions?.appendSystemPrompt ?? '';
     session.runOptions = { ...session.runOptions, appendSystemPrompt: prompt.replace(INVESTIGATE_READ_ONLY_GUIDE, '이 작업은 읽기 전용 조사로 시작했지만 사용자가 쓰기를 허용해 이제 파일을 고칠 수 있습니다.') };
   }
-  if (completionCriteria !== undefined) session.completionCriteria = completionCriteria.trim();
-  if (nextAction !== undefined) session.nextAction = nextAction.trim();
   if (pinned !== undefined) session.pinned = Boolean(pinned);
   if (archived !== undefined) {
     if (archived && ['running', 'waiting', 'queued'].includes(session.status)) {
@@ -1983,6 +1993,50 @@ app.post('/api/sessions/:id/subtasks/:key/reject', (req, res) => {
   if (result.error) return res.status(result.status).json({ error: result.error });
   sessions.publish(parent, handleSessionChange, { touch: false });
   res.json(sessions.summarize(parent));
+});
+
+// 작업 AI 가 제안한 툴 후보(session.toolCandidates) 승인: 툴 제작용 허브 작업(session.toolBuild)을 만듦 / 거절
+// 등록부(tools/registry.json)에는 그 작업이 만든 tool.json 의 test 가 통과해야만 오름 (registerToolBuild). 승인 없이는 등록하지 않음
+const pendingToolCandidate = (req, res) => {
+  const session = sessions.getSession(req.params.id);
+  if (!session) return res.status(404).json({ error: '세션 없음' }) && null;
+  const candidate = (session.toolCandidates ?? []).find((item) => item.id === req.params.cid);
+  if (!candidate) return res.status(404).json({ error: '툴 후보 없음' }) && null;
+  if (candidate.status !== 'pending') return res.status(409).json({ error: '이미 결정한 후보' }) && null;
+  return { session, candidate };
+};
+app.post('/api/sessions/:id/tool-candidates/:cid/approve', async (req, res) => {
+  const found = pendingToolCandidate(req, res);
+  if (!found) return;
+  const { session, candidate } = found;
+  const category = session.category ?? yulgang.OTHER_CATEGORY;
+  const categoryLabel = session.guide?.categoryInfo?.label ?? category;
+  candidate.status = 'approved';
+  const result = await createTaskSession({
+    mode: 'hub',
+    cwd: HUB_DIR,
+    title: `툴 제작: ${candidate.task}`.slice(0, TITLE_MAX_CHARS),
+    prompt: toolsRegistry.toolBuildPrompt(candidate, { sourceTitle: session.title, sourceId: session.id, category, categoryLabel }),
+    options: { category: 'hub-scripts', purpose: 'feature' },
+  });
+  if (result.error) {
+    candidate.status = 'pending';
+    return res.status(result.status).json({ error: result.error });
+  }
+  result.session.toolBuild = { sourceId: session.id, candidateId: candidate.id, category, registered: null };
+  sessions.publish(result.session, handleSessionChange, { touch: false });
+  candidate.buildId = result.session.id;
+  candidate.decidedAt = new Date().toISOString();
+  sessions.publish(session, handleSessionChange, { touch: false });
+  res.status(201).json({ build: sessions.summarize(result.session), session: sessions.summarize(session) });
+});
+app.post('/api/sessions/:id/tool-candidates/:cid/reject', (req, res) => {
+  const found = pendingToolCandidate(req, res);
+  if (!found) return;
+  found.candidate.status = 'rejected';
+  found.candidate.decidedAt = new Date().toISOString();
+  sessions.publish(found.session, handleSessionChange, { touch: false });
+  res.json(sessions.summarize(found.session));
 });
 
 // 대기 중·선행 작업 실패로 멈춘 작업을 한도·선행 조건 무시하고 바로 시작
@@ -2113,7 +2167,7 @@ app.post('/api/sessions/:id/complete', (req, res) => {
   }
 });
 
-// 체크리스트 직접 편집 (작업 패널·작업 화면): body.ops = [{ op: add|edit|status|move|remove, id?, parentId?, label?, acceptance?, detail?, status?, reason?, delta? }]
+// 체크리스트 직접 편집 (작업 패널·작업 화면): body.ops = [{ op: add|edit|status|move|remove, id?, parentId?, label?, detail?, status?, reason?, delta? }]
 // 실행 중에도 가능. 고친 항목은 owner 'user' 로 남고, 다음 턴 안내의 '바뀐 항목'으로 작업 AI 에게 전달됨 (checklistSent 비교)
 app.post('/api/sessions/:id/checklist', (req, res) => {
   const session = sessions.getSession(req.params.id);
@@ -2209,7 +2263,7 @@ app.post('/api/sessions/:id/worktree', async (req, res) => {
 // 프로젝트 설정은 원래 폴더 기준(독립 작업 공간이면 원래 저장소의 같은 하위 폴더. 부모 worktree 에서 일하는 하위 작업 포함)
 function projectOfSession(session) {
   const owner = workspaceWorktreeOf(session);
-  const projectCwd = owner ? path.join(owner.root, path.relative(owner.path, owner.cwd)) : session.cwd;
+  const projectCwd = owner?.root && owner.path ? path.join(owner.root, path.relative(owner.path, owner.cwd)) : session.cwd;
   const projects = readSettings().projects ?? {};
   const projectKey = Object.keys(projects).find((key) => path.resolve(key).toLowerCase() === path.resolve(projectCwd).toLowerCase());
   return projectKey ? projects[projectKey] : null;
@@ -2336,16 +2390,11 @@ app.post('/api/sessions/:id/messages', (req, res) => {
   if (session.status === 'queued' || session.status === 'blocked') return res.status(409).json({ error: '아직 시작하지 않은 작업. 시작 후 보내주세요' });
   const prompt = req.body.prompt?.trim();
   if (!prompt) return res.status(400).json({ error: '내용 비어 있음' });
-  // 허브 대화는 프로젝트 작업이 아니라 한도에서 제외. 그 외 추가 지시는 실행 전에 한도·같은 프로젝트 확인, 막히면 대기열로
-  if (session.kind !== 'hub' && queueIfCannotRun(session, res, prompt)) return;
-
-  if (session.kind === 'hub') {
-    if (relayBySessionId.has(session.id)) return res.status(409).json({ error: '다른 AI 와 주고받는 중. 끝난 뒤 보내거나 멈추세요' });
-    titleHubSession(session, prompt);
-    runHubTurn(session, withPeerStatus(session, prompt), prompt);
-  } else {
-    runTaskTurn(session, prompt);
-  }
+  // 옛 허브 관리 대화(kind 'hub')는 2026-11-13 부터 기록 보기만 (허브 일은 AgentHubPG 프로젝트 작업으로)
+  if (session.kind === 'hub') return res.status(409).json({ error: '지난 허브 관리 대화는 기록 보기만 됩니다. AgentHubPG 프로젝트에서 새 작업으로 이어가세요' });
+  // 추가 지시는 실행 전에 한도·같은 프로젝트 확인, 막히면 대기열로
+  if (queueIfCannotRun(session, res, prompt)) return;
+  runTaskTurn(session, prompt);
   res.json(sessions.summarize(session));
 });
 
@@ -2356,7 +2405,7 @@ app.post('/api/sessions/:id/inject', (req, res) => {
   const prompt = req.body.prompt?.trim();
   if (!prompt) return res.status(400).json({ error: '내용 비어 있음' });
   if (!sessions.injectMessage(session.id, prompt, handleSessionChange)) return res.status(409).json({ error: '지금 실행에는 바로 반영할 수 없음' });
-  // 찌르기·추가 지시를 보냈으면 헛돌기 경고는 내림 (같은 원인으로 다시 띄우지 않음, checkStalls)
+  // 추가 지시를 보냈으면 헛돌기 경고는 내림 (같은 원인으로 다시 띄우지 않음, checkStalls)
   if (session.stall) {
     session.stall = null;
     sessions.publish(session, handleSessionChange, { touch: false });
@@ -2366,8 +2415,8 @@ app.post('/api/sessions/:id/inject', (req, res) => {
 
 // ── 헛돌기 감지 (server/stall.js) ───────────────────────────────
 // 실행 중인 일반 작업을 주기적으로 점검해 같은 도구 호출·같은 오류 반복, 설정 stallMinutes 동안 진척 없음을 찾음
-// 찾으면 session.stall { kind, text, at } (화면 배너: 찌르기·중단) + 단계 기록 + 휴대폰 알림(대기 알림을 켰을 때). 같은 원인은 한 번만
-// 진척: 이번 턴의 파일 수정, 체크리스트 변화, 실행 중 끼워 넣은 메시지(찌르기). 지운 값은 null 로 둠 (화면은 요약을 이전 값 위에 덮어 합침)
+// 찾으면 session.stall { kind, text, at } (화면 배너: 중단) + 단계 기록 + 휴대폰 알림(대기 알림을 켰을 때). 같은 원인은 한 번만
+// 진척: 이번 턴의 파일 수정, 체크리스트 변화, 실행 중 끼워 넣은 메시지(추가 지시). 지운 값은 null 로 둠 (화면은 요약을 이전 값 위에 덮어 합침)
 const STALL_CHECK_MS = 30_000;
 const stallStates = new Map();
 function checkStalls() {
@@ -2407,7 +2456,7 @@ function checkStalls() {
     }
     state.flagged = stall.signature;
     session.stall = { kind: stall.kind, text: stall.text, at: new Date(now).toISOString() };
-    sessions.appendEvent(session, { kind: 'stage', text: `헛돌기 감지: ${stall.text}. 찌르기로 방향을 바꾸거나 중단하세요` }, handleSessionChange);
+    sessions.appendEvent(session, { kind: 'stage', text: `헛돌기 감지: ${stall.text}. 추가 지시로 방향을 바꾸거나 중단하세요` }, handleSessionChange);
     sessions.publish(session, handleSessionChange, { touch: false });
     if (settings.notify?.url && settings.notify.waiting) {
       sendNotification(settings.notify, { title: `[헛돌기] ${session.title}`, body: stall.text }).catch(() => {});
@@ -2415,18 +2464,9 @@ function checkStalls() {
   }
 }
 
-// 허브 AI 끼리 주고받는 중이면 대기 중인 쪽에서 멈춰도 상대 실행까지 함께 중단
 app.post('/api/sessions/:id/stop', (req, res) => {
-  const relay = relayBySessionId.get(req.params.id);
-  let stopped = sessions.stopSession(req.params.id, handleSessionChange);
+  const stopped = sessions.stopSession(req.params.id, handleSessionChange);
   pairReview.cancel(req.params.id);
-  if (relay) {
-    for (const sessionId of [relay.requesterId, relay.responderId]) {
-      if (sessionId) stopped = sessions.stopSession(sessionId, handleSessionChange) || stopped;
-    }
-    endRelay(relay, '사용자가 주고받기를 멈췄습니다');
-    stopped = true;
-  }
   res.json({ stopped });
 });
 
@@ -2441,294 +2481,20 @@ app.post('/api/sessions/:id/recalculate-cost', (req, res) => {
   res.json(sessions.summarize(session));
 });
 
-// ── 허브 관리 대화 ──────────────────────────────────────────────
-// AI 별로 허브 폴더에서 이어가는 현재 대화 하나씩. 새 대화를 시작하면 이전 대화는 retired 로 남김
-const findHubSession = (provider) => sessions.listSessions().find((session) => session.kind === 'hub' && session.provider === provider && !session.retired);
-
-// 현재 대화를 지난 대화로 돌리고, 빈 새 대화를 바로 만들어 대화 화면에서 이어 보낼 수 있게 함
-// 두 AI 가 서로 맥락을 주고받으므로 한쪽만 새로 시작하지 않고 Claude·Codex 를 함께 새 대화로 돌림
-// 아직 메시지가 없는 현재 대화는 보관하지 않고 그대로 씀 (빈 지난 대화가 쌓이지 않게)
-app.post('/api/hub/:provider/reset', (req, res) => {
-  if (!adaptersById[req.params.provider]) return res.status(400).json({ error: `지원하지 않는 AI: ${req.params.provider}` });
-  // 응답·주고받기 중인 대화도 지난 대화로 돌릴 뿐 멈추지 않음: 세션 id 기준으로 계속 실행돼 새 대화와 병렬로 진행됨
-  const currents = Object.keys(adaptersById).map(findHubSession).filter(Boolean);
-  const hasUserMessage = (session) => session.events.some((event) => event.kind === 'user');
-  const targets = currents.map((current) => sessions.getSession(current.id)).filter(hasUserMessage);
-  resetHubSessions(targets);
-  res.json({ reset: true });
-});
-
-// 메시지가 있던 현재 대화를 지난 대화로 돌리고 빈 새 대화를 만듦
-function resetHubSessions(targets) {
-  const previousConversationId = targets.find((session) => session.hubConversationId)?.hubConversationId ?? randomUUID();
-  for (const session of targets) {
-    session.hubConversationId = previousConversationId;
-    session.retired = true;
-    sessions.publish(session, handleSessionChange, { touch: false });
-  }
-  const hubConversationId = randomUUID();
-  for (const provider of Object.keys(adaptersById)) {
-    const existing = findHubSession(provider);
-    const session = existing ? sessions.getSession(existing.id) : createHubSession(provider, { status: 'completed' });
-    session.hubConversationId = hubConversationId;
-    sessions.publish(session, handleSessionChange);
-  }
-}
-
-app.get('/api/hub', (req, res) => {
-  res.json(Object.fromEntries(Object.keys(adaptersById).map((provider) => [provider, findHubSession(provider) ?? null])));
-});
-
-// 첫 메시지 때 세션 생성. 이후 메시지는 /api/sessions/:id/messages 경유
-app.post('/api/hub/:provider', (req, res) => {
-  const adapter = adaptersById[req.params.provider];
-  if (!adapter) return res.status(400).json({ error: `지원하지 않는 AI: ${req.params.provider}` });
-  const prompt = req.body.prompt?.trim();
-  if (!prompt) return res.status(400).json({ error: '내용 비어 있음' });
-  if (findHubSession(adapter.id)) return res.status(409).json({ error: '이미 대화가 있음' });
-
-  const session = createHubSession(adapter.id);
-  titleHubSession(session, prompt);
-  runHubTurn(session, withPeerStatus(session, prompt), prompt);
-  res.status(201).json(sessions.summarize(session));
-});
-
-// status: 'completed' 면 메시지 없이 만들어 두는 빈 대화 (새 대화 버튼). 첫 메시지는 /api/sessions/:id/messages 로 보냄
-// conversationId: 이미 지난 대화가 된 상대의 묶음에 붙는 지난 대화로 만들 때 (현재 대화·묶음은 건드리지 않음)
-function createHubSession(provider, { status, conversationId } = {}) {
-  const peerSummary = conversationId ? null : sessions.listSessions().find((session) => session.kind === 'hub' && !session.retired && session.provider !== provider);
-  const hubConversationId = conversationId ?? peerSummary?.hubConversationId ?? randomUUID();
-  if (peerSummary && !peerSummary.hubConversationId) {
-    const peer = sessions.getSession(peerSummary.id);
-    peer.hubConversationId = hubConversationId;
-    sessions.publish(peer, handleSessionChange, { touch: false });
-  }
-  const session = sessions.createSession({
-    kind: 'hub',
-    provider,
-    cwd: HUB_DIR,
-    title: `허브 관리 대화 · ${adaptersById[provider].label}`,
-    runOptions: { appendSystemPrompt: hubInstructions(provider) },
-    status,
-  });
-  session.hubConversationId = hubConversationId;
-  if (conversationId) session.retired = true;
-  return session;
-}
-
-// 첫 메시지를 지난 대화 목록에 보일 한 문장 제목으로 (기본 제목일 때만, 요약은 뒤늦게 교체)
-function titleHubSession(session, prompt) {
-  if (session.title !== `허브 관리 대화 · ${adaptersById[session.provider].label}`) return;
-  session.title = fallbackTitle(prompt);
-  if (readSettings().autoTitle !== false && needsSummary(prompt)) applySummarizedTitle(session, prompt);
-}
-
-const peerProviderOf =(provider) => Object.keys(adaptersById).find((candidate) => candidate !== provider);
-
-// 사용자 메시지에 상대 AI 의 현재 상태를 덧붙여, 상대가 작업 중일 때 같은 파일을 동시에 고치지 않게 함
-function withPeerStatus(session, prompt) {
-  // 지난 대화로 넘어가 계속 실행 중인 상대 대화도 포함
-  const peerProvider = peerProviderOf(session.provider);
-  const peer = sessions.listSessions().find((candidate) => candidate.kind === 'hub' && candidate.provider === peerProvider && candidate.status === 'running');
-  if (!peer) return prompt;
-  return `${prompt}\n\n(참고: 지금 ${adaptersById[peer.provider].label} 도 이 폴더에서 다른 요청을 처리하는 중입니다. 같은 파일을 고쳐야 하면 먼저 다시 읽고, 겹칠 것 같으면 peer 블록으로 조율하세요.)`;
-}
-
-// ── 허브 AI 간 주고받기 ─────────────────────────────────────────
-// 요청한 쪽(requester)의 답변 끝에 peer 블록이 있으면 상대(responder)에게 전달하고,
-// 상대의 답은 무조건 요청한 쪽으로 돌려줌. 요청한 쪽이 블록 없이 답하면 끝
-// relay: { requesterId, responderId, hops } 를 두 세션 id 모두로 찾을 수 있게 보관
-const relayBySessionId = new Map();
-
-function setRelayState(relay) {
-  for (const sessionId of [relay.requesterId, relay.responderId]) {
-    const session = sessionId && sessions.getSession(sessionId);
-    if (!session) continue;
-    relayBySessionId.set(sessionId, relay);
-    session.relay = { hops: relay.hops, maxHops: HUB_RELAY_MAX_HOPS, waitingFor: relay.responderId === sessionId ? null : sessions.getSession(relay.responderId)?.provider ?? null };
-    sessions.publish(session, handleSessionChange, { touch: false });
-  }
-}
-
-function endRelay(relay, note) {
-  for (const sessionId of new Set([relay.requesterId, relay.responderId, ...(relay.participants ?? [])])) {
-    if (!sessionId || relayBySessionId.get(sessionId) !== relay) continue;
-    relayBySessionId.delete(sessionId);
-    const session = sessions.getSession(sessionId);
-    if (!session) continue;
-    delete session.relay;
-    sessions.publish(session, handleSessionChange, { touch: false });
-  }
-  const requester = sessions.getSession(relay.requesterId);
-  if (note && requester) sessions.appendEvent(requester, { kind: 'stage', text: note }, handleSessionChange);
-}
-
-// 지시문·모델은 매 턴 최신 설정으로 갱신 (Claude 는 이어하기에도 적용, Codex 지시문은 첫 턴에만 전달됨)
-// turnOptions: sessions.runTurn 의 { fresh, runOptions } (자동 검토는 맥락 없는 일회성 대화로 실행)
+// ── 허브 관리 작업 실행 옵션 ────────────────────────────────────
+// 허브 관리 작업(AgentHubPG 프로젝트 작업, createTaskSession)의 Claude 실행 옵션. 지시문·모델은 만들 때 덮어씀
+// (2026-11-13: 옛 허브 관리 대화 화면·Claude ⇄ Codex 주고받기 코드는 지웠고, 옛 대화(kind 'hub') 기록은 보기만)
 function hubRunOptions(session) {
   return {
     ...session.runOptions,
-    appendSystemPrompt: hubInstructions(session.provider),
-    model: readSettings().hubModels?.[session.provider] || undefined,
-    // 허브 대화에는 사용자 전역 MCP(메일·문서 등) 도구가 필요 없어 도구 정의를 싣지 않음 (Claude)
+    // 허브 작업에는 사용자 전역 MCP(메일·문서 등) 도구가 필요 없어 도구 정의를 싣지 않음 (Claude)
     noMcp: true,
     // 대신 코드그래프 MCP(색인이 있을 때)와 지도 점검 명령만 더함 (Claude, server/codegraph.js)
     ...(session.provider === 'claude' && hubCodeToolOptions(HUB_DIR)),
-    // 같은 범위 재읽기 대체 (허브 대화 Claude. 허브 관리 작업은 workerTurnOptions 가 붙임)
-    ...(session.provider === 'claude' && session.id && readSettings().rereadGuard !== false && { rereadGuard: rereadGuardOptions(session) }),
-    // 허브 Claude 가 등록한 프로젝트 폴더(YulGangS 등)도 읽고 고칠 수 있게 (첨부 폴더 포함, Codex 는 이 옵션을 쓰지 않음)
+    // 허브 Claude 가 등록한 프로젝트 폴더(YulGangS 등)도 읽고 고칠 수 있게 (첨부 폴더 포함)
     addDirs: [UPLOADS_DIR, ...readSettings().projectPaths.filter((projectPath) => path.resolve(projectPath) !== HUB_DIR && isDirectory(projectPath))],
   };
 }
-
-function runHubTurn(session, prompt, displayText = prompt, eventExtra = {}, turnOptions = {}) {
-  session.runOptions = hubRunOptions(session);
-  // 분리 실행(설정 detachedRuns): 서버를 재시작해도 이 턴이 끊기지 않고 새 서버가 다시 붙음 (reattachDetachedTurns)
-  const runOptions = { ...turnOptions.runOptions, ...(readSettings().detachedRuns && { detached: true }) };
-  sessions.runTurn(session, adaptersById[session.provider], prompt, handleSessionChange, displayText, eventExtra, { ...turnOptions, runOptions })
-    .then((result) => afterHubTurn(session, result))
-    .catch((error) => console.error(`허브 주고받기 처리 실패: ${error.message}`));
-}
-
-function afterHubTurn(session, { status, resultText }) {
-  const label = adaptersById[session.provider].label;
-  const relay = relayBySessionId.get(session.id);
-  if (status !== 'completed') {
-    if (relay) endRelay(relay, `${label} 응답이 '${status}' 로 끝나 주고받기를 멈췄습니다`);
-    return;
-  }
-
-  // 요청받은 쪽의 답은 요청한 쪽으로 돌려줌
-  if (relay && relay.responderId === session.id) {
-    const requester = sessions.getSession(relay.requesterId);
-    if (!requester || requester.status === 'running') {
-      endRelay(relay, `${label} 의 답을 전달하지 못했습니다 (요청한 대화가 응답 중)`);
-      return;
-    }
-    relay.responderId = null;
-    const isReview = relay.kind === 'review';
-    const answer = `[${label} 의 ${isReview ? '검토 피드백' : '답변'}]\n${clipPeerMessage(resultText || '(답변 내용 없음)')}`;
-    // 검토 결과가 "문제 없음" 이거나 반영 확인(마지막 단계)이면 요청한 쪽이 긴 맥락으로 다시 응답할 필요가 없으므로 기록만 남기고 끝냄
-    if (isReview && (reviewPassed(resultText) || relay.confirming)) {
-      sessions.appendEvent(requester, { kind: 'user', text: answer, relay: 'answer', relayKind: 'review', relayFrom: session.provider, delivered: false }, handleSessionChange);
-      endRelay(relay, reviewPassed(resultText)
-        ? `${label} ${relay.confirming ? '반영 확인' : '감사'} 결과 문제 없음 · 추가 응답 없이 마쳤습니다`
-        : `${label} 반영 확인에서 지적이 남았습니다. 검토를 마쳐 더 고치지 않았으니 남은 지적을 확인하세요`);
-      return;
-    }
-    if (isReview) relay.lastReview = resultText ?? '';
-    setRelayState(relay);
-    const guide = isReview
-      // 이 응답이 사용자가 읽는 마지막 답이 되므로 피드백 대응만이 아니라 원래 요청의 최종 답을 다시 쓰게 함
-      ? `(결과물 감사 피드백입니다. 타당한 지적은 반영해 수정하고, 동의하지 않는 지적은 이유를 적으세요. 이번 답변이 사용자에게 보이는 최종 답이므로 피드백 대응만 쓰지 말고, 사용자의 원래 요청에 대한 답을 정해진 형식으로 처음부터 다시 쓰세요: 결론과 \`바꾼 점\` 은 처음 작업과 이번 반영을 하나의 결과로 자연스럽게 합친 최종 상태로 쓰고(초안과 수정분을 나눠 쓰지 않음), \`확인한 내용\` 에는 당신이 직접 확인한 것만, \`${label} 검증\` 에는 ${label} 가 확인한 내용과 지적별 반영·반박을 짧게 적으세요. 파일을 수정하면 상대가 반영 여부만 한 번 확인하고 끝납니다. 블록 없이 답하세요.)`
-      : `(위 답변을 반영해 이어서 진행하세요. 더 필요하면 다시 peer 블록으로 요청하고, 충분하면 블록 없이 사용자의 원래 요청에 대한 최종 답을 정해진 형식으로 쓰세요. ${label} 가 실행·확인한 결과는 \`확인한 내용\` 과 섞지 말고 \`${label} 검증\` 항목에 따로 적으세요.)`;
-    runHubTurn(requester, `${answer}\n\n${guide}`, answer, { relay: 'answer', relayKind: relay.kind, relayFrom: session.provider });
-    return;
-  }
-
-  // 명시적 요청(peer 블록)이 없어도 Claude(메인 작업자)가 파일을 고쳤으면 Codex 에게 자동으로 결과물 감사 요청
-  // 지난 감사 지적을 반영한 수정이면 새 감사 대신 반영 확인만 요청 (relay.lastReview)
-  let request = resultText?.match(PEER_REQUEST_BLOCK)?.[1]?.trim();
-  if (request) request = clipPeerMessage(request);
-  let kind = 'request';
-  let confirming = false;
-  if (!request) {
-    const changedFiles = changedFilesInLastTurn(session);
-    if (session.provider !== TASK_WORKER || !changedFiles.length || readSettings().hubAutoReview === false) {
-      if (relay) endRelay(relay, null);
-      return;
-    }
-    // 사용자에게 묻고 끝난 응답은 결과물이 아니므로 검토하지 않고, 이번 수정은 답을 받은 뒤의 응답과 함께 검토
-    if (endsWithQuestion(resultText)) {
-      if (relay) endRelay(relay, null);
-      sessions.appendEvent(session, { kind: 'stage', text: '사용자에게 질문하고 끝난 응답이라 자동 검토를 미뤘습니다. 답한 뒤 응답의 수정과 함께 검토합니다', reviewDeferred: true }, handleSessionChange);
-      return;
-    }
-    // 문서(.md)만 바꾼 응답은 검토 비용에 비해 얻는 게 적어 자동 검토 생략
-    if (changedFiles.every((filePath) => /\.md$/i.test(filePath))) {
-      if (relay) endRelay(relay, null);
-      sessions.appendEvent(session, { kind: 'stage', text: '문서만 바뀌어 자동 검토를 생략했습니다', reviewDeferred: false }, handleSessionChange);
-      return;
-    }
-    // 파일 하나의 아주 작은 수정(오타 수준)은 검토 비용에 비해 얻는 게 적어 생략
-    const minChars = readSettings().hubReviewMinChars ?? 0;
-    if (minChars > 0 && changedFiles.length === 1 && changedTextChars(session) <= minChars) {
-      if (relay) endRelay(relay, null);
-      sessions.appendEvent(session, { kind: 'stage', text: `수정이 작아(${minChars}자 이하) 자동 검토를 생략했습니다`, reviewDeferred: false }, handleSessionChange);
-      return;
-    }
-    confirming = relay?.lastReview !== undefined;
-    request = confirming ? confirmRequest(session, relay.lastReview, resultText) : reviewRequest(session, resultText, changedFiles);
-    kind = 'review';
-  }
-  const current = relay ?? { requesterId: session.id, responderId: null, hops: 0, participants: [] };
-  current.kind = kind;
-  current.confirming = confirming;
-  if (current.hops >= HUB_RELAY_MAX_HOPS) {
-    endRelay(current, `주고받기 한도(${HUB_RELAY_MAX_HOPS}회)에 도달해 멈췄습니다. 이어가려면 메시지를 보내세요`);
-    return;
-  }
-  if (kind === 'review' && (current.reviews ?? 0) >= HUB_REVIEW_MAX) {
-    endRelay(current, `자동 검토 한도(${HUB_REVIEW_MAX}회)에 도달해 더 검토를 요청하지 않았습니다. 필요하면 검토를 직접 요청하세요`);
-    return;
-  }
-  if (kind === 'review') current.reviews = (current.reviews ?? 0) + 1;
-  const peerProvider = peerProviderOf(session.provider);
-  // 지난 대화가 된 세션도 요청·자동 검토를 보냄. 현재(새) 상대 대화에 섞이지 않고 맥락이 이어지도록
-  // 같은 묶음(hubConversationId)의 상대 대화로 보내고, 그런 대화가 없으면 그 묶음의 지난 대화로 새로 만듦
-  // (비어 있어 재사용된 현재 상대 대화나 다른 새 대화의 상대 대화와 섞이지 않게)
-  const isRetiredWithGroup = session.retired && session.hubConversationId;
-  const sameConversationPeer = isRetiredWithGroup
-    ? sessions.listSessions().find((candidate) => candidate.kind === 'hub' && candidate.provider === peerProvider && candidate.hubConversationId === session.hubConversationId)
-    : null;
-  const peerSummary = sameConversationPeer ?? (isRetiredWithGroup ? null : findHubSession(peerProvider));
-  const peer = peerSummary
-    ? sessions.getSession(peerSummary.id)
-    // 새로 만든 상대는 아직 실행 전이라 completed 로 만듦 (기본값 running 이면 바로 아래 '응답 중' 검사에 걸려 전달이 거부되고 그 상태로 남음)
-    : createHubSession(peerProvider, { status: 'completed', ...(isRetiredWithGroup && { conversationId: session.hubConversationId }) });
-  // 같은 주고받기(current)에 묶인 상대는 재요청·재검토를 받을 수 있고, 다른 주고받기에 묶인 상대만 거부
-  const peerRelay = relayBySessionId.get(peer.id);
-  if (peer.status === 'running' || (peerRelay && peerRelay !== current)) {
-    if (relay) endRelay(relay, null);
-    sessions.appendEvent(session, { kind: 'stage', text: `${adaptersById[peerProvider].label} 가 다른 요청에 응답 중이라 전달하지 못했습니다. 끝난 뒤 다시 요청하세요` }, handleSessionChange);
-    return;
-  }
-  current.hops += 1;
-  current.responderId = peer.id;
-  current.participants = [...new Set([...current.participants, session.id, peer.id])];
-  setRelayState(current);
-  const peerLabel = adaptersById[peerProvider].label;
-  // 검토를 보내면 미뤘던 수정까지 검토한 것으로 표시. 질문(peer 요청)만 보낸 응답의 수정은 이어지는 응답과 함께 검토하도록 미룸
-  const reviewDeferred = kind === 'review' ? false
-    : session.provider === TASK_WORKER && readSettings().hubAutoReview !== false && changedFilesInLastTurn(session).length > 0 ? true : undefined;
-  sessions.appendEvent(session, {
-    kind: 'stage',
-    text: `${peerLabel} 에게 ${confirming ? '반영 확인' : kind === 'review' ? '결과물 감사' : '요청'} 전달 (${current.hops}/${HUB_RELAY_MAX_HOPS})`,
-    ...(reviewDeferred !== undefined && { reviewDeferred }),
-  }, handleSessionChange);
-  const message = `[${label} 의 ${confirming ? '작업 검토 요청 (자동 · 반영 확인)' : kind === 'review' ? '작업 검토 요청 (자동)' : '요청'}]\n${request}`;
-  const guide = kind === 'review'
-    ? (confirming ? confirmGuide(label) : auditGuide(label))
-    : `(요청받은 일만 하고 결과를 답하세요. 답은 ${label} 에게 그대로 전달됩니다.)`;
-  // 자동 검토는 상대의 긴 허브 대화를 이어가지 않고 맥락 없는 일회성 대화로 실행 (기록은 상대 구역에 그대로 표시)
-  const reviewModel = readSettings().hubReviewModels?.[peerProvider];
-  const turnOptions = kind === 'review'
-    ? { fresh: true, runOptions: { appendSystemPrompt: reviewInstructions(peerProvider), ...(reviewModel && { model: reviewModel }) } }
-    : {};
-  runHubTurn(peer, `${message}\n\n${guide}`, message, { relay: 'request', relayKind: kind, relayFrom: session.provider }, turnOptions);
-}
-
-// 일회성 검토 대화의 시스템 지시문. README 를 읽게 하는 허브 지시문 대신 검토에 필요한 것만
-function reviewInstructions(provider) {
-  return [
-    '이 폴더는 AgentHubPG(Claude Code·Codex CLI 를 로컬 웹에서 실행·관리하는 대시보드) 프로젝트입니다.',
-    '당신은 다른 AI 가 방금 끝낸 작업의 최종 보고와 작업물을 감사하는 일회성 감사자입니다. 이전 대화 맥락은 없습니다.',
-    '같은 작업을 다시 하지 마세요. 검토 요청에 담긴 요청·보고·변경 조각을 바탕으로, 보고의 주장과 근거를 확인하는 데 필요한 파일·범위만 읽고 확인하세요. README·docs/guide 안내서를 읽을 필요는 없습니다.',
-    '파일을 직접 고치지 말고 피드백만 하세요. 답은 짧게, 문제는 파일:위치와 근거를 함께 쓰세요.',
-    provider === 'claude' ? '이 대화에서는 셸 명령을 실행할 수 없습니다. 실행이 필요한 확인은 피드백에 "실행 확인 필요" 로 적으세요.' : '',
-  ].filter(Boolean).join('\n');
-}
-
 // 마지막 사용자 입력 뒤의 기록. task=true 면 Codex 와 주고받은 메시지(relay)는 입력으로 보지 않고 사용자가 보낸 입력부터 셈
 // (작업 검증에서 Claude 가 지적을 반영한 수정까지 합쳐 본다). 실행 중 끼워 넣은 메시지(injected)는 턴 경계가 아님
 function eventsOfLastTurn(session, options) {
@@ -2758,39 +2524,31 @@ function changedFilesInLastTurn(session, options) {
   return [...files];
 }
 
-// 이번 응답이 파일에 넣은 글자 수 (수정 후 내용 기준, 작은 수정 판별용)
-function changedTextChars(session) {
-  let total = 0;
-  for (const event of changes.successfulToolEvents(eventsOfLastTurn(session))) {
-    for (const edit of changes.editsOfEvent(event)) {
-      // Codex file_change 는 내용이 없어 크기를 알 수 없음 → 작다고 단정하지 않음
-      if (edit.after === undefined) return Infinity;
-      total += Math.max(edit.after.length, (edit.before ?? '').length);
-    }
-  }
-  return total;
-}
-
-// 자동 검토 요청 본문: 원래 사용자 요청 · 작업 보고 · 변경 파일 · 변경 조각
-// 검토자는 맥락 없는 일회성 대화라, 변경 조각을 함께 줘서 파일을 처음부터 다시 읽는 양을 줄임
+// 검증 요청에 넣는 변경 조각 상한
 const REVIEW_SNIPPETS_MAX_CHARS = 8000;
-function reviewRequest(session, resultText, changedFiles) {
-  const userRequest = lastUserRequest(session);
-  const clip = (text, maxChars) => (text.length > maxChars ? `${text.slice(0, maxChars)}\n...(이하 생략)` : text);
-  return [
-    `사용자 요청:\n${clip(userRequest, 1500)}`,
-    `작업 보고:\n${clip(resultText || '(보고 없음)', 3000)}`,
-    `변경한 파일:\n${changedFiles.map((filePath) => `- ${filePath}`).join('\n')}`,
-    hubDocsNote(session, changedFiles),
-    editSnippets(session, REVIEW_SNIPPETS_MAX_CHARS),
-  ].filter(Boolean).join('\n\n');
-}
 
 // 이번 응답의 수정 조각(−/+). Codex 기록처럼 코드가 없는 수정은 빠짐
 // 이어진 수정 합치기·문맥 줄 빼기·공백/줄 이동/자동 생성 파일 접기로 줄이고, 상한을 넘는 조각은 이름만 (server/review-diff.js)
 function editSnippets(session, maxChars, options, heading) {
   const edits = changes.successfulToolEvents(eventsOfLastTurn(session, options)).flatMap((event) => changes.editsOfEvent(event));
-  return compactEditSnippets(edits, maxChars, heading ? { heading } : undefined);
+  return compactEditSnippets(edits, maxChars, { ...(heading && { heading }), csvHeader: (filePath, separator) => csvHeaderOf(path.resolve(session.cwd, filePath), separator) });
+}
+
+// CSV 변경 요약의 열 이름: 파일 첫 줄 (앞 64KB만 읽음). 못 읽으면 null → "열 N"
+const CSV_HEADER_READ_BYTES = 64 * 1024;
+function csvHeaderOf(filePath, separator) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buffer = Buffer.alloc(CSV_HEADER_READ_BYTES);
+    const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
+    const firstLine = buffer.toString('utf8', 0, read).replace(/^﻿/, '').split(/\r?\n/)[0];
+    return firstLine ? splitCsvLine(firstLine.replace(/^﻿/, ''), separator) : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
 
 // ── 빌드 후 서버 재시작 ─────────────────────────────────────────
@@ -2801,11 +2559,48 @@ const BUILD_OUTPUT_MAX_CHARS = 4000;
 // 중단 기록 저장과 화면 알림이 전달될 시간을 둔 뒤 종료
 const RESTART_EXIT_DELAY_MS = 500;
 
-// 재시작하면 중단되는 작업: 실행 중인 세션과 주고받기 중인 허브 대화
-// 분리 실행 중인 턴(detachedTurn)은 재시작해도 끊기지 않아 빼되, 주고받기(relay)는 서버 메모리에 있어 끊김
+// 재시작하면 중단되는 작업: 실행 중인 세션. 분리 실행 중인 턴(detachedTurn)은 재시작해도 끊기지 않아 뺌
 function sessionsInterruptedByRestart() {
-  return sessions.listSessions().filter((session) => ((session.status === 'running' && !session.detachedTurn) || relayBySessionId.has(session.id)));
+  return sessions.listSessions().filter((session) => session.status === 'running' && !session.detachedTurn);
 }
+
+// 이 서버가 뜬 뒤 바뀐 서버 코드(server/·shared/ 의 .js, 테스트 제외) → 화면의 `재시작해야 적용` 배너
+// 서버 코드는 시작할 때 한 번만 읽으므로 이 파일들은 재시작해야 반영됨. 파일 수가 적어 요청마다 수정 시각만 봄
+// 시작 때 파일 목록을 남겨, 그 뒤 지워진(옮긴) 파일도 `(삭제)` 로 알림
+const SERVER_STARTED_AT_MS = Date.now();
+const SERVER_CODE_DIRS = ['server', 'shared'];
+// → Map(허브 기준 상대 경로 → 수정 시각)
+function listServerCode() {
+  const files = new Map();
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const filePath = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(filePath);
+      else if (/\.m?js$/i.test(entry.name) && !/\.test\.m?js$/i.test(entry.name)) {
+        files.set(path.relative(HUB_DIR, filePath).replace(/\\/g, '/'), fs.statSync(filePath).mtimeMs);
+      }
+    }
+  };
+  for (const dir of SERVER_CODE_DIRS) {
+    if (isDirectory(path.join(HUB_DIR, dir))) walk(path.join(HUB_DIR, dir));
+  }
+  return files;
+}
+const SERVER_CODE_AT_START = [...listServerCode().keys()];
+function serverCodeChangedSinceStart() {
+  const current = listServerCode();
+  const changed = [...current].filter(([, mtimeMs]) => mtimeMs > SERVER_STARTED_AT_MS).map(([filePath]) => filePath);
+  const removed = SERVER_CODE_AT_START.filter((filePath) => !current.has(filePath)).map((filePath) => `${filePath} (삭제)`);
+  return [...changed, ...removed];
+}
+
+app.get('/api/system/stale', (req, res) => {
+  try {
+    res.json({ startedAt: new Date(SERVER_STARTED_AT_MS).toISOString(), files: serverCodeChangedSinceStart() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 app.post('/api/system/restart', (req, res) => {
   if (process.execArgv.some((arg) => arg.startsWith('--watch'))) {
@@ -2908,7 +2703,6 @@ function findServerConsolePid() {
 
 async function restartServer() {
   broadcast({ type: 'restart', state: 'restarting' });
-  for (const relay of new Set(relayBySessionId.values())) endRelay(relay, '서버 재시작으로 주고받기를 멈췄습니다');
   for (const summary of sessionsInterruptedByRestart()) {
     // 다시 켜진 서버가 이어서 실행하도록 표시 (resumeInterruptedTasks, 허브 대화는 제외)
     const session = sessions.getSession(summary.id);
@@ -2934,6 +2728,8 @@ async function restartServer() {
 }
 
 if (fs.existsSync(WEB_DIST_DIR)) app.use(express.static(WEB_DIST_DIR));
+
+app.use(apiErrorHandler);
 
 const server = http.createServer(app);
 const webSocketServer = new WebSocketServer({ server, path: '/ws' });
@@ -2989,7 +2785,7 @@ function notifyTaskEnd(sessionId) {
   const kind = session.status === 'failed' ? 'failed' : waiting ? 'waiting' : session.status === 'completed' ? 'completed' : null;
   if (!kind || !notify[kind]) return;
   const label = { completed: '완료', failed: '실패', waiting: '확인 대기' }[kind];
-  const review = session.codexReview?.verdict && { pass: 'Codex 검증 통과', issues: 'Codex 지적 남음', failed: 'Codex 검증 못 함' }[session.codexReview.verdict];
+  const review = session.codexReview?.verdict && { pass: '검증 통과', issues: '검증 지적 남음', failed: '검증 못 함' }[session.codexReview.verdict];
   const body = [
     session.planReady ? '계획 승인을 기다립니다' : headline,
     review,

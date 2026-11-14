@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { categoryPath } from '../../shared/workflow.js';
 import { useConfirm } from './ConfirmDialog.jsx';
+import { Icon } from './icons.jsx';
 import { SideSheet } from './SideSheet.jsx';
 
 const OTHER_ID = 'other';
@@ -31,20 +38,28 @@ const swap = (list, at, to) => {
   return next;
 };
 
+// Astryx TextInput 은 data-autofocus 를 hasAutoFocus 로만 붙이는데 그러면 마운트 때 autoFocus 도 걸려,
+// 이름을 바꿔 묶음이 다시 마운트될 때 포커스를 뺏음. 그래서 ref 로 속성만 붙임
+const markAutofocus = (input) => input?.setAttribute('data-autofocus', '');
+
 // 대분류 이름: 입력을 마치면(포커스를 옮기거나 Enter) 바꿈. 이미 있는 이름이면 되돌림
-function GroupName({ name, onRename }) {
+// isFirst: 시트를 열면 처음 포커스할 칸 (Astryx Drawer 는 data-autofocus 가 붙은 요소에만 포커스)
+function GroupName({ name, onRename, isFirst = false }) {
   const [text, setText] = useState(name);
   const commit = () => {
     const next = text.trim();
     if (!next || next === name || !onRename(next)) setText(name);
   };
   return (
-    <input
-      className="category-group-name"
+    <TextInput
+      ref={isFirst ? markAutofocus : undefined}
+      containerClassName="category-group-name"
+      size="sm"
+      label="대분류 이름"
+      isLabelHidden
       value={text}
       maxLength={30}
-      aria-label="대분류 이름"
-      onChange={(event) => setText(event.target.value)}
+      onChange={setText}
       onBlur={commit}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
     />
@@ -66,7 +81,7 @@ export function CategoriesEditor({ categories, onSave }) {
             {group.name} <span className="category-count">{group.items.length}</span>
           </span>
         ))}
-        <button type="button" onClick={() => setOpen(true)}>분야 편집</button>
+        <Button size="sm" label="분야 편집" onClick={() => setOpen(true)} />
       </div>
       {open && <CategoriesSheet categories={categories} onSave={onSave} onClose={() => setOpen(false)} />}
     </section>
@@ -137,15 +152,14 @@ function CategoriesSheet({ categories, onSave, onClose }) {
   return (
     <>
     <SideSheet
-      id="categories-sheet"
       title={`작업 분야 편집 (${total})`}
       onClose={close}
       footer={(
         <>
           {changed && <span className="form-hint">저장하지 않은 변경이 있습니다</span>}
-          {changed && <button type="button" className="link-button" onClick={() => { setGroups(toGroups(categories)); setNotice(''); }}>되돌리기</button>}
-          <button type="button" onClick={close}>닫기</button>
-          <button type="button" className="primary-button" disabled={!changed || Boolean(problem)} onClick={() => onSave(list)}>저장</button>
+          {changed && <Button variant="ghost" label="되돌리기" onClick={() => { setGroups(toGroups(categories)); setNotice(''); }} />}
+          <Button variant="secondary" label="닫기" onClick={close} />
+          <Button variant="primary" label="저장" isDisabled={!changed || Boolean(problem)} onClick={() => onSave(list)} />
         </>
       )}
     >
@@ -157,51 +171,97 @@ function CategoriesSheet({ categories, onSave, onClose }) {
       {groups.map((group, groupIndex) => (
         <div key={group.name} className="category-group">
           <div className="category-group-head">
-            <GroupName name={group.name} onRename={(name) => renameGroup(groupIndex, name)} />
+            <GroupName name={group.name} isFirst={groupIndex === 0} onRename={(name) => renameGroup(groupIndex, name)} />
             <span className="category-count">소분류 {group.items.length}</span>
-            <button type="button" onClick={() => setGroups(swap(groups, groupIndex, groupIndex - 1))} disabled={groupIndex === 0} aria-label="대분류 위로" title="위로">↑</button>
-            <button type="button" onClick={() => setGroups(swap(groups, groupIndex, groupIndex + 1))} disabled={groupIndex === groups.length - 1} aria-label="대분류 아래로" title="아래로">↓</button>
-            <button type="button" className="danger-text" onClick={() => removeGroup(groupIndex)} title="대분류와 그 소분류 모두 삭제">대분류 삭제</button>
+            <IconButton size="sm" variant="ghost" icon={<Icon name="arrowUp" size={14} />} label="대분류 위로" tooltip="위로" isDisabled={groupIndex === 0} onClick={() => setGroups(swap(groups, groupIndex, groupIndex - 1))} />
+            <IconButton size="sm" variant="ghost" icon={<Icon name="arrowDown" size={14} />} label="대분류 아래로" tooltip="아래로" isDisabled={groupIndex === groups.length - 1} onClick={() => setGroups(swap(groups, groupIndex, groupIndex + 1))} />
+            <Button size="sm" variant="ghost" icon={<Icon name="trash" size={14} />} label="대분류 삭제" tooltip="대분류와 그 소분류 모두 삭제" onClick={() => removeGroup(groupIndex)} />
           </div>
           {group.items.map((item, itemIndex) => (
             <div key={item.id} className="category-item">
               <div className="category-item-main">
-                <input value={item.label} maxLength={30} aria-label="소분류 이름" placeholder="소분류 이름" onChange={(event) => updateItem(groupIndex, itemIndex, { label: event.target.value })} />
-                <button type="button" onClick={() => updateGroup(groupIndex, () => ({ ...group, items: swap(group.items, itemIndex, itemIndex - 1) }))} disabled={itemIndex === 0} aria-label="소분류 위로" title="위로">↑</button>
-                <button type="button" onClick={() => updateGroup(groupIndex, () => ({ ...group, items: swap(group.items, itemIndex, itemIndex + 1) }))} disabled={itemIndex === group.items.length - 1} aria-label="소분류 아래로" title="아래로">↓</button>
-                <button type="button" className="danger-text" onClick={() => removeItem(groupIndex, itemIndex)} title="소분류 삭제 (기존 작업은 삭제된 분야로 표시)">삭제</button>
+                <TextInput
+                  containerClassName="category-item-name"
+                  size="sm"
+                  label="소분류 이름"
+                  isLabelHidden
+                  placeholder="소분류 이름"
+                  value={item.label}
+                  maxLength={30}
+                  onChange={(label) => updateItem(groupIndex, itemIndex, { label })}
+                />
+                <IconButton size="sm" variant="ghost" icon={<Icon name="arrowUp" size={14} />} label="소분류 위로" tooltip="위로" isDisabled={itemIndex === 0} onClick={() => updateGroup(groupIndex, () => ({ ...group, items: swap(group.items, itemIndex, itemIndex - 1) }))} />
+                <IconButton size="sm" variant="ghost" icon={<Icon name="arrowDown" size={14} />} label="소분류 아래로" tooltip="아래로" isDisabled={itemIndex === group.items.length - 1} onClick={() => updateGroup(groupIndex, () => ({ ...group, items: swap(group.items, itemIndex, itemIndex + 1) }))} />
+                <Button size="sm" variant="ghost" icon={<Icon name="trash" size={14} />} label="삭제" tooltip="소분류 삭제 (기존 작업은 삭제된 분야로 표시)" onClick={() => removeItem(groupIndex, itemIndex)} />
               </div>
+              {/* 세부 설정 접기는 details 유지 (Astryx Collapsible 은 머리 글자가 커서 조밀한 시트에 안 맞음).
+                  Astryx TextArea 의 maxLength 는 글자 수만 보여 주고 입력을 막지 않아, 예전 maxlength 처럼 넘는 글은 잘라 냄 */}
               <details className="category-detail">
-                <summary>세부 설정 <span className="category-count">{[item.keywords && '추정 단어', item.hint && '코드 출발점', item.template && '요청 양식', item.checklistHints && '체크리스트 점검'].filter(Boolean).join(' · ') || '비어 있음'}</span></summary>
-                <label>추정 단어 <span className="form-hint">분야를 `자동` 으로 둘 때 요청 글에서 찾을 단어 (쉼표로 구분)</span>
-                  <input value={item.keywords ?? ''} maxLength={300} onChange={(event) => updateItem(groupIndex, itemIndex, { keywords: event.target.value })} placeholder="예: 펫,pet,펫스킬" />
-                </label>
-                <label>코드 출발점 <span className="form-hint">AI 에게 알려줄 관련 폴더·파일</span>
-                  <input value={item.hint ?? ''} maxLength={1000} onChange={(event) => updateItem(groupIndex, itemIndex, { hint: event.target.value })} placeholder="예: YulGangS/Assets/Scripts/UI/Pet" title={item.hint} />
-                </label>
-                <label>요청 양식 <span className="form-hint">새 작업의 `분야별 요청 양식 추가` 로 덧붙일 글 (비우면 기본 양식)</span>
-                  <textarea value={item.template ?? ''} maxLength={4000} rows={3} onChange={(event) => updateItem(groupIndex, itemIndex, { template: event.target.value })} />
-                </label>
-                <label>체크리스트 점검 항목 <span className="form-hint">이 분야 작업의 체크리스트에 해당할 때 넣도록 AI 에게 알려줄 항목 (첫 실행 안내에만 붙음)</span>
-                  <textarea value={item.checklistHints ?? ''} maxLength={1000} rows={2} onChange={(event) => updateItem(groupIndex, itemIndex, { checklistHints: event.target.value })} placeholder="예: 프리팹 참조 끊김 확인, Unity 컴파일 확인, 테이블 Index 중복 확인" />
-                </label>
+                <summary>세부 설정 <span className="category-count">{[item.keywords && '추정 단어', item.hint && '코드 출발점', item.template && '요청 양식', item.checklistHints && '체크리스트 점검', item.expertPrompt && '분야 전문가'].filter(Boolean).join(' · ') || '비어 있음'}</span></summary>
+                <VStack gap={2} paddingBlockStart={2}>
+                  <TextInput
+                    label="추정 단어"
+                    description="분야를 `자동` 으로 둘 때 요청 글에서 찾을 단어 (쉼표로 구분)"
+                    value={item.keywords ?? ''}
+                    maxLength={300}
+                    onChange={(keywords) => updateItem(groupIndex, itemIndex, { keywords })}
+                    placeholder="예: 펫,pet,펫스킬"
+                  />
+                  <TextInput
+                    label="코드 출발점"
+                    description="AI 에게 알려줄 관련 폴더·파일"
+                    value={item.hint ?? ''}
+                    maxLength={1000}
+                    title={item.hint}
+                    onChange={(hint) => updateItem(groupIndex, itemIndex, { hint })}
+                    placeholder="예: YulGangS/Assets/Scripts/UI/Pet"
+                  />
+                  <TextArea
+                    label="요청 양식"
+                    description="새 작업의 `분야별 요청 양식 추가` 로 덧붙일 글 (비우면 기본 양식)"
+                    rows={3}
+                    value={item.template ?? ''}
+                    onChange={(template) => updateItem(groupIndex, itemIndex, { template: template.slice(0, 4000) })}
+                  />
+                  <TextArea
+                    label="체크리스트 점검 항목"
+                    description="이 분야 작업의 체크리스트에 해당할 때 넣도록 AI 에게 알려줄 항목 (첫 실행 안내에만 붙음)"
+                    rows={2}
+                    value={item.checklistHints ?? ''}
+                    onChange={(checklistHints) => updateItem(groupIndex, itemIndex, { checklistHints: checklistHints.slice(0, 1000) })}
+                    placeholder="예: 프리팹 참조 끊김 확인, 테이블 Index 중복 확인"
+                  />
+                  <TextArea
+                    label="분야 전문가 설명"
+                    description="이 소분류의 읽기 전용 분야 전문가 서브에이전트(domain-expert)에게 줄 설명. 코드 출발점·추정 단어·점검 항목·분야 작업 메모·관련 지도는 자동으로 붙음 (Codex 메인·서브에이전트 끔이면 이 설명만 지시문에 들어감, 새 작업부터 적용)"
+                    rows={3}
+                    value={item.expertPrompt ?? ''}
+                    onChange={(expertPrompt) => updateItem(groupIndex, itemIndex, { expertPrompt: expertPrompt.slice(0, 2000) })}
+                    placeholder="예: 스킬 이벤트는 SkillTool 데이터 → CombatComponent 순서로 흐름. 쿨타임은 서버 값 우선"
+                  />
+                </VStack>
               </details>
             </div>
           ))}
-          <button type="button" className="link-button category-add-item" disabled={full} onClick={() => addItem(groupIndex)}>+ {group.name}에 소분류 추가</button>
+          <Button size="sm" variant="ghost" className="category-add-item" icon={<Icon name="plus" size={14} />} label={`${group.name}에 소분류 추가`} isDisabled={full} onClick={() => addItem(groupIndex)} />
         </div>
       ))}
       <div className="category-group category-group-other">
         <div className="category-group-head"><b>{other.label}</b><span className="category-count">고정 · 어디에도 맞지 않을 때와 분야 없는 예전 기록에 쓰이며 지울 수 없음</span></div>
       </div>
-      <div className="option-row category-add-group">
-        <label>새 대분류
-          <input value={newGroupName} maxLength={30} placeholder="예: 파티" onChange={(event) => setNewGroupName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addGroup(); } }} />
-        </label>
-        <button type="button" onClick={addGroup} disabled={!newGroupName.trim() || full}>+ 대분류 추가</button>
+      <HStack gap={2} wrap="wrap" vAlign="end" className="category-add-group">
+        <TextInput
+          label="새 대분류"
+          value={newGroupName}
+          maxLength={30}
+          placeholder="예: 파티"
+          onChange={setNewGroupName}
+          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addGroup(); } }}
+        />
+        <Button icon={<Icon name="plus" size={14} />} label="대분류 추가" isDisabled={!newGroupName.trim() || full} onClick={addGroup} />
         {full && <span className="form-hint">분야는 최대 {CATEGORIES_MAX}개입니다</span>}
-      </div>
-      {(notice || problem) && <p className="error-inline" role="alert">{notice || problem}</p>}
+      </HStack>
+      {(notice || problem) && <Banner status="error" role="alert" title={notice || problem} />}
       </div>
     </SideSheet>
     {confirmDialog}

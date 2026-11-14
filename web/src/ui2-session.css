@@ -1,11 +1,28 @@
 /* UI 디자인 시안 2차 (docs/design/ui-mockups-2.html) — 작업 화면 묶음(4·5·29·30·33·28 머리 띠). styles.css 뒤에 불러와 덮어씀. 색은 :root 토큰 */
 
-/* 4 제목 중심 머리말: 1줄은 제목만(단추가 밀어내지 않음), 2줄은 상태·프로젝트·모델·비용 왼쪽 + 단추 오른쪽 */
+/* 4 머리말 3단 (Astryx 재배치 시안 .page-head): ① 경로 줄(상위 작업 · 프로젝트 · 분야 · 목적, 작업만) ② 제목 + 동작 단추
+   ③ 분야·목적 선택 | 상태 · AI · 비용 · 작업 공간. 허브 구역도 같은 마크업(경로 줄 없음, 좁으면 단추가 다음 줄로) */
 .session-header { align-items: center; gap: 12px; }
-.session-header-sub { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
-.session-header-sub .session-meta { flex: 1; min-width: 0; }
-.session-header-sub .session-actions { align-items: center; }
+.session-header-main { display: flex; flex-direction: column; gap: 6px; }
+.session-crumb { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-xs); color: var(--text-dim); }
+.session-crumb > .subtask-parent-link { flex: 0 1 auto; min-width: 0; max-width: 50%; margin: 0; }
+.session-crumb-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-crumb > .form-hint { flex-shrink: 0; }
+.session-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.session-title-line > :is(.title-row, .title-edit) { flex: 1 1 auto; min-width: 0; margin: 0; }
+.session-title-line > .title-row { align-items: center; }
+.session-title-line > .title-row > h2 { margin: 0; line-height: 1.3; }
+.session-title-line > .session-actions { align-items: center; margin-left: auto; }
+/* .session-meta 는 NotesBox·WorkPanel 의 글자 칸에도 쓰여 머리 안으로 한정 */
+.session-header-main > .session-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.session-header-main > .session-meta > .classification-picker { margin-right: 0; }
+.session-meta-sep { flex-shrink: 0; width: 1px; height: 16px; background: var(--border); }
+.session-meta-info { min-width: 0; }
 .session-header .status { display: inline-flex; align-items: baseline; gap: 2px; }
+/* 작업 화면: 위아래 16 · 좌우 24, 제목 20px 굵게 한 줄 말줄임 (밀도에 따라 ±1px) */
+.session-page > .session-header { padding: 16px 24px; }
+.session-page .session-title-line { flex-wrap: nowrap; }
+.session-page .session-title-line > .title-row > h2 { font-size: calc(var(--fs-md) + 5px); font-weight: 600; }
 /* 28 분야 색 띠: 작업 머리 왼쪽 가장자리에 분야 고정 색의 얇은 띠 */
 .session-header-category { box-shadow: inset 3px 0 0 var(--category-color, transparent); }
 
@@ -19,7 +36,6 @@
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: var(--fs-2xs); font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
 }
-.hub-pane .progress-ring { width: 36px; height: 36px; }
 @media (prefers-reduced-motion: reduce) { .progress-ring-value { transition: none; } }
 
 /* 5 편집된 보고서: 결과 글은 제목·목록·코드 사이 여백을 나누고 본문 폭을 약 70자로 */
@@ -39,92 +55,56 @@
 .summary-sticky { position: sticky; top: -10px; z-index: 2; margin: -10px -14px 0; padding: 10px 14px 6px; background: inherit; }
 .summary-card-wide .summary-sticky { top: -14px; margin: -14px -20px 0; padding: 14px 20px 8px; }
 .summary-card-wide .summary-sticky .summary-header { position: static; margin: 0; padding: 0; background: none; }
-/* 목차는 한 줄 가로 스크롤(본문 높이 확보), 지금 읽는 칩 강조, 아래 구역 칩은 점선 */
-.report-toc { position: relative; display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
-.report-toc-chip {
-  flex-shrink: 0; padding: 1px 9px; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap;
-  background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.6;
-}
-.report-toc-chip:hover, .report-toc-chip:focus-visible { border-color: var(--accent-line); color: var(--text); background: var(--accent-soft); }
-.report-toc-chip-extra { border-style: dashed; }
-.report-toc-chip.active { border-color: var(--accent); color: var(--text); background: var(--accent-soft); font-weight: 600; }
 /* 읽은 정도 막대 (고정 머리 아래 끝) */
 .summary-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--border-soft); }
 .summary-progress > span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.1s linear; }
 
-/* 머리: 제목 · 배지(판정·반영·변경량·읽기 시간) · 동작. 좁으면 동작이 다음 줄로 */
+/* 머리: 접기 · 동작. 좁으면 동작이 다음 줄로 (Astryx Button·ToggleButton, SessionView.jsx SummaryCard) */
 .summary-header { flex-wrap: wrap; row-gap: 4px; }
-.summary-header .group-toggle { flex: 0 0 auto; }
-.summary-badges { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.summary-badge {
-  padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2);
-  color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.7; white-space: nowrap;
-}
-.summary-badge:hover, .summary-badge:focus-visible { border-color: var(--accent-line); color: var(--text); }
-.summary-badge-pass { border-color: color-mix(in srgb, #6fcf8a 55%, transparent); color: #6fcf8a; }
-.summary-badge-issues { border-color: color-mix(in srgb, var(--warn-text) 60%, transparent); color: var(--warn-text); }
-.summary-badge-failed { border-color: color-mix(in srgb, var(--status-failed) 60%, transparent); color: var(--status-failed); }
-.summary-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-shrink: 0; }
-@media (max-width: 1279px) { .summary-side-button { display: none; } }
-@media (max-width: 700px) { .summary-read-time { display: none; } }
+.summary-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
 
-/* 넓게 보기: 작업 제목·요청 보기 */
+/* 넓게 보기: 작업 제목 */
 .summary-wide-meta { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; min-width: 0; }
 .summary-wide-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }
-.summary-request { max-height: 30vh; overflow-y: auto; margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); font-size: var(--fs-sm); }
 
-/* 오류 결과 상단 줄 */
-.summary-failure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid #7a3434; border-radius: 6px; background: color-mix(in srgb, var(--status-failed) 12%, transparent); font-size: var(--fs-sm); }
-.summary-failure > span { flex: 1; min-width: 200px; }
+/* 오류 결과 상단 안내 (Astryx Banner) */
+.summary-failure { margin-top: 8px; }
 
 /* 보고 구역: 왼쪽 색 띠·아이콘, 마우스를 올리면 구역 복사. 결론은 강조, 남은 문제는 경고 상자("없음" 이면 보통) */
 .report-part { --part-color: var(--border); position: relative; margin: 0 0 10px; padding: 6px 10px 2px 26px; border-left: 3px solid var(--part-color); border-radius: 0 6px 6px 0; }
 .report-part-conclusion { --part-color: var(--accent); background: var(--accent-soft); padding-bottom: 6px; font-weight: 500; }
 .report-part-conclusion .markdown p:last-child { margin-bottom: 0; }
-.report-part-change { --part-color: #5b8def; }
-.report-part-verify { --part-color: #6fcf8a; }
-.report-part-review { --part-color: #b48ef0; }
-.report-part-cause { --part-color: #e08a5b; }
+.report-part-change { --part-color: var(--color-icon-blue); }
+.report-part-verify { --part-color: var(--color-icon-green); }
+.report-part-review { --part-color: var(--color-icon-purple); }
+.report-part-cause { --part-color: var(--color-icon-orange); }
 .report-part-note { --part-color: var(--text-faint); }
-.report-part-warn { --part-color: #e0b252; background: rgba(224, 178, 82, 0.08); }
+.report-part-warn { --part-color: var(--warn-text); background: color-mix(in srgb, var(--color-warning) 8%, transparent); }
 .report-part-warn.report-part-empty { --part-color: var(--border); background: none; }
 .report-part-icon { position: absolute; left: 7px; top: 7px; width: 14px; text-align: center; color: var(--part-color); font-size: var(--fs-sm); line-height: 1.4; }
 .report-part-copy { position: absolute; top: 4px; right: 4px; opacity: 0; transition: opacity 0.12s; }
 .report-part:hover > .report-part-copy, .report-part:focus-within > .report-part-copy { opacity: 1; }
-.report-part-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
-.report-part-actions button { font-size: var(--fs-xs); }
 
 /* 지적 반영 회차 구분 */
-.followup-turn + .followup-turn { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .followup-turn-title { margin-bottom: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
 
 /* 아래 더 있음: 카드 아래 끝에 붙는 그라데이션 버튼 */
 /* 높이 = 위아래 음수 여백 합(34+10)이라 버튼이 생겨도 카드 스크롤 길이가 그대로. 달라지면 버튼 표시 ↔ 스크롤 길이가 서로 흔들림 */
 .summary-more {
   position: sticky; bottom: -10px; z-index: 2; display: block; width: calc(100% + 28px); height: 44px; margin: -34px -14px -10px; padding: 18px 0 6px;
-  border: 0; border-radius: 0 0 8px 8px; background: linear-gradient(to bottom, transparent, var(--summary-bg, #18201b) 60%);
+  border: 0; border-radius: 0 0 8px 8px; background: linear-gradient(to bottom, transparent, var(--summary-bg, var(--surface-card)) 60%);
   color: var(--text-muted); font-size: var(--fs-xs); text-align: center;
 }
 .summary-more:hover { color: var(--text); }
 .summary-card-wide .summary-more { bottom: -14px; width: calc(100% + 40px); height: 48px; margin: -34px -20px -14px; }
-/* 높이 손잡이 (카드 아래). 로그가 접혀 카드가 남은 높이를 채울 때·옆 배치일 때는 숨김 */
-.summary-resize { flex-shrink: 0; height: 8px; margin: 0 20px; cursor: ns-resize; border-radius: 4px; touch-action: none; }
-.summary-resize::after { content: ''; display: block; width: 40px; height: 3px; margin: 2px auto 0; border-radius: 2px; background: var(--border); }
-.summary-resize:hover::after, .summary-resize:focus-visible::after { background: var(--accent); }
 
-/* 결과 영역: 평소엔 배치에 영향 없음. 작업 기록이 접혀 있으면 카드 높이 상한(45vh)을 풀어 남은 높이까지 늘어나게 함
-   (짧은 결과는 내용 높이 그대로, 넘치면 남은 높이 안에서 스크롤). 최소 높이는 펼친 카드에만 */
+/* 결과 영역: 로그를 감싸기만 하고 배치에 영향 없음 */
 .result-area { display: contents; }
-.result-area:has(> .history-toggle[aria-expanded="false"]) > .summary-card { flex: 0 1 auto; max-height: none; }
-.result-area:has(> .history-toggle[aria-expanded="false"]) > .summary-card:not(.summary-card-collapsed) { min-height: 160px; }
-.result-area:has(> .history-toggle[aria-expanded="false"]) > .summary-resize { display: none; }
-@media (min-width: 1280px) {
-  .result-area-side { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 44%); grid-template-rows: auto minmax(0, 1fr); }
-  .result-area-side > .summary-card { grid-column: 2; grid-row: 1 / -1; max-height: none; margin: 10px 20px 10px 0; }
-  .result-area-side > .summary-resize { display: none; }
-  .result-area-side > .history-toggle { grid-column: 1; grid-row: 1; }
-  .result-area-side > .event-log-wrap { grid-column: 1; grid-row: 2; min-width: 0; }
-}
+/* 구역끼리 높이를 빼앗지 않음 (2026-11-13): 결과 요약을 펼쳐도 입력 도크·안내가 줄지 않고 자기 높이를 차지해 아래로 밀림.
+   로그만 남은 높이를 채우되 최소 높이를 지키고, 모두 합쳐 넘치면 작업 화면 전체가 스크롤 */
+.session-page { overflow-y: auto; }
+.session-page > :not(.result-area), .session-page > .result-area > * { flex-shrink: 0; }
+.session-page > .result-area > .event-log-wrap { flex: 1 1 0; min-height: 240px; }
 
 /* 33 도구 묶음 칩 요약: 접힌 작업 과정 줄의 종류별 칩(읽기·검색·수정 +/−·실행·기타·실패) */
 .tool-group-toggle .tool-chip {
@@ -135,3 +115,70 @@
 .tool-chip-add { color: var(--status-completed); }
 .tool-chip-del { color: var(--status-failed); }
 .tool-group-toggle .tool-chip-fail { color: var(--status-failed); background: color-mix(in srgb, var(--status-failed) 14%, transparent); }
+
+/* ── Astryx 재배치 시안(docs/design/astryx-redesign-mockup.html .content·.agent·.turn·.tools·.dock) — 작업 화면(.session-page = 허브 구역 밖)만 ── */
+/* 본문 열: 안내·로그·입력 도크를 화면 폭 전체로 (좌우 24, 2026-11-13 880px 가운데 열 제거). 로그는 스크롤 막대가 오른쪽 끝에 남도록 영역은 전체 폭, 안쪽 여백으로 맞춤.
+   구역 사이 16, 머리 아래·도크 아래 24 */
+.session-page { --session-gutter: 24px; row-gap: 16px; }
+.session-page > .session-header { margin-bottom: 8px; }
+.session-page > :is(.task-workflow, .subtask-card, .session-banner, .run-status, .task-checklist, .pending-request, .alert-tray, .queued-message, .session-error) { margin: 0 var(--session-gutter); }
+/* 전체 폭 띠(아래 구분선)였던 것들은 열 안에서 선 없이 */
+.session-page > :is(.task-workflow, .subtask-card) { padding: 0; border-bottom: 0; }
+.session-page > .queued-message { padding: 8px 12px; border-top: 0; border-radius: var(--radius-lg); }
+.session-page > .session-error { margin-bottom: 16px; }
+.session-page .event-log-toolbar { padding-left: var(--session-gutter); padding-right: var(--session-gutter); }
+.session-page .event-log { padding: 8px var(--session-gutter) 12px; }
+
+/* 실행 카드 (RunStatusBar card): 스피너 | 지금 하는 일 · 최근 도구 대상 · 경과 | 진행단계 막대 */
+.run-status-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 12px;
+  padding: 12px 16px; border: 0; border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--shadow-card);
+}
+.run-status-card > .run-status-main { display: contents; }
+.run-status-card .run-status-activity { color: var(--text); font-weight: 500; }
+.run-status-card > :is(.run-status-target, .run-status-times, .run-status-warning) { grid-column: 2 / -1; margin: 0; }
+.run-status-card > .run-status-warning { margin-top: 4px; }
+.run-status-target { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted); }
+.run-steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.run-steps > li { width: 28px; height: 4px; border-radius: 2px; background: var(--border); }
+.run-steps > .run-step-done { background: var(--status-completed); }
+.run-steps > .run-step-current { background: var(--accent); }
+
+/* 로그 턴: 타임라인 점·선 대신 머리(28px 원형 아바타 + 이름 + 시각) 아래 본문을 아바타 오른쪽 열(40px 들여씀)에.
+   아바타(EventRow .event-avatar)는 여기서만 보임 — 허브 구역은 숨김. 항목은 .event-log 직계 그대로(미니맵·[ ] 이동이 기댐) */
+.event-avatar { display: none; }
+.session-page .event-log > :is(.event, .tool-group, .turn-usage) { margin-left: 0; }
+.session-page .event-log > :is(.event, .tool-group, .turn-usage)::before,
+.session-page .event-log > :is(.event, .tool-group, .turn-usage)::after { display: none; }
+.session-page .event-log > .event { flex-direction: column; align-items: stretch; gap: 4px; }
+.session-page .event-log > .event > .event-kind { width: auto; flex-direction: row; align-items: center; gap: 8px; padding: 0 0 0 40px; }
+.session-page .event-log > .event > .event-kind:has(> .event-avatar) { padding-left: 0; font-weight: 600; }
+.session-page .event-log > .event:not(.event-relay, .event-from-peer) > .event-kind:has(> .event-avatar) { color: var(--text); }
+.session-page .event-log > .event > .event-kind > .event-time { font-weight: 400; }
+.session-page .event-log > .event > :not(.event-kind) { margin-left: 40px; }
+.session-page .event-log > .event-user:not(.event-relay) > .event-text { color: var(--text); }
+.session-page .event-log > .event > .event-kind > .event-avatar {
+  display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface-3); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 700; line-height: 1;
+}
+.session-page .event-log > .event > .event-kind > .event-avatar-claude { background: color-mix(in srgb, var(--color-icon-orange) 20%, transparent); color: var(--color-icon-orange); }
+.session-page .event-log > .event > .event-kind > .event-avatar-codex { background: color-mix(in srgb, var(--color-icon-blue) 20%, transparent); color: var(--color-icon-blue); }
+.session-page .event-log > .turn-usage { margin-left: 40px; }
+/* 도구 묶음: 본문 열의 테두리 상자, 펼친 기록은 구분선 있는 행 */
+.session-page .event-log > .tool-group { margin: 4px 0 4px 40px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.session-page .event-log > .tool-group > .tool-group-toggle { padding: 6px 12px; border-radius: 0; }
+.session-page .event-log > .tool-group > .tool-group-toggle:hover:not(:disabled) { background: var(--surface-hover); }
+.session-page .event-log > .tool-group > .tool-group-failures { margin: 0; padding: 0 12px 6px; }
+.session-page .event-log > .tool-group > .event { padding: 6px 12px; border-bottom: 0; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+
+/* 입력 도크: 위 입력칸, 아래 도구 줄(첨부·지금 반영·보내기). 본문 열과 같은 폭. textarea 는 직계 그대로(허브 도크와 같은 구조) */
+.session-page > .message-form { margin: 0 var(--session-gutter) 24px; padding: 0; border-top: 0; }
+.session-page > .message-form > .message-input {
+  gap: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--shadow-card);
+}
+.session-page > .message-form > .message-input:focus-within { border-color: var(--accent-line); }
+.session-page > .message-form > .message-input > textarea {
+  padding: 12px 16px; border: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: transparent; box-shadow: none;
+}
+.session-page > .message-form > .message-input > textarea:focus-visible { outline: none; }
+.session-page > .message-form > .message-input > .attachment-bar { padding: 6px 8px; border-top: 1px solid var(--border-soft); }

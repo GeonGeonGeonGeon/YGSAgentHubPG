@@ -1,9 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import * as api from './api.js';
-import { useModalFocus } from './useModalFocus.js';
+import { Icon } from './icons.jsx';
 import { formatRelative, providerLabel, useStoredState } from './util.js';
 import { alignLines, findingLines, indentUnitOf, pairRows, splitIndent, wordDiff } from './diff-utils.js';
 import { fileKindOf } from './panel-utils.js';
+import { MarkdownPreview } from './MarkdownPreview.jsx';
+
+// 문서 파일: 변경 보기에서 본문 글꼴·넓은 줄 간격으로, 항상 줄바꿈. md 는 변경 파일 창에서 미리보기 탭도 있음
+export const isDocPath = (filePath) => /\.(md|markdown|txt)$/i.test(filePath ?? '');
+const isMarkdownPath = (filePath) => /\.(md|markdown)$/i.test(filePath ?? '');
 
 // 변경 파일은 git 이 아니라 작업 기록(AI 의 파일 수정 도구 기록)에서 서버가 모음 (server/changes.js)
 // file: { path, status, added, removed, edits: [{ label, tool, at, before, after }] }
@@ -84,6 +95,7 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
   const [currentRow, setCurrentRow] = useState(null);
   const viewRef = useRef(null);
   const split = layout === 'split';
+  const doc = isDocPath(file.path);
   const blocks = useMemo(() => (file.edits ?? []).map((edit, editIndex) => ({ edit, editIndex, rows: editRows(edit, editIndex, layout) })), [file.edits, layout]);
   const allRows = useMemo(() => blocks.flatMap((block) => block.rows), [blocks]);
   const findingMarks = useMemo(() => {
@@ -192,7 +204,7 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
 
   return (
     <div className="code-frame">
-      <div ref={viewRef} className={`code-view ${wrap ? 'code-view-wrap' : ''}${split ? ' code-view-split' : ''}`} role="region" aria-label="수정 내용">
+      <div ref={viewRef} className={`code-view ${wrap || doc ? 'code-view-wrap' : ''}${split ? ' code-view-split' : ''}${doc ? ' code-view-prose' : ''}`} role="region" aria-label="수정 내용">
         <table className="code-table">
           <tbody>
             {blocks.map(({ edit, editIndex, rows }) => {
@@ -218,8 +230,8 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
         <div className="code-minimap" role="navigation" aria-label="변경 위치 미니맵">
           {marks.map((mark, index) => (
             <button key={`${mark.kind}-${index}`} type="button" tabIndex={-1} className={`code-minimap-mark ${mark.kind}`} style={{ top: `${mark.top}%` }}
-              title={mark.kind === 'finding' ? `Codex 지적: ${findingMarks.get(mark.row.id)}` : mark.kind === 'add' ? '추가한 줄' : '지운 줄'}
-              aria-label={mark.kind === 'finding' ? 'Codex 지적 위치로 이동' : mark.kind === 'add' ? '추가한 줄로 이동' : '지운 줄로 이동'}
+              title={mark.kind === 'finding' ? `검증 지적: ${findingMarks.get(mark.row.id)}` : mark.kind === 'add' ? '추가한 줄' : '지운 줄'}
+              aria-label={mark.kind === 'finding' ? '검증 지적 위치로 이동' : mark.kind === 'add' ? '추가한 줄로 이동' : '지운 줄로 이동'}
               onClick={() => jumpTo(mark.row)} />
           ))}
         </div>
@@ -228,13 +240,14 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
   );
 }
 
-// 변경 보기 방식 전환: 한 줄 / 좌우 (localStorage diffLayout)
+// 변경 보기 방식 전환: 한 줄 / 좌우 (localStorage diffLayout). 변경 파일 창 머리줄과 작업 패널 파일 보기(FileChangeView)가 함께 씀
+// Astryx SegmentedControl(라디오 묶음): ←→ 로 바꿈, ↑↓ 는 처리하지 않아 변경 파일 창의 파일 이동으로 그대로 올라감
 export function DiffLayoutToggle({ layout, onChange }) {
   return (
-    <span className="diff-layout-toggle" role="group" aria-label="변경 보기 방식">
-      <button type="button" aria-pressed={layout !== 'split'} onClick={() => onChange('unified')} title="이전·새 줄을 한 열에 위아래로">한 줄</button>
-      <button type="button" aria-pressed={layout === 'split'} onClick={() => onChange('split')} title="이전 코드(왼쪽)와 새 코드(오른쪽)를 나란히">좌우</button>
-    </span>
+    <SegmentedControl className="diff-layout-toggle" size="sm" label="변경 보기 방식" value={layout === 'split' ? 'split' : 'unified'} onChange={onChange}>
+      <SegmentedControlItem value="unified" label="한 줄" title="이전·새 줄을 한 열에 위아래로" />
+      <SegmentedControlItem value="split" label="좌우" title="이전 코드(왼쪽)와 새 코드(오른쪽)를 나란히" />
+    </SegmentedControl>
   );
 }
 
@@ -259,7 +272,9 @@ export function DiffViewer({ sessionId, title, initialPath = null, onClose, onSe
   const [selectedPath, setSelectedPath] = useState(initialPath);
   const [refreshing, setRefreshing] = useState(false);
   const [layout, setLayout] = useStoredState('diffLayout', 'unified');
-  const dialogRef = useRef(null);
+  const [wrap, setWrap] = useStoredState('diffWrap', false);
+  // md 파일 보기 방식: 'preview'(문서 미리보기) | 'diff'(수정 조각)
+  const [docView, setDocView] = useStoredState('docView', 'preview');
   const loadRequestRef = useRef(0);
   // 비동기 조회가 끝난 시점의 최신 선택을 읽기 위한 참조
   const selectedPathRef = useRef(selectedPath);
@@ -284,11 +299,13 @@ export function DiffViewer({ sessionId, title, initialPath = null, onClose, onSe
   useEffect(() => {
     load();
   }, [sessionId]);
-  // 처음에는 대화상자 자체에 포커스(↑↓ 파일 이동을 바로 쓸 수 있게), Tab 은 안에서만 순환, 닫으면 연 버튼으로 복귀
-  useModalFocus(true, dialogRef, dialogRef);
 
   const files = changes?.files ?? [];
   const selectedFile = files.find((file) => file.path === selectedPath);
+  const selectedDoc = isDocPath(selectedFile?.path);
+  // 미리보기는 작업 기준 blame 으로 파일을 읽어서, 내용이 남은 수정 기록(after)이 있어야 열림. Codex·셸 변경 기록만 있으면 '변경' 만
+  const canPreview = isMarkdownPath(selectedFile?.path) && selectedFile.status !== 'D' && (selectedFile.edits ?? []).some((edit) => edit.after !== undefined);
+  const showPreview = canPreview && docView === 'preview';
   const totalAdded = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
   const totalRemoved = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
 
@@ -315,70 +332,101 @@ export function DiffViewer({ sessionId, title, initialPath = null, onClose, onSe
     if (files[nextIndex]) setSelectedPath(files[nextIndex].path);
   };
 
+  // Astryx Dialog: 포커스 가둠·바깥 누름(onOpenChange(false) → close, 코멘트 확인 거침)·연 요소로 포커스 복귀는 Dialog 가 맡음
+  // Esc 는 handleKeyDown 이 먼저 처리하고 preventDefault 해 Dialog 의 Esc 닫기가 물러남 (코멘트 입력칸의 Esc 는 거기서 멈춤)
+  // 처음 포커스는 머리줄 제목(창 안)이라 ↑↓ 파일 이동을 바로 쓸 수 있음
+  // 높이를 창 높이에 고정(파일을 바꿔도 창 크기가 그대로): Astryx 의 height: fit-content 는 legacy 층 CSS 로 못 덮어 style 로 지정
+  // 파일 목록 행(.diff-file)과 diff 표·미니맵·줄 코멘트는 ↑↓·줄 선택이 걸린 허브 마크업이라 그대로 둠
   return (
-    <div className="dialog-backdrop" onMouseDown={close}>
-      <div
-        ref={dialogRef}
-        className="diff-viewer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="변경 파일 검토"
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="diff-viewer-header">
-          <h3>변경 사항 · {title}</h3>
-          {changes && (
-            <span className="form-hint">
-              이 작업에서 고친 파일 {files.length}개
-              {' '}<span className="line-added">+{totalAdded}</span> <span className="line-removed">−{totalRemoved}</span>
-            </span>
-          )}
-          <span className="diff-viewer-keys">↑↓ 파일 이동 · Esc 닫기{onSendComments ? ' · 줄 앞 −/+ 를 눌러 의견 달기' : ''}</span>
-          {onSendComments && comments.length > 0 && (
-            <button className="primary-button" onClick={() => { onSendComments(commentsToPrompt(comments)); onClose(); }} title="모은 줄 코멘트를 추가 지시 입력창에 넣습니다 (보내기는 직접)">
-              코멘트 {comments.length}개 → 추가 지시로
-            </button>
-          )}
-          <DiffLayoutToggle layout={layout} onChange={setLayout} />
-          <button onClick={load} disabled={refreshing}>{refreshing ? '불러오는 중…' : '새로고침'}</button>
-          <button onClick={close} aria-label="닫기">✕</button>
-        </header>
-        {errorMessage && <p className="error-inline" role="alert">{errorMessage}</p>}
-        {changes && (
-          <div className="diff-viewer-body">
-            <nav className="diff-file-list" aria-label="변경 파일 목록">
-              {files.length === 0 && <p className="form-hint">고친 파일 없음</p>}
-              {files.map((file) => (
-                <button
-                  key={file.path}
-                  className={`diff-file ${file.path === selectedPath ? 'selected' : ''}`}
-                  onClick={() => setSelectedPath(file.path)}
-                  aria-current={file.path === selectedPath ? 'true' : undefined}
-                  title={file.path}
-                >
-                  <FileKindBadge path={file.path} />
-                  <span className={`file-status file-status-${file.status}`}>{fileStatusLabel(file)}</span>
-                  <span className="diff-file-name">{file.path.split('/').at(-1)}<span className="diff-file-dir">{file.path.includes('/') ? ` ${file.path.slice(0, file.path.lastIndexOf('/'))}` : ''}</span></span>
-                  <LineStats file={file} />
-                </button>
-              ))}
-            </nav>
-            <section className="diff-viewer-content" aria-label="수정 내용">
-              {selectedFile
-                ? (
-                  <>
-                    <div className="diff-viewer-path">{selectedFile.path}</div>
-                    <EditList key={selectedFile.path} file={selectedFile} layout={layout} minimap comments={onSendComments ? comments : undefined} onComment={onSendComments ? handleComment : undefined} />
-                  </>
-                )
-                : <p className="form-hint">왼쪽에서 파일을 고르세요</p>}
-            </section>
-          </div>
+    <Dialog
+      isOpen
+      onOpenChange={(open) => { if (!open) close(); }}
+      width="min(1400px, calc(var(--vw) - 32px))"
+      maxHeight="calc(var(--vh) - 48px)"
+      style={{ height: 'calc(var(--vh) - 48px)' }}
+      aria-label="변경 파일 검토"
+      onKeyDown={handleKeyDown}
+    >
+      <Layout
+        header={(
+          <DialogHeader
+            hasDivider
+            title={<span className="diff-viewer-title">변경 사항 · {title}</span>}
+            subtitle={(
+              <>
+                {changes && <>이 작업에서 고친 파일 {files.length}개 <span className="line-added">+{totalAdded}</span> <span className="line-removed">−{totalRemoved}</span> · </>}
+                <span className="diff-viewer-keys">↑↓ 파일 이동 · Esc 닫기{onSendComments ? ' · 줄 앞 −/+ 를 눌러 의견 달기' : ''}</span>
+              </>
+            )}
+            endContentEdgeCompensation="all"
+            endContent={(
+              <>
+                {onSendComments && comments.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    label={`코멘트 ${comments.length}개 → 추가 지시로`}
+                    tooltip="모은 줄 코멘트를 추가 지시 입력창에 넣습니다 (보내기는 직접)"
+                    onClick={() => { onSendComments(commentsToPrompt(comments)); onClose(); }}
+                  />
+                )}
+                <DiffLayoutToggle layout={layout} onChange={setLayout} />
+                <CheckboxInput size="sm" label="줄바꿈" value={wrap || selectedDoc} isDisabled={selectedDoc} onChange={setWrap}
+                  disabledMessage="문서 파일은 항상 줄바꿈합니다" />
+                <Button size="sm" label={refreshing ? '불러오는 중…' : '새로고침'} isDisabled={refreshing} onClick={load} />
+                <IconButton size="sm" variant="ghost" icon={<Icon name="close" size={16} />} label="닫기" tooltip="닫기 (Esc)" onClick={close} />
+              </>
+            )}
+          />
         )}
-        {!changes && !errorMessage && <p className="form-hint diff-viewer-empty">변경 파일 확인 중…</p>}
-      </div>
-    </div>
+        content={(
+          <LayoutContent padding={0} isScrollable={false} className="diff-viewer-main">
+            {errorMessage && <p className="error-inline" role="alert">{errorMessage}</p>}
+            {changes && (
+              <div className="diff-viewer-body">
+                <nav className="diff-file-list" aria-label="변경 파일 목록">
+                  {files.length === 0 && <p className="form-hint">고친 파일 없음</p>}
+                  {files.map((file) => (
+                    <button
+                      key={file.path}
+                      className={`diff-file ${file.path === selectedPath ? 'selected' : ''}`}
+                      onClick={() => setSelectedPath(file.path)}
+                      aria-current={file.path === selectedPath ? 'true' : undefined}
+                      title={file.path}
+                    >
+                      <FileKindBadge path={file.path} />
+                      <span className={`file-status file-status-${file.status}`}>{fileStatusLabel(file)}</span>
+                      <span className="diff-file-name">{file.path.split('/').at(-1)}<span className="diff-file-dir">{file.path.includes('/') ? ` ${file.path.slice(0, file.path.lastIndexOf('/'))}` : ''}</span></span>
+                      <LineStats file={file} />
+                    </button>
+                  ))}
+                </nav>
+                <section className="diff-viewer-content" aria-label="수정 내용">
+                  {selectedFile
+                    ? (
+                      <>
+                        <div className="diff-viewer-path">
+                          <span className="diff-viewer-path-text">{selectedFile.path}</span>
+                          {canPreview && (
+                            <SegmentedControl size="sm" label="문서 보기 방식" value={docView === 'diff' ? 'diff' : 'preview'} onChange={setDocView}>
+                              <SegmentedControlItem value="preview" label="미리보기" title="지금 파일을 문서로 보기. 이 작업이 바꾼 절은 왼쪽 막대" />
+                              <SegmentedControlItem value="diff" label="변경" title="수정 조각(바뀌기 전·후 줄) 보기" />
+                            </SegmentedControl>
+                          )}
+                        </div>
+                        {showPreview
+                          ? <MarkdownPreview key={selectedFile.path} sessionId={sessionId} path={selectedFile.path} />
+                          : <EditList key={selectedFile.path} file={selectedFile} wrap={wrap} layout={layout} minimap comments={onSendComments ? comments : undefined} onComment={onSendComments ? handleComment : undefined} />}
+                      </>
+                    )
+                    : <p className="form-hint">왼쪽에서 파일을 고르세요</p>}
+                </section>
+              </div>
+            )}
+            {!changes && !errorMessage && <p className="form-hint diff-viewer-empty">변경 파일 확인 중…</p>}
+          </LayoutContent>
+        )}
+      />
+    </Dialog>
   );
 }

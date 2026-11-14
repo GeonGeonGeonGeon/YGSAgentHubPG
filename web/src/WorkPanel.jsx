@@ -1,24 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import * as api from './api.js';
-import { DiffLayoutToggle, EditList, FileKindBadge, LineStats, fileStatusLabel } from './DiffViewer.jsx';
+import { Icon } from './icons.jsx';
+import { DiffLayoutToggle, EditList, FileKindBadge, LineStats, fileStatusLabel, isDocPath } from './DiffViewer.jsx';
 import { parseFindings } from '../../shared/review-findings.js';
 import { CopyButton, Markdown } from './markdown.jsx';
-import { TaskChecklist, hasChecklist } from './TaskChecklist.jsx';
-import { checklistProgress, emptyReason } from './checklist-model.js';
-import { recordUsage } from './shortcutUsage.js';
-import { EmptyState, ErrorState, PanelSummary, ResultTab, Skeleton } from './PanelParts.jsx';
-import { NotesBox } from './NotesBox.jsx';
+import { EmptyState, ErrorState, PanelCard, Skeleton } from './PanelParts.jsx';
 import { BlameView } from './BlameView.jsx';
-import { CodeMapView } from './CodeMapView.jsx';
 import {
-  FILE_SORTS, dirOf, groupByFolder, lastEditSeq, outOfScopeFiles, outOfScopeLabel, planItems, planItemsOfFile, runStats, samePath, shortSeconds, sortFiles, useNow,
+  FILE_SORTS, dirOf, groupByFolder, lastEditSeq, outOfScopeFiles, outOfScopeLabel, planItems, planItemsOfFile, shortSeconds, sortFiles, useNow,
 } from './panel-utils.js';
-import { PENDING_STATUSES, STATUS_LABELS, formatRelative, providerLabel, purposeLabel, useResultViewRequest, useStoredState } from './util.js';
+import { PENDING_STATUSES, formatRelative, providerLabel, useStoredState } from './util.js';
 import { taskReports } from '../../shared/workflow.js';
 import { COMMIT_PREFIX, commitStyleOf, draftCommitMessage } from '../../shared/commit-style.js';
 
-// [id, 긴 이름(넓은 패널), 짧은 이름(좁은 패널)]
-const PANEL_TABS = [['files', '변경 파일', '파일'], ['checklist', '진행 체크리스트', '체크'], ['result', '결과·검증', '결과'], ['similar', '같은 분야', '유사'], ['codemap', '코드 지도', '지도']];
 // 실행 중에는 파일이 계속 바뀌므로 변경 목록을 주기적으로 다시 받음 (파일 수정 기록이 생기면 그보다 먼저 바로 받음)
 const RUNNING_REFRESH_MS = 15000;
 const EDIT_REFRESH_DELAY_MS = 1200;
@@ -89,218 +94,38 @@ function useChanges(session) {
   return { ...state, load, canReview };
 }
 
-// 같은 프로젝트·분야의 다른 작업. 탭 배지에도 개수가 필요해서 패널 바깥에서 한 번만 받음
-function useSimilar(session) {
-  const [data, setData] = useState(null);
-  const [errorMessage, setErrorMessage] = useState('');
-  const sessionId = session?.kind === 'single' ? session.id : null;
-  const category = session?.category;
-  const load = useCallback(() => {
-    setData(null);
-    setErrorMessage('');
-    if (!sessionId) return () => {};
-    let cancelled = false;
-    api.fetchSimilar(sessionId)
-      .then((loaded) => !cancelled && setData(loaded))
-      .catch((error) => !cancelled && setErrorMessage(error.message));
-    return () => { cancelled = true; };
-  }, [sessionId, category]);
-  useEffect(() => load(), [load]);
-  return { data, errorMessage, reload: load };
-}
-
-// ── 오른쪽 패널: 작업·프로젝트를 고르면 표시. 위에 항상 보이는 요약, 아래 탭(변경 파일·체크리스트·결과·같은 분야) ──
-// onMakeSubtask(체크리스트 항목): 하위 작업을 만들 수 있는 작업이면 체크리스트 항목에서 하위 작업 새 작업 화면 열기
-export function WorkPanel({ session, selectedPath, onSelectFile, onSelectSession, onCollapse, onMakeSubtask = null }) {
-  // 탭 선택은 기억함. 예전 값('project')은 체크리스트로 취급
-  const [storedTab, setTab] = useStoredState('workPanelTab', 'files');
-  const tab = PANEL_TABS.some(([id]) => id === storedTab) ? storedTab : 'checklist';
-  const isTask = session?.kind === 'single';
+// ── 오른쪽 패널: 작업·프로젝트를 고르면 표시. 고른 작업의 변경 파일 목록과 커밋 (2026-11-13 다른 탭 제거) ──
+export function WorkPanel({ session, selectedPath, onSelectFile, onCollapse }) {
   const data = useChanges(session);
-  const similar = useSimilar(session);
-  const stats = useMemo(() => runStats(session?.events), [session?.events]);
-
   const files = data.changes?.files ?? [];
-  const items = isTask ? session.checklist ?? [] : [];
-  const progress = checklistProgress(items);
-  const blocked = items.some((item) => item.status === 'blocked');
-  // 탭 배지: [표시할 값, 주의 여부]
-  const badges = {
-    files: [data.changes && files.length ? String(files.length) : '', outOfScopeFiles(files).length > 0],
-    checklist: [progress.total ? `${progress.done}/${progress.total}` : '', blocked],
-    result: [stats.lastResult && !session.closed ? '●' : '', false],
-    similar: [similar.data?.tasks.length ? String(similar.data.tasks.length) : '', false],
-    codemap: ['', false],
-  };
-
-  const goTab = (id) => setTab(id);
-  // 완료 시 자동 이동: 결과 탭으로
-  useResultViewRequest(isTask ? session.id : null, () => setTab('result'));
-  const handleTabKeyDown = (event) => {
-    // 세로 탭이라 ↑↓ 가 기본, ←→ 도 그대로 받음
-    if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(event.key)) return;
-    event.preventDefault();
-    const index = PANEL_TABS.findIndex(([id]) => id === tab);
-    const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight';
-    const next = PANEL_TABS[(index + (forward ? 1 : PANEL_TABS.length - 1)) % PANEL_TABS.length][0];
-    setTab(next);
-    requestAnimationFrame(() => document.getElementById(`wp-tab-${next}`)?.focus());
-  };
-  // Alt+1~5 로 탭 전환 (한글 입력 상태에서도 동작하도록 code 로 판별)
-  useEffect(() => {
-    const handler = (event) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const index = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(event.code);
-      if (index === -1) return;
-      event.preventDefault();
-      recordUsage('tab', 'key');
-      setTab(PANEL_TABS[index][0]);
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
-
+  const items = session?.kind === 'single' ? session.checklist ?? [] : [];
   const plan = useMemo(() => planItems(items), [items]);
-  const fileLinks = useMemo(() => ({
-    find: (planned) => files.find((file) => samePath(file.path, planned)) ?? null,
-    onOpen: (file) => { setTab('files'); onSelectFile(file); },
-  }), [files]);
+  // 아래 고정 동작 줄: 변경 파일 목록이 portal 로 커밋 단추를 넣음. 비면 CSS 로 숨김
+  const [footSlot, setFootSlot] = useState(null);
 
-  // 프로젝트만 고르고 작업은 안 골랐으면 빈 탭 4개 대신 안내 한 줄만
-  if (!session) {
-    return (
-      <aside className="work-panel" aria-label="작업 패널">
-        <div className="work-panel-tabs">
-          <span className="work-panel-idle-title">작업 패널</span>
-          <button className="sidebar-toggle work-panel-toggle" onClick={onCollapse} title="작업 패널 접기" aria-label="작업 패널 접기" aria-expanded>»</button>
-        </div>
-        <div className="work-panel-body">
-          <EmptyState icon="☰" title="왼쪽에서 작업을 고르세요" hint="변경 파일·체크리스트·결과·같은 분야가 여기에 나옵니다." />
-        </div>
-      </aside>
-    );
-  }
-
-  // 세로 탭 패널: 탭은 패널 바깥(오른쪽 가장자리) 세로 아이콘 줄, 패널 폭 전체는 내용에. 아이콘 아래 짧은 이름·배지
+  // 머리줄: 제목·변경 파일 수 + 접기 / 본문(카드, 스크롤) / 아래 고정 동작 줄
   return (
-    <aside className="work-panel work-panel-vtabs" aria-label="작업 패널">
-      <div className="wp-main">
-        {isTask && <PanelSummary session={session} stats={stats} changes={data.changes} onGoTab={goTab} />}
-        <div className="work-panel-body" id="wp-tabpanel" role="tabpanel" aria-labelledby={`wp-tab-${tab}`}>
-          {tab === 'files' && (
-            <ChangedFilesTab
-              session={session}
-              data={data}
-              plan={plan}
-              selectedPath={selectedPath}
-              onSelectFile={onSelectFile}
-            />
-          )}
-          {tab === 'checklist' && <ChecklistTab session={session} fileLinks={fileLinks} onMakeSubtask={onMakeSubtask} />}
-          {tab === 'result' && (session
-            ? <ResultTab session={session} stats={stats} changes={data.changes} onGoTab={goTab} />
-            : <EmptyState icon="✓" title="작업을 고르면 결과가 모입니다" hint="왼쪽 목록에서 작업을 고르면 검증 결과·남은 문제·완료 전 점검을 여기서 봅니다." />)}
-          {tab === 'similar' && <SimilarTab session={session} similar={similar} changedFiles={files} onSelectSession={onSelectSession} />}
-          {tab === 'codemap' && <CodeMapView session={session} />}
-        </div>
+    <aside className="work-panel wp-panel" aria-label="변경 파일 패널">
+      <div className="wp-tabbar">
+        <span className="work-panel-idle-title">
+          변경 파일
+          {session && data.changes && files.length > 0 && <Badge className="wp-tab-badge" variant={outOfScopeFiles(files).length > 0 ? 'error' : 'neutral'} label={String(files.length)} />}
+        </span>
+        <CollapseButton onCollapse={onCollapse} />
       </div>
-      <div className="wp-vtab-rail">
-        <button className="sidebar-toggle work-panel-toggle" onClick={onCollapse} title="작업 패널 접기" aria-label="작업 패널 접기" aria-expanded>»</button>
-        <div className="wp-vtab-list" role="tablist" aria-orientation="vertical" aria-label="작업 패널 탭" onKeyDown={handleTabKeyDown}>
-          {PANEL_TABS.map(([id, longLabel, shortLabel], index) => {
-            const [badge, alert] = badges[id];
-            return (
-              <button
-                key={id}
-                id={`wp-tab-${id}`}
-                role="tab"
-                aria-selected={tab === id}
-                aria-controls="wp-tabpanel"
-                aria-label={badge && badge !== '●' ? `${longLabel} ${badge}` : longLabel}
-                tabIndex={tab === id ? 0 : -1}
-                className={`wp-vtab ${tab === id ? 'selected' : ''}`}
-                onClick={() => setTab(id)}
-                title={`${longLabel} (Alt+${index + 1})`}
-              >
-                <TabIcon id={id} />
-                <span className="wp-vtab-label" aria-hidden="true">{shortLabel}</span>
-                {badge && <span className={`wp-tab-badge${alert ? ' alert' : ''}${badge === '●' ? ' dot' : ''}`} aria-hidden="true">{badge}</span>}
-              </button>
-            );
-          })}
-        </div>
+      <div className="work-panel-body">
+        {session
+          ? <ChangedFilesTab session={session} data={data} plan={plan} selectedPath={selectedPath} onSelectFile={onSelectFile} footSlot={footSlot} />
+          : <EmptyState icon="☰" title="왼쪽에서 작업을 고르세요" hint="고른 작업이 바꾼 파일이 여기에 나옵니다." />}
       </div>
+      <div className="wp-foot" ref={setFootSlot} />
     </aside>
   );
 }
 
-// 세로 탭 아이콘 (icons.jsx 와 같은 24px 격자·선 굵기)
-const TAB_ICON_PATHS = {
-  files: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 13h6M12 10v6" /></>,
-  checklist: <path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9" />,
-  result: <><circle cx="12" cy="12" r="8.5" /><path d="M8 12.5l2.5 2.5L16 9.5" /></>,
-  similar: <><rect x="3" y="4" width="11" height="8" rx="1.5" /><rect x="10" y="12" width="11" height="8" rx="1.5" /></>,
-  codemap: <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="8" r="2.5" /><circle cx="10" cy="18" r="2.5" /><path d="M8.3 7l7.4.8M7 8.3l2.2 7.3M16.5 10.1l-4.8 6" /></>,
-};
-function TabIcon({ id }) {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      {TAB_ICON_PATHS[id]}
-    </svg>
-  );
-}
-
-// 같은 프로젝트·분야의 다른 작업. 이 작업을 시작할 때 지시문에 참고로 넣은 작업은 '참고함', 지금 고친 파일과 겹치면 '겹침' 표시
-function SimilarTab({ session, similar, changedFiles, onSelectSession }) {
-  const [overlapFirst, setOverlapFirst] = useStoredState('workPanelSimilarOverlap', false);
-  const { data, errorMessage, reload } = similar;
-  const sessionId = session?.kind === 'single' ? session.id : null;
-  const overlapOf = (task) => task.files.filter((file) => changedFiles.some((changed) => samePath(changed.path, file)));
-  const tasks = useMemo(() => {
-    const list = (data?.tasks ?? []).map((task) => ({ task, overlap: overlapOf(task) }));
-    return overlapFirst ? [...list].sort((a, b) => b.overlap.length - a.overlap.length) : list;
-  }, [data, changedFiles, overlapFirst]);
-  if (!sessionId) return <EmptyState icon="≈" title="작업을 고르면 비슷한 작업이 나옵니다" hint="같은 프로젝트·분야의 지난 작업 결과와 고친 파일을 참고할 수 있습니다." />;
-  // 작업 메모(묶음·분야)는 참고 작업 유무와 상관없이 맨 위에
-  const notes = <NotesBox session={session} />;
-  if (errorMessage) return <>{notes}<ErrorState message={errorMessage} onRetry={reload} /></>;
-  if (!data) return <>{notes}<Skeleton rows={3} /></>;
-  if (!data.tasks.length) return <>{notes}<EmptyState icon="≈" title="같은 분야의 다른 작업이 없습니다" hint="완료 처리한 작업이 쌓이면 다음 작업의 참고 자료로 쓰입니다." /></>;
-  return (
-    <>
-      {notes}
-      <div className="work-panel-head">
-        <span className="form-hint">같은 분야 작업 {data.tasks.length}개</span>
-        <label className="wp-inline-check" title="지금 이 작업이 고친 파일과 같은 파일을 고친 작업을 위로 올립니다 (목록에 보이는 파일 기준)">
-          <input type="checkbox" checked={overlapFirst} onChange={(event) => setOverlapFirst(event.target.checked)} /> 겹침 우선
-        </label>
-      </div>
-      <ul className="similar-list">
-        {tasks.map(({ task, overlap }) => (
-          <li key={task.id}>
-            <button type="button" className="similar-item" onClick={() => onSelectSession(task.id)} title="이 작업 열기">
-              <span className="similar-title">
-                {task.referenced && <span className="similar-referenced" title="이 작업을 시작할 때 참고 자료로 전달함">참고함</span>}
-                {overlap.length > 0 && <span className="similar-overlap" title={`지금 이 작업이 고친 파일과 겹침\n${overlap.join('\n')}`}>겹침 {overlap.length}</span>}
-                {task.title}
-              </span>
-              <span className="session-meta">
-                {purposeLabel(task.purpose)} · {STATUS_LABELS[task.status]}{task.closed ? ' · 완료 처리' : ''} · {formatRelative(task.updatedAt)}
-              </span>
-              {task.result && <span className="similar-result">{task.result}</span>}
-              {task.files.length > 0 && (
-                <span className="similar-files" title={task.files.join('\n')}>
-                  → {task.files.map((file, index) => (
-                    <React.Fragment key={file}>{index > 0 && ', '}<span className={overlap.includes(file) ? 'similar-file-overlap' : ''}>{file}</span></React.Fragment>
-                  ))}{task.fileCount > task.files.length ? ` 외 ${task.fileCount - task.files.length}개` : ''}
-                </span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+// 작업 패널 접기 단추 (탭 줄 오른쪽·작업 미선택 머리줄)
+function CollapseButton({ onCollapse }) {
+  return <IconButton size="sm" variant="ghost" className="work-panel-toggle" icon={<Icon name="chevronRight" size={16} />} label="작업 패널 접기" tooltip="작업 패널 접기" aria-expanded onClick={onCollapse} />;
 }
 
 const fileNameOfPath = (filePath) => filePath.split('/').at(-1);
@@ -342,9 +167,9 @@ function RestoreBox({ sessionId, onChanged }) {
     }
   };
   return (
-    <details className="commit-box restore-box">
+    <details className="wp-card restore-box">
       <summary className="form-hint">되돌리기 · 저장점 {points.length}개 · 원본 보관 {files?.length ?? 0}개</summary>
-      {error && <p className="error-inline" role="alert">{error}</p>}
+      {error && <Banner status="error" role="alert" title={error} />}
       {points.length > 0 && (
         <div className="restore-points" aria-label="턴 단위 저장점">
           <p className="form-hint">턴 단위 저장점 (오래된 순) — 고른 저장점이 끝난 상태로 되돌립니다</p>
@@ -356,7 +181,7 @@ function RestoreBox({ sessionId, onChanged }) {
               </span>
               {index === points.length - 1
                 ? <span className="form-hint">지금 상태</span>
-                : <button type="button" disabled={busy} onClick={() => restore({ point })}>이 상태로</button>}
+                : <Button size="sm" label="이 상태로" isDisabled={busy} onClick={() => restore({ point })} />}
             </div>
           ))}
         </div>
@@ -366,12 +191,12 @@ function RestoreBox({ sessionId, onChanged }) {
         <div key={file.key} className="restore-row">
           <span title={file.path}>{file.existed ? '' : '(새 파일) '}{file.relativePath}</span>
           {file.restoredAt && <span className="form-hint">되돌림 {new Date(file.restoredAt).toLocaleTimeString()}</span>}
-          <button type="button" disabled={busy} onClick={() => restore({ targets: [file] })}>되돌리기</button>
+          <Button size="sm" icon={<Icon name="undo" size={14} />} label="되돌리기" isDisabled={busy} onClick={() => restore({ targets: [file] })} />
         </div>
       ))}
       {files?.length > 0 && (
         <div className="commit-box-actions">
-          <button className="danger-button" disabled={busy} onClick={() => restore()}>{busy ? '되돌리는 중…' : '모두 작업 전으로'}</button>
+          <Button size="sm" variant="destructive" label={busy ? '되돌리는 중…' : '모두 작업 전으로'} isLoading={busy} onClick={() => restore()} />
         </div>
       )}
       {notice && <p className="form-hint" role="status">{notice}</p>}
@@ -391,12 +216,12 @@ const picksOf = (part) => part.hunks
 
 // 변경 파일 행 아래에 펼치는 줄 고르기 (소스트리의 줄 단위 스테이징처럼). 이 작업이 바꾼 것으로 보이는 줄은 왼쪽 띠(mine)
 function PartialPicker({ part, onToggle, onPreset, onClose }) {
-  if (part.loading) return <p className="form-hint partial-picker">바뀐 부분을 불러오는 중…</p>;
+  if (part.loading) return <p className="form-hint partial-picker partial-picker-loading" role="status"><Spinner size="sm" shade="subtle" aria-hidden />바뀐 부분을 불러오는 중…</p>;
   if (part.error) {
     return (
-      <p className="error-inline partial-picker">
-        {part.error} <button type="button" className="link-button" onClick={onClose}>파일 전체로</button>
-      </p>
+      <div className="partial-picker">
+        <Banner status="error" role="alert" title={part.error} endContent={<Button size="sm" variant="ghost" label="파일 전체로" onClick={onClose} />} />
+      </div>
     );
   }
   const total = part.hunks.reduce((sum, hunk, hunkIndex) => sum + changedKeys(hunk, hunkIndex).length, 0);
@@ -407,25 +232,25 @@ function PartialPicker({ part, onToggle, onPreset, onClose }) {
           커밋할 줄 {part.picked.size}/{total}
           {part.mine ? '' : ' · 이 작업의 줄을 찾지 못해 전부 골라 둠'}
         </span>
-        {part.mine && <button type="button" onClick={() => onPreset('mine')} title="왼쪽 띠가 있는 줄(이 작업이 바꾼 것으로 보이는 줄)만 고름">이 작업만</button>}
-        <button type="button" onClick={() => onPreset('all')}>전부</button>
-        <button type="button" onClick={() => onPreset('none')}>해제</button>
-        <button type="button" onClick={onClose} title="줄 고르기를 닫고 파일 전체를 커밋">파일 전체로</button>
+        {part.mine && <Button size="sm" variant="ghost" label="이 작업만" tooltip="왼쪽 띠가 있는 줄(이 작업이 바꾼 것으로 보이는 줄)만 고름" onClick={() => onPreset('mine')} />}
+        <Button size="sm" variant="ghost" label="전부" onClick={() => onPreset('all')} />
+        <Button size="sm" variant="ghost" label="해제" onClick={() => onPreset('none')} />
+        <Button size="sm" variant="ghost" label="파일 전체로" tooltip="줄 고르기를 닫고 파일 전체를 커밋" onClick={onClose} />
       </div>
       {part.hunks.map((hunk, hunkIndex) => {
         const keys = changedKeys(hunk, hunkIndex);
         const on = keys.filter((key) => part.picked.has(key)).length;
         return (
           <div key={hunk.id} className="partial-hunk">
-            <label className="partial-hunk-head">
-              <input
-                type="checkbox"
-                checked={on === keys.length}
-                ref={(element) => { if (element) element.indeterminate = on > 0 && on < keys.length; }}
+            <div className="partial-hunk-head">
+              <CheckboxInput
+                size="sm"
+                label={hunk.head}
+                value={on === keys.length ? true : on > 0 ? 'indeterminate' : false}
                 onChange={() => onToggle(keys, on !== keys.length)}
               />
-              <code>{hunk.head}</code>
-            </label>
+            </div>
+            {/* 바뀐 줄 단추는 raw 유지: diff 줄 배치(고정폭·white-space: pre·왼쪽 띠)를 그대로 써야 해 Astryx Button(한 줄 가운데 정렬·고정 높이)이 맞지 않음 */}
             <div className="partial-lines">
               {hunk.lines.map((line, lineIndex) => {
                 if (!isChangedLine(line)) return <div key={lineIndex} className="partial-line">{line.sign === '\\' ? `\\${line.text}` : `  ${line.text}`}</div>;
@@ -452,7 +277,8 @@ function PartialPicker({ part, onToggle, onPreset, onClose }) {
   );
 }
 
-function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile }) {
+// footSlot: 패널 아래 고정 동작 줄 요소 (커밋 단추를 portal 로 넣음)
+function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile, footSlot }) {
   const { changes, errorMessage, loading, loadedAt, freshAt, canReview, load } = data;
   const [query, setQuery] = useState('');
   const [sortId, setSortId] = useStoredState('workPanelFileSort', 'order');
@@ -590,16 +416,18 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile }) {
     return (
       <div key={file.path} className={`wp-file${file.path === selectedPath ? ' selected' : ''}${fresh ? ' fresh' : ''}`}>
         {gitInfo && (
-          <input
-            type="checkbox"
+          <CheckboxInput
+            size="sm"
             className="diff-file-check"
-            checked={checked.has(file.path)}
-            disabled={!committable.includes(file)}
+            label={`${file.path} 커밋 대상으로 선택`}
+            isLabelHidden
+            value={checked.has(file.path)}
+            isDisabled={!committable.includes(file)}
+            disabledMessage={file.gitState === 'clean' ? '변경 없음 (이미 커밋했거나 원래대로 되돌림)' : file.gitState === 'outside' ? '이 저장소 밖의 파일' : undefined}
             onChange={() => toggleChecked(file.path)}
-            aria-label={`${file.path} 커밋 대상으로 선택`}
-            title={file.gitState === 'clean' ? '변경 없음 (이미 커밋했거나 원래대로 되돌림)' : file.gitState === 'outside' ? '이 저장소 밖의 파일' : '커밋 대상으로 선택'}
           />
         )}
+        {/* 파일 행 본체는 raw 유지: ↑↓ 이동이 data-path 로 단추를 찾아 포커스하고, 종류 표식·이름·흐린 폴더 배치라 Astryx Button 에 맞지 않음 */}
         <button
           data-path={file.path}
           className="wp-file-main"
@@ -608,38 +436,42 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile }) {
           title={`${file.path}\n누르면 가운데에서 수정 내용·의도를 봅니다 (다시 누르면 작업 로그로)`}
         >
           <FileKindBadge path={file.path} />
-          <span className="wp-file-text">
-            <span className="wp-file-name">
-              <span className={`file-status file-status-${file.status}`}>{fileStatusLabel(file)}</span> {fileNameOfPath(file.path)}
-              {fresh && <span className="wp-file-new">방금 수정</span>}
-            </span>
+          <span className="wp-file-name">
+            <span className={`file-status file-status-${file.status}`}>{fileStatusLabel(file)}</span> {fileNameOfPath(file.path)}
             {!grouped && dir && <span className="wp-file-dir">{dir}</span>}
           </span>
+          {fresh && <Badge className="wp-file-new" variant="info" label="방금 수정" />}
         </button>
-        <span className="wp-file-side">
-          {gitInfo && file.gitState === 'changed' && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => (parts[file.path] ? closePartial(file.path) : openPartial(file))}
-              title={parts[file.path] ? '줄 고르기를 닫고 파일 전체를 커밋' : '이 파일에서 커밋할 줄만 고름 (이 작업이 바꾼 줄을 미리 골라 둠)'}
-            >
-              {parts[file.path] ? '줄 고르기 닫기' : '줄 고르기'}
-            </button>
-          )}
-          {file.gitState === 'clean' && <span className="git-clean-badge" title="git 에 바뀐 내용이 없음 (이미 커밋했거나 원래대로 되돌림)">커밋됨</span>}
-          {outOfScopeLabel(file) && <span className="review-badge review-badge-unplanned" title={outOfScopeLabel(file).title}>{outOfScopeLabel(file).text}</span>}
-          {planned.length > 0 && (
-            <span className="plan-chip" title={`계획 항목\n${planned.map((item) => `${item.number}. ${item.label}`).join('\n')}`}>
-              계획 {planned.map((item) => item.number).join('·')}
-            </span>
-          )}
+        {/* 오른쪽: +N −N 과 그 아래 변경량 막대 */}
+        <span className="wp-file-stats">
           <LineStats file={file} />
           {size > 0 && (
             <span className="wp-change-bar" aria-hidden="true">
               <span className="added" style={{ width: `${((file.added ?? 0) / maxChange) * 100}%` }} />
               <span className="removed" style={{ width: `${((file.removed ?? 0) / maxChange) * 100}%` }} />
             </span>
+          )}
+        </span>
+        {/* 둘째 줄(있을 때만): 줄 고르기·커밋됨·범위 밖·계획 표시 */}
+        <span className="wp-file-side">
+          {gitInfo && file.gitState === 'changed' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              label={parts[file.path] ? '줄 고르기 닫기' : '줄 고르기'}
+              tooltip={parts[file.path] ? '줄 고르기를 닫고 파일 전체를 커밋' : '이 파일에서 커밋할 줄만 고름 (이 작업이 바꾼 줄을 미리 골라 둠)'}
+              aria-expanded={Boolean(parts[file.path])}
+              onClick={() => (parts[file.path] ? closePartial(file.path) : openPartial(file))}
+            />
+          )}
+          {file.gitState === 'clean' && <Badge variant="success" label="커밋됨" title="git 에 바뀐 내용이 없음 (이미 커밋했거나 원래대로 되돌림)" />}
+          {outOfScopeLabel(file) && <Badge variant="warning" label={outOfScopeLabel(file).text} title={outOfScopeLabel(file).title} />}
+          {planned.length > 0 && (
+            <Badge
+              variant="neutral"
+              label={`계획 ${planned.map((item) => item.number).join('·')}`}
+              title={`계획 항목\n${planned.map((item) => `${item.number}. ${item.label}`).join('\n')}`}
+            />
           )}
         </span>
         {parts[file.path] && (
@@ -656,82 +488,115 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile }) {
   const filtering = terms.length > 0;
   const clearFilters = () => setQuery('');
 
+  const canCommit = Boolean(gitInfo) && committable.length > 0;
+
+  // 카드: 변경 파일(머리·도구·경고·목록) → 커밋 메시지 → 결과 알림 → 되돌리기 → 커밋 기록. 커밋 단추는 패널 아래 고정 줄
   return (
     <>
-      <div className="work-panel-head">
-        <span className="form-hint">
-          이 작업에서 고친 파일 {allFiles.length}개 <span className="line-added">+{totalAdded}</span> <span className="line-removed">−{totalRemoved}</span>
-        </span>
-        <button onClick={load} disabled={loading} title="변경 파일 목록 다시 받기">{loading ? '…' : '새로고침'}</button>
-      </div>
-      <p className="form-hint wp-refresh-note">
-        {loadedAt ? `${shortSeconds(now - loadedAt)} 갱신` : '확인 중…'}
-        {session.status === 'running' ? ' · 실행 중이라 자동 갱신' : ''}      </p>
-      {errorMessage && <ErrorState message={errorMessage} onRetry={load} />}
-      {allFiles.length > 0 && (
-        <div className="wp-file-tools">
-          <input
-            type="search"
-            className="wp-file-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="경로 검색 (띄어쓰기로 여러 단어)"
-            aria-label="변경 파일 경로 검색"
-          />
-          <div className="wp-file-tools-row">
-            <select value={sortId} onChange={(event) => setSortId(event.target.value)} aria-label="정렬 기준">
-              {FILE_SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-            <label className="wp-inline-check"><input type="checkbox" checked={grouped} onChange={(event) => setGrouped(event.target.checked)} /> 폴더별</label>
-            <CopyButton text={visibleFiles.map((file) => file.path).join('\n')} label="경로 복사" />
+      <PanelCard
+        className="wp-files-card"
+        title="변경 파일"
+        meta={<>{allFiles.length}개 <span className="line-added">+{totalAdded}</span> <span className="line-removed">−{totalRemoved}</span></>}
+        actions={<Button size="sm" variant="ghost" icon={<Icon name="refresh" size={14} />} label="새로고침" tooltip="변경 파일 목록 다시 받기" isLoading={loading} onClick={load} />}
+        aria-label="변경 파일"
+      >
+        <p className="form-hint wp-refresh-note">
+          {loadedAt ? `${shortSeconds(now - loadedAt)} 갱신` : '확인 중…'}
+          {session.status === 'running' ? ' · 실행 중이라 자동 갱신' : ''}
+        </p>
+        {errorMessage && <ErrorState message={errorMessage} onRetry={load} />}
+        {allFiles.length > 0 && (
+          <div className="wp-file-tools">
+            <TextInput
+              type="search"
+              size="sm"
+              label="변경 파일 경로 검색"
+              isLabelHidden
+              width="100%"
+              value={query}
+              onChange={setQuery}
+              placeholder="경로 검색 (띄어쓰기로 여러 단어)"
+            />
+            <div className="wp-file-tools-row">
+              <Selector
+                size="sm"
+                label="정렬 기준"
+                isLabelHidden
+                options={FILE_SORTS.map(([id, label]) => ({ value: id, label }))}
+                value={sortId}
+                onChange={setSortId}
+              />
+              <CheckboxInput size="sm" label="폴더별" value={grouped} onChange={setGrouped} />
+              <CopyButton text={visibleFiles.map((file) => file.path).join('\n')} label="경로 복사" />
+            </div>
           </div>
-        </div>
-      )}
-      {gitInfo && committable.length > 0 && (
-        <div className="commit-box" aria-label="커밋">
-          <div className="commit-box-head">
-            <span className="form-hint">커밋 · 브랜치 <strong>{gitInfo.branch}</strong></span>
-            <button
-              onClick={() => setChecked(checkedFiles.length === committable.length ? new Set() : new Set(committable.map((file) => file.path)))}
-              title="커밋할 수 있는 파일을 모두 선택하거나 해제"
-            >
-              {checkedFiles.length === committable.length ? '선택 해제' : '전체 선택'}
-            </button>
-          </div>
-          <textarea
+        )}
+        {outOfScopeFiles(allFiles).length > 0 && (
+          <Banner
+            className="out-of-scope-warning"
+            status="warning"
+            role="status"
+            title={`요청 범위 밖 수정 ${outOfScopeFiles(allFiles).length}개`}
+            description={`${changes.review?.scope?.length ? `수정 범위(${changes.review.scope.join(', ')})` : '체크리스트 계획'}에 없는 파일입니다. 의도한 수정인지 확인하세요`}
+          >
+            <ul className="out-of-scope-files">
+              {outOfScopeFiles(allFiles).map((file) => <li key={file.path}>{file.path}</li>)}
+            </ul>
+          </Banner>
+        )}
+        {allFiles.length === 0 && (
+          session.status === 'running'
+            ? <EmptyState icon="🔍" title="AI 가 아직 파일을 고치지 않았습니다" hint="분석·조사 단계일 수 있습니다. 파일이 바뀌면 자동으로 나타납니다." />
+            : <EmptyState icon="∅" title="AI 가 고친 파일이 없습니다" hint="조사·질문 작업이거나, 셸 명령으로 바꾼 파일은 기록에 남지 않아 빠집니다.">
+              <Button size="sm" label="다시 확인" isLoading={loading} onClick={load} />
+            </EmptyState>
+        )}
+        {allFiles.length > 0 && visibleFiles.length === 0 && (
+          <EmptyState icon="🔎" title="조건에 맞는 파일이 없습니다">
+            {filtering && <Button size="sm" label="조건 해제" onClick={clearFilters} />}
+          </EmptyState>
+        )}
+        <nav className="work-panel-files" aria-label="변경 파일 목록" onKeyDown={handleKeyDown}>
+          {groups.map((group) => (
+            <React.Fragment key={group.dir ?? '*'}>
+              {group.dir !== null && <div className="wp-group-head" title={group.dir}>{group.dir || '(작업 폴더 바로 아래)'} <Badge variant="neutral" label={group.files.length} /></div>}
+              {group.files.map(renderFile)}
+            </React.Fragment>
+          ))}
+        </nav>
+      </PanelCard>
+      {canCommit && (
+        <PanelCard title="커밋" meta={<>브랜치 <strong>{gitInfo.branch}</strong></>} aria-label="커밋">
+          <TextArea
+            label="커밋 메시지"
+            isLabelHidden
+            width="100%"
             value={commitMessage}
-            onChange={(event) => {
+            onChange={(value) => {
               commitEditedRef.current = true;
-              setCommitMessage(event.target.value);
+              setCommitMessage(value);
             }}
             rows={2}
             placeholder="커밋 메시지"
-            aria-label="커밋 메시지"
           />
           <p className="form-hint review-points-basis" title={commitStyle ? `최근 커밋 예: ${commitStyle.example}` : undefined}>
             커밋 메시지는 항상 {COMMIT_PREFIX} 로 시작 (지워도 커밋할 때 붙음){commitStyle?.period ? ' · 최근 커밋처럼 마침표' : ''}
-            {commitMessage !== commitDraft && (
-              <>
-                {' '}
-                <button type="button" className="link-button" onClick={() => { commitEditedRef.current = false; setCommitMessage(commitDraft); }}>초안으로</button>
-              </>
-            )}
           </p>
-          <div className="commit-box-actions">
-            <button className="primary-button" disabled={committing || !commitMessage.trim() || !checkedFiles.length || partialBlocked} onClick={() => commit(checkedFiles)}>
-              {committing ? '커밋 중…' : `선택 ${checkedFiles.length}개 커밋${partialCount ? ` (줄 골라 ${partialCount}개)` : ''}`}
-            </button>
-          </div>
+          {commitMessage !== commitDraft && (
+            <div className="commit-box-actions">
+              <Button size="sm" variant="ghost" icon={<Icon name="undo" size={14} />} label="초안으로" tooltip="직접 고친 커밋 메시지를 자동 초안으로 되돌림" onClick={() => { commitEditedRef.current = false; setCommitMessage(commitDraft); }} />
+            </div>
+          )}
           <p className="form-hint review-points-basis">
             이 작업이 고친 파일만 커밋합니다 (다른 파일의 변경·스테이징은 그대로). 같은 파일에 작업 전 변경이나 다른 작업의 변경이 섞였으면 '줄 고르기' 로 이 작업의 줄만 골라 커밋하세요 (수정된 파일만). Unity .meta 는 자동 포함.
           </p>
-        </div>
+        </PanelCard>
       )}
+      {commitNotice && <Banner className="commit-notice" status="success" role="status" title={commitNotice} />}
+      {actionError && <Banner className="commit-notice" status="error" role="alert" title={actionError} />}
       {session.kind === 'single' && session.status !== 'running' && <RestoreBox key={`restore:${session.id}:${session.turnCount ?? 0}`} sessionId={session.id} onChanged={load} />}
-      {commitNotice && <p className="form-hint commit-notice" role="status">{commitNotice}</p>}
-      {actionError && <p className="error-inline" role="alert">{actionError}</p>}
       {changes.commits?.length > 0 && (
-        <details className="commit-history">
+        <details className="wp-card commit-history">
           <summary className="form-hint">이 작업의 커밋 {changes.commits.length}건</summary>
           {changes.commits.slice().reverse().map((entry) => (
             <p key={`${entry.hash}-${entry.at}`} className="form-hint" title={entry.files.join('\n')}>
@@ -740,71 +605,29 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile }) {
           ))}
         </details>
       )}
-      {allFiles.length === 0 && (
-        session.status === 'running'
-          ? <EmptyState icon="🔍" title="AI 가 아직 파일을 고치지 않았습니다" hint="분석·조사 단계일 수 있습니다. 파일이 바뀌면 자동으로 나타납니다." />
-          : <EmptyState icon="∅" title="AI 가 고친 파일이 없습니다" hint="조사·질문 작업이거나, 셸 명령으로 바꾼 파일은 기록에 남지 않아 빠집니다.">
-            <button type="button" onClick={load} disabled={loading}>다시 확인</button>
-          </EmptyState>
+      {canCommit && footSlot && createPortal(
+        <div className="wp-foot-actions">
+          <Button
+            label={checkedFiles.length === committable.length ? '선택 해제' : '전체 선택'}
+            tooltip="커밋할 수 있는 파일을 모두 선택하거나 해제"
+            onClick={() => setChecked(checkedFiles.length === committable.length ? new Set() : new Set(committable.map((file) => file.path)))}
+          />
+          <Button
+            variant="primary"
+            label={committing ? '커밋 중…' : `선택 ${checkedFiles.length}개 커밋${partialCount ? ` (줄 골라 ${partialCount}개)` : ''}`}
+            isLoading={committing}
+            isDisabled={!commitMessage.trim() || !checkedFiles.length || partialBlocked}
+            onClick={() => commit(checkedFiles)}
+          />
+        </div>,
+        footSlot,
       )}
-      {allFiles.length > 0 && visibleFiles.length === 0 && (
-        <EmptyState icon="🔎" title="조건에 맞는 파일이 없습니다">
-          {filtering && <button type="button" onClick={clearFilters}>조건 해제</button>}
-        </EmptyState>
-      )}
-      {outOfScopeFiles(allFiles).length > 0 && (
-        <p className="out-of-scope-warning" role="status" title={outOfScopeFiles(allFiles).map((file) => file.path).join('\n')}>
-          요청 범위 밖 수정 {outOfScopeFiles(allFiles).length}개 — {changes.review?.scope?.length ? `수정 범위(${changes.review.scope.join(', ')})` : '체크리스트 계획'}에 없는 파일입니다. 의도한 수정인지 확인하세요
-        </p>
-      )}
-      <nav className="work-panel-files" aria-label="변경 파일 목록" onKeyDown={handleKeyDown}>
-        {groups.map((group) => (
-          <React.Fragment key={group.dir ?? '*'}>
-            {group.dir !== null && <div className="wp-group-head" title={group.dir}>{group.dir || '(작업 폴더 바로 아래)'} <span className="count">{group.files.length}</span></div>}
-            {group.files.map(renderFile)}
-          </React.Fragment>
-        ))}
-      </nav>
     </>
   );
 }
 
-function ChecklistTab({ session, fileLinks, onMakeSubtask }) {
-  const [onlyOpen, setOnlyOpen] = useStoredState('workPanelChecklistOpen', false);
-  // 기본은 큰 항목 제목만 표시. 켜면 모든 항목 상세를 펼친 채로 보여줌
-  const [expandDetails, setExpandDetails] = useStoredState('workPanelChecklistExpand', false);
-  const rootRef = useRef(null);
-  if (!session) return <EmptyState icon="☑" title="작업을 고르면 진행 체크리스트가 나옵니다" hint="왼쪽 목록에서 작업을 고르세요." />;
-  // 비어 있는 이유를 구분해 안내 (미보고·보고 거부·빠른 답·허브 대화·이전 기록, checklist-model emptyReason)
-  if (!hasChecklist(session)) {
-    return <EmptyState icon="☑" title="이 작업에는 진행 체크리스트가 없습니다" hint={emptyReason(session) ?? '작업이 시작되면 요청에 맞는 항목을 준비합니다.'} />;
-  }
-  const items = session.checklist ?? [];
-  const hasCurrent = items.some((item) => item.status === 'in_progress' || item.status === 'blocked');
-  // 완료 보고됐지만 이 작업에서 수정 기록이 없는 계획 파일 수 (확인만 한 파일일 수 있음)
-  const untouched = items.flatMap((item) => [item, ...(item.steps ?? [])]).filter((item) => item.status === 'done')
-    .flatMap((item) => item.files ?? []).filter((file, index, list) => list.indexOf(file) === index && !fileLinks?.find(file)).length;
-  const jumpToCurrent = () => {
-    const target = rootRef.current?.querySelector('.checklist-item.checklist-in_progress, .checklist-item.checklist-blocked');
-    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  };
-  return (
-    <div ref={rootRef}>
-      {items.length > 0 && (
-        <div className="wp-checklist-tools">
-          <label className="wp-inline-check" title="완료한 항목을 숨기고 남은 항목만 봅니다"><input type="checkbox" checked={onlyOpen} onChange={(event) => setOnlyOpen(event.target.checked)} /> 남은 항목만</label>
-          <label className="wp-inline-check" title="모든 항목의 대상 파일·완료 조건·세부 작업·확인 근거를 펼쳐 봅니다"><input type="checkbox" checked={expandDetails} onChange={(event) => setExpandDetails(event.target.checked)} /> 모두 펼치기</label>
-          <button type="button" className="link-button" onClick={jumpToCurrent} disabled={!hasCurrent} title="진행 중이거나 막힌 첫 항목으로 이동">현재 항목으로 ↓</button>
-          {fileLinks && untouched > 0 && <span className="form-hint" title="완료 보고된 항목의 대상 파일 중 이 작업에서 수정 기록이 없는 파일 (확인만 한 파일이면 정상). 항목을 펼치면 '수정 없음' 으로 표시됩니다">계획 파일 중 수정 없음 {untouched}개</span>}
-        </div>
-      )}
-      <TaskChecklist key={session.id} session={session} expandAll onlyOpen={onlyOpen} detailsOpen={expandDetails} fileLinks={fileLinks} onMakeSubtask={onMakeSubtask} />
-    </div>
-  );
-}
-
 // ── 가운데: 고른 파일의 변경 의도와 변경 내용(코드 보기) ──
-export function FileChangeView({ session, file, onClose, onSelectSession = null, onOpenHub = null }) {
+export function FileChangeView({ session, file, onClose, onSelectSession = null }) {
   // 수정 조각 대신 지금 파일 전체를 줄마다 마지막으로 바꾼 작업과 함께 보기 (BlameView)
   const [blameOn, setBlameOn] = useStoredState('fileBlameOn', false);
   // 목록에서 받은 파일(수정 기록 포함)을 먼저 보여주고, 새로고침하면 최신 기록으로 교체
@@ -860,19 +683,28 @@ export function FileChangeView({ session, file, onClose, onSelectSession = null,
         <span className="file-change-path" title={file.path}>{file.path}</span>
         <LineStats file={current} />
         {!(blameOn && current.status !== 'D') && <DiffLayoutToggle layout={layout} onChange={setLayout} />}
-        <label className="file-change-wrap"><input type="checkbox" checked={wrap} onChange={(event) => setWrap(event.target.checked)} /> 줄바꿈</label>
-        <button onClick={() => setRevision((previous) => previous + 1)} title="변경 내용·의도 다시 받기">새로고침</button>
+        <CheckboxInput size="sm" label="줄바꿈" value={wrap || isDocPath(file.path)} isDisabled={isDocPath(file.path)} onChange={setWrap} />
+        <Button size="sm" variant="ghost" icon={<Icon name="refresh" size={14} />} label="새로고침" tooltip="변경 내용·의도 다시 받기" onClick={() => setRevision((previous) => previous + 1)} />
         {current.status !== 'D' && (
-          <button onClick={() => setBlameOn(!blameOn)} aria-pressed={blameOn} title="지금 파일의 줄마다 마지막으로 바꾼 허브 작업과 요청 (작업 기록으로 추정)">
-            {blameOn ? '수정 조각 보기' : '작업 기준 blame'}
-          </button>
+          <ToggleButton
+            size="sm"
+            label="작업 기준 blame"
+            tooltip="지금 파일의 줄마다 마지막으로 바꾼 허브 작업과 요청 (작업 기록으로 추정). 다시 누르면 수정 조각 보기"
+            isPressed={blameOn}
+            onPressedChange={setBlameOn}
+          />
         )}
-        <button onClick={onClose} title="작업 로그로 돌아가기 (Esc)">← 작업 로그</button>
+        <Button size="sm" icon={<Icon name="chevronLeft" size={14} />} label="작업 로그" tooltip="작업 로그로 돌아가기 (Esc)" onClick={onClose} />
       </header>
       <div className="file-intent">
-        <button className="group-toggle" onClick={() => setIntentOpen(!intentOpen)} aria-expanded={intentOpen}>
-          {intentOpen ? '▾' : '▸'} 변경 의도 {notes.length > 0 && <span className="form-hint">· 수정 기록 {notes.reduce((sum, note) => sum + note.count, 0)}건</span>}
-        </button>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Icon name={intentOpen ? 'chevronDown' : 'chevronRight'} size={14} />}
+          label={`변경 의도${notes.length > 0 ? ` · 수정 기록 ${notes.reduce((sum, note) => sum + note.count, 0)}건` : ''}`}
+          aria-expanded={intentOpen}
+          onClick={() => setIntentOpen(!intentOpen)}
+        />
         {intentOpen && (
           <div className="file-intent-body">
             {mentions.length > 0 && (
@@ -890,9 +722,9 @@ export function FileChangeView({ session, file, onClose, onSelectSession = null,
           </div>
         )}
       </div>
-      {loadError && <p className="error-inline" role="alert">불러오기 실패: {loadError}</p>}
+      {loadError && <Banner className="file-change-error" status="error" role="alert" title="불러오기 실패" description={loadError} />}
       {blameOn && current.status !== 'D'
-        ? <BlameView key={revision} session={session} filePath={file.path} onSelectSession={onSelectSession} onOpenHub={onOpenHub} />
+        ? <BlameView key={revision} session={session} filePath={file.path} onSelectSession={onSelectSession} />
         : <EditList file={current} wrap={wrap} layout={layout} minimap findings={findings} />}
     </section>
   );
@@ -908,7 +740,7 @@ function IntentNote({ note }) {
         <strong>{note.label}</strong> · {note.tool}{note.count > 1 ? ` ×${note.count}` : ''}{note.at && ` · ${formatRelative(note.at)}`}
       </div>
       {reason ? <Markdown text={reason} /> : <p className="form-hint">수정 직전에 남긴 설명 없음</p>}
-      {isLong && <button className="link-button" onClick={() => setExpanded(!expanded)}>{expanded ? '접기' : '전문 보기'}</button>}
+      {isLong && <Button size="sm" variant="ghost" label={expanded ? '접기' : '전문 보기'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} />}
       {note.request && (
         <details className="file-intent-request">
           <summary>이때 받은 요청</summary>
@@ -1005,7 +837,7 @@ function summaryMentions(session, relativePath) {
 export function WorkPanelCollapsed({ onExpand }) {
   return (
     <aside className="work-panel work-panel-collapsed" aria-label="작업 패널 (접힘)">
-      <button className="sidebar-toggle" onClick={onExpand} title="작업 패널 펼치기 (변경 파일·프로젝트)" aria-label="작업 패널 펼치기" aria-expanded={false}>«</button>
+      <IconButton size="sm" variant="ghost" icon={<Icon name="chevronLeft" size={16} />} label="작업 패널 펼치기" tooltip="작업 패널 펼치기 (변경 파일·프로젝트)" aria-expanded={false} onClick={onExpand} />
     </aside>
   );
 }

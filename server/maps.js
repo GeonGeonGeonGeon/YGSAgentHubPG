@@ -62,6 +62,17 @@ export function selectMaps(maps, text, max = MAP_FULL_MAX) {
   return { attached, listed: maps.filter((map) => !attached.includes(map)) };
 }
 
+// 첨부용 요약: 파일별 설명(## Files)·흐름(## Flow) 절을 빼고 머리말·시작 지점(Entry points)·함정(Pitfalls)·그 밖의 절만 남김
+// 뺀 절은 지도 파일에서 필요할 때 읽게 함 (매 실행 첨부량을 줄임)
+const BRIEF_SKIPPED_SECTIONS = /^(files|flow)\b/i;
+export function briefMap(text) {
+  const parts = String(text).split(/^(?=## )/m);
+  const skipped = parts.filter((part) => part.startsWith('## ') && BRIEF_SKIPPED_SECTIONS.test(part.slice(3)));
+  if (!skipped.length) return String(text);
+  const names = skipped.map((part) => part.slice(3).split('\n')[0].trim());
+  return `${parts.filter((part) => !skipped.includes(part)).join('').trimEnd()}\n\n(생략한 절: ${names.join('·')} — 필요하면 지도 파일에서 그 절만 읽으세요)`;
+}
+
 // names 를 주면 고르지 않고 그 지도를 붙임 (시작 때 고른 지도를 지시문을 다시 만들 때도 그대로 쓰기 위해)
 // 반환: { text, names } 또는 지도가 없으면 null
 export function mapsGuide(projectDir, { text = '', names } = {}) {
@@ -72,9 +83,10 @@ export function mapsGuide(projectDir, { text = '', names } = {}) {
     : selectMaps(maps, text);
   let budget = MAP_TEXT_MAX_CHARS;
   const bodies = attached.map((map) => {
-    const body = map.text.length > budget ? `${map.text.slice(0, Math.max(0, budget))}\n...(이하 생략, 파일에서 확인)` : map.text;
+    const brief = briefMap(map.text);
+    const body = brief.length > budget ? `${brief.slice(0, Math.max(0, budget))}\n...(이하 생략, 파일에서 확인)` : brief;
     budget -= body.length;
-    return `<system-map name="${map.name}">\n${body}\n</system-map>`;
+    return `<system-map name="${map.name}" file="docs/maps/${map.name}.md">\n${body}\n</system-map>`;
   });
   const list = listed.map((map) => `- ${map.name}: ${map.description.slice(0, DESCRIPTION_MAX_CHARS)}`).join('\n');
   return {

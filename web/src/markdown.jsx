@@ -1,13 +1,21 @@
 import React, { createContext, useContext, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { Icon } from './icons.jsx';
 import { copyText } from './util.js';
 
 // 선택 기능 (허브 구역이 제공): onPath(path) → 열었으면 true, 아니면 경로를 복사. foldCode → 긴 코드 블록을 접음
 export const MarkdownContext = createContext(null);
 
 // AI 답변 표시용 최소 Markdown 렌더러. HTML 을 주입하지 않고 React 요소로만 만들어 스크립트 실행 위험 없음
-// 지원: 코드 블록, 제목, 목록, 표, 인용, 구분선, 인라인 코드·굵게·링크
+// 지원: 코드 블록, 제목, 목록(할 일 [x] 포함), 표, 인용, 구분선, 인라인 코드·굵게·링크
 
-const FENCE = /^\s*```/;
+const FENCE = /^\s*(`{3,}|~{3,})/;
+// 코드 블록 여는 줄의 펜스(``` · ~~~, 길이 포함). 닫는 줄은 같은 문자로 그 길이 이상만 (MarkdownPreview 의 절 나누기도 씀)
+export const fenceMarker = (line) => line.match(FENCE)?.[1] ?? null;
+export const closesFence = (line, marker) => {
+  const trimmed = line.trim();
+  return trimmed.length >= marker.length && trimmed === marker[0].repeat(trimmed.length);
+};
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const LIST_ITEM = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
@@ -36,10 +44,11 @@ function parseBlocks(text, context) {
     if (!line.trim()) {
       index++;
     } else if (FENCE.test(line)) {
-      const language = line.trim().slice(3).trim();
+      const marker = fenceMarker(line);
+      const language = line.trim().slice(marker.length).trim();
       const codeLines = [];
       index++;
-      while (index < lines.length && !FENCE.test(lines[index])) codeLines.push(lines[index++]);
+      while (index < lines.length && !closesFence(lines[index], marker)) codeLines.push(lines[index++]);
       index++;
       blocks.push(<CodeBlock key={key} language={language} code={codeLines.join('\n')} fold={Boolean(context?.foldCode)} />);
     } else if (HEADING.test(line)) {
@@ -78,7 +87,16 @@ function parseBlocks(text, context) {
       const ListTag = ordered ? 'ol' : 'ul';
       blocks.push(
         <ListTag key={key}>
-          {items.map((item, itemIndex) => <li key={itemIndex} style={item.depth ? { marginLeft: `${item.depth * 16}px` } : undefined}>{parseInline(item.text, context)}</li>)}
+          {items.map((item, itemIndex) => {
+            // 할 일 목록 `- [x] 글` · `- [ ] 글`
+            const task = item.text.match(/^\[([ xX])\]\s+(.*)$/);
+            return (
+              <li key={itemIndex} className={task ? 'md-task' : undefined} style={item.depth ? { marginLeft: `${item.depth * 16}px` } : undefined}>
+                {task && <span className="md-task-mark" aria-label={task[1] === ' ' ? '할 일' : '완료'}>{task[1] === ' ' ? '☐' : '☑'}</span>}
+                {parseInline(task ? task[2] : item.text, context)}
+              </li>
+            );
+          })}
         </ListTag>,
       );
     } else if (line.trim().startsWith('>')) {
@@ -159,7 +177,7 @@ function CodeBlock({ language, code, fold = false }) {
       <div className="code-block-header">
         <span>{language}</span>
         {fold && lines.length > CODE_FOLD_LINES && (
-          <button type="button" className="copy-button" onClick={() => setOpen(!open)}>{open ? '접기' : `펼치기 (${lines.length}줄)`}</button>
+          <Button size="sm" variant="ghost" label={open ? '접기' : `펼치기 (${lines.length}줄)`} aria-expanded={open} onClick={() => setOpen(!open)} />
         )}
         <CopyButton text={code} />
       </div>
@@ -168,6 +186,7 @@ function CodeBlock({ language, code, fold = false }) {
   );
 }
 
+// 복사 단추 (Astryx Button, Astryx 에 복사 전용 부품은 없음). 누르면 1.5초 동안 ✓ 복사됨
 export function CopyButton({ text, label = '복사' }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -175,5 +194,5 @@ export function CopyButton({ text, label = '복사' }) {
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
-  return <button type="button" className="copy-button" onClick={copy}>{copied ? '복사됨' : label}</button>;
+  return <Button size="sm" variant="ghost" icon={<Icon name={copied ? 'check' : 'copy'} size={14} />} label={copied ? '복사됨' : label} onClick={copy} />;
 }

@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import * as api from './api.js';
+import React, { useState } from 'react';
 import { DONE_STAGE, STAGES, progressStageOf, stageOf, waitKindOf } from '../../shared/workflow.js';
 import { checklistProgress, checklistStepProgress, isOpenItem } from './checklist-model.js';
 import { hasChecklist } from './TaskChecklist.jsx';
@@ -72,31 +71,12 @@ function ChecklistTrack({ session }) {
   );
 }
 
-export function TaskWorkflow({ session, onError }) {
-  const [criteria, setCriteria] = useState(session.completionCriteria ?? '');
-  const [next, setNext] = useState(session.nextAction ?? '');
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  useEffect(() => { setCriteria(session.completionCriteria ?? ''); setNext(session.nextAction ?? ''); setSaved(false); }, [session.id, session.completionCriteria, session.nextAction]);
-  const update = async patch => {
-    setSaving(true); setSaved(false);
-    try {
-      const result = await api.updateSession(session.id, patch);
-      if (Object.entries(patch).some(([key, value]) => result[key] !== (typeof value === 'string' ? value.trim() : value))) throw new Error('저장 결과가 반영되지 않았습니다. 서버를 재시작한 뒤 다시 저장하세요.');
-      setSaved(true);
-    } catch (error) { onError(error.message); } finally { setSaving(false); }
-  };
-  const changed = criteria !== (session.completionCriteria ?? '') || next !== (session.nextAction ?? '');
-  return <section className="task-workflow" aria-label="작업 진행과 메모">
+// 작업 화면 머리 아래 진행단계·체크리스트 점선 (이어할 일 메모는 2026-11-13 사용자 요청으로 제거)
+export function TaskWorkflow({ session }) {
+  return <section className="task-workflow" aria-label="작업 진행">
     <div className="progress-strip">
       <StageTrack session={session} />
       <div className="progress-checklist"><ChecklistTrack session={session} /></div>
     </div>
-    <details><summary>완료 조건 · 이어할 일{changed ? ' (저장 안 됨)' : ''}</summary>
-      <label>완료 조건<textarea value={criteria} maxLength={4000} rows={3} onChange={e => { setCriteria(e.target.value); setSaved(false); }} placeholder="이 작업을 완료했다고 판단할 구체적인 조건" /></label>
-      <label>이어할 일<textarea value={next} maxLength={4000} rows={2} onChange={e => { setNext(e.target.value); setSaved(false); }} placeholder="다음에 시작할 행동 한 줄" /></label>
-      <button type="button" disabled={saving || !changed} onClick={() => update({ completionCriteria: criteria, nextAction: next })}>{saving ? '저장 중…' : '메모 저장'}</button>
-      <span role="status">{saved && !changed ? ' 저장됨' : ''}</span><p className="form-hint">저장한 메모는 다음 AI 실행에 전달됩니다.</p>
-    </details>
   </section>;
 }

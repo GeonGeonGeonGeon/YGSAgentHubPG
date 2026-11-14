@@ -80,18 +80,15 @@ export function subtaskBlockReason(session, sessions) {
   if (session.worktree && session.worktree.state !== 'active') return '독립 작업 공간이 이미 정리됨';
   return '';
 }
-// 부모 설정을 채운 새 작업 폼 초안. 폴더·분야·목적·모델·Unity·서브에이전트는 서버가 부모에서 다시 물려받으므로 표시용
+// 부모 설정을 채운 새 작업 폼 초안. 폴더·분야·목적·모델·서브에이전트는 서버가 부모에서 다시 물려받으므로 표시용
 export const subtaskPrefill = (parent, prompt = '') => ({
   mode: 'single',
   cwd: projectOf(parent),
   prompt,
   category: parent.category,
   parentId: parent.id,
-  options: { models: parent.options?.models ?? {}, noSubagents: Boolean(parent.options?.noSubagents), purpose: parent.purpose ?? 'general', unity: parent.options?.unity },
+  options: { models: parent.options?.models ?? {}, noSubagents: Boolean(parent.options?.noSubagents), purpose: parent.purpose ?? 'general' },
 });
-// 체크리스트 항목 → 하위 작업 내용 초안
-export const checklistItemDraft = (item) => [item.label, item.acceptance && `완료 조건: ${item.acceptance}`].filter(Boolean).join('\n\n');
-
 // 대기 작업의 차례와 짧은 이유. 차례는 필터와 상관없이 전체 대기열(만든 순) 기준. 사이드바와 홈이 함께 씀
 export function buildQueueInfo(sessions) {
   const queuedOrder = sessions.filter((session) => session.status === 'queued')
@@ -178,6 +175,27 @@ export function formatDuration(milliseconds) {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
 }
 
+// 작업 전체 실행 시간: 지시(끼워 넣은 메시지 제외)부터 AI 의 마지막 기록까지를 지시마다 더한 값. 지시 사이에 기다린 시간은 뺌
+// 실행 중이면 마지막 구간은 nowMs 까지. 구간 기준은 server/insights.js sessionSegments 와 같음
+const RUN_EVENT_KINDS = new Set(['system', 'text', 'tool', 'tool_result', 'result', 'error']);
+export function runTimeOf(events, nowMs = null) {
+  let totalMs = 0;
+  let turns = 0;
+  let start = null;
+  let end = null;
+  for (const event of events ?? []) {
+    if (event.kind === 'user' && !event.injected) {
+      if (start !== null) totalMs += end - start;
+      start = end = Date.parse(event.at);
+      turns += 1;
+    } else if (start !== null && RUN_EVENT_KINDS.has(event.kind)) {
+      end = Date.parse(event.at);
+    }
+  }
+  if (start !== null) totalMs += Math.max(end, nowMs ?? end) - start;
+  return { totalMs, turns };
+}
+
 export const folderName = (folderPath) => folderPath?.split(/[\\/]/).filter(Boolean).at(-1) ?? '';
 // 폴더 이름이 같은 다른 경로가 있으면 상위 폴더까지 붙여 구별 (예: work/app · old/app)
 export function projectLabel(folderPath, allPaths) {
@@ -231,15 +249,15 @@ function readStored(key, initialValue) {
 }
 
 // 완료 시 자동 이동 (설정 `작업이 끝나면 자동 이동`, 이 브라우저의 localStorage `autoOpenResult`)
-// off: 안 함 · result: 보고 있던 작업이 끝나면 결과 탭·결과 요약으로 · follow: 다른 화면에 있어도 마지막으로 보던 작업으로 이동 후 같은 동작
+// off: 안 함 · result: 보고 있던 작업이 끝나면 로그 맨 아래(마지막 답)로 · follow: 다른 화면에 있어도 마지막으로 보던 작업으로 이동 후 같은 동작
 export const AUTO_OPEN_RESULT_CHOICES = [
   ['off', '안 함 (기본)'],
-  ['result', '보고 있던 작업 화면에서 결과 탭·결과 요약으로'],
+  ['result', '보고 있던 작업 화면에서 마지막 답으로'],
   ['follow', '홈·통계 등 다른 화면에 있어도 마지막으로 보던 작업으로 이동'],
 ];
 export const readAutoOpenResult = () => readStored('autoOpenResult', 'off');
 
-// 결과 보기 요청: 작업 패널은 결과 탭으로, 결과 요약 카드는 펼쳐서 화면에 보이게. 요청 직후 그려지는 화면도 확인하도록 잠시 보관
+// 결과 보기 요청: 작업 화면 로그는 맨 아래로, 홈 검토 데스크의 결과 요약 카드는 펼쳐서 화면에 보이게. 요청 직후 그려지는 화면도 확인하도록 잠시 보관
 const RESULT_VIEW_WINDOW_MS = 10_000;
 let resultViewRequest = null;
 export function requestResultView(sessionId) {

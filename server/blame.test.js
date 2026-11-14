@@ -36,7 +36,7 @@ test('lines go to the newest task that wrote them, unknown lines stay unowned', 
   assert.equal(ownerOf(3), 's1');
   const hub = result.owners.find((owner) => owner.sessionId === 's2');
   assert.equal(hub.request, 'b 를 2 로');
-  assert.equal(hub.relayed, 'Codex 검증 반영');
+  assert.equal(hub.relayed, '검증 지적 반영');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

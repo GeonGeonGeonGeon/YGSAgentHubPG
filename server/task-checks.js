@@ -49,10 +49,10 @@ const TOOL_WITH_COMMAND = /^(?:Bash|PowerShell|command_execution|shell)\b/;
 const isLogicFile = (file) => LOGIC_EXTENSIONS.test(file) && !TEST_FILE.test(file);
 const isTestFile = (file) => TEST_FILE.test(file);
 
-// 실행 근거: 테스트·빌드 명령을 돌린 도구 기록 (작업 AI·검증 AI 모두), Unity 컴파일 등 MCP 확인 도구
+// 실행 근거: 테스트·빌드 명령을 돌린 도구 기록 (작업 AI·검증 AI 모두)
 export function hasCheckRun(events) {
   return events.some((event) => event.kind === 'tool' && typeof event.text === 'string'
-    && ((TOOL_WITH_COMMAND.test(event.text) && CHECK_COMMAND.test(event.text)) || /mcp__\w*unity\w*__\w*(?:compile|test|refresh)/i.test(event.text)));
+    && TOOL_WITH_COMMAND.test(event.text) && CHECK_COMMAND.test(event.text));
 }
 
 // changed: 상대 경로, events: 이번 지시의 기록, autoChecks: session.autoChecks

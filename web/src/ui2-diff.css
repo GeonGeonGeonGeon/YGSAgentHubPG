@@ -22,9 +22,9 @@
 .code-sign { padding: 0 6px; border-left: 1px solid var(--border-soft); }
 .code-text { padding: 0 16px 0 8px; }
 .code-same .code-text { color: var(--text-muted); }
-.code-indent { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.09); }
+.code-indent { box-shadow: inset 1px 0 0 var(--color-border); }
 .code-row[data-row] { cursor: default; }
-.code-current > td { background-image: linear-gradient(rgba(122, 162, 255, 0.12), rgba(122, 162, 255, 0.12)); }
+.code-current > td { background-image: linear-gradient(color-mix(in srgb, var(--color-info) 12%, transparent), color-mix(in srgb, var(--color-info) 12%, transparent)); }
 .code-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .code-current .code-num { color: var(--text); }
 .code-finding > td:last-child { box-shadow: inset -3px 0 0 var(--warn-text); }
@@ -34,8 +34,8 @@
 
 /* 12 단어 단위 대비: 바뀐 줄의 옅은 바탕 위에 실제로 달라진 부분만 진하게 */
 .code-word { padding: 0; border-radius: 2px; color: inherit; font-weight: 600; }
-.code-add .code-word { background: #2b6a3c; color: #c8f5d4; }
-.code-remove .code-word { background: #7a2e33; color: #ffd0d0; }
+.code-add .code-word { background: var(--color-success-muted); color: var(--color-on-success-muted); }
+.code-remove .code-word { background: var(--color-error-muted); color: var(--color-on-error-muted); }
 
 /* 38 좌우 분할 diff: 왼쪽 이전·오른쪽 새 코드. 같은 행이라 높이가 맞고, 좌우 보기는 항상 줄바꿈 */
 .code-view-split .code-table { width: 100%; table-layout: fixed; }
@@ -43,16 +43,13 @@
 .code-view-split .code-sign { width: 1.8em; }
 .code-view-split .code-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-view-split .code-row > td:nth-child(4) { border-left: 1px solid var(--border); }
-.code-view-split td.code-add { background: #15261a; }
-.code-view-split td.code-add.code-text, .code-view-split td.code-add.code-sign { color: #7fd99a; }
-.code-view-split td.code-remove { background: #2a1719; }
-.code-view-split td.code-remove.code-text, .code-view-split td.code-remove.code-sign { color: #f08a8a; }
-.code-view-split td.code-empty { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.025) 6px 12px); }
-.diff-layout-toggle { display: inline-flex; flex-shrink: 0; }
-.diff-layout-toggle button { padding: 2px 10px; font-size: var(--fs-xs); }
-.diff-layout-toggle button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
-.diff-layout-toggle button:last-child { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
-.diff-layout-toggle button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.code-view-split td.code-add { background: var(--color-syntax-added); }
+.code-view-split td.code-add.code-text, .code-view-split td.code-add.code-sign { color: var(--color-text-success); }
+.code-view-split td.code-remove { background: var(--color-syntax-removed); }
+.code-view-split td.code-remove.code-text, .code-view-split td.code-remove.code-sign { color: var(--color-text-error); }
+.code-view-split td.code-empty { background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--color-tint-hover) 3%, transparent) 6px 12px); }
+/* 보기 방식 전환 (Astryx SegmentedControl): 머리줄이 좁아도 줄어들지 않게 */
+.diff-layout-toggle { flex-shrink: 0; }
 
 /* 39 파일 보기 변경 미니맵: 코드 오른쪽 세로 띠에 전체 길이 기준 추가·삭제·Codex 지적 위치. 누르면 그 줄로 */
 .code-frame { flex: 1; min-height: 0; display: flex; }
@@ -88,4 +85,39 @@
 .wp-vtab.selected { background: var(--surface-3); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
 .wp-vtab:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .wp-vtab-label { white-space: nowrap; }
-.wp-vtab .wp-tab-badge { max-width: 42px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; line-height: 14px; }
+/* 탭 배지 = Astryx Badge (결과 있음 점은 StatusDot). 44px 탭 폭을 넘지 않게만 */
+.wp-tab-badge { max-width: 42px; overflow: hidden; }
+
+/* 문서 파일(.md·.markdown·.txt) 변경 보기: 본문 글꼴·넓은 줄 간격, 항상 줄바꿈 (DiffViewer.jsx isDocPath) */
+.code-view-prose { font-family: var(--font); font-size: var(--fs-sm); line-height: 1.75; }
+.code-view-prose .code-num, .code-view-prose .code-sign { font-family: var(--mono); font-size: var(--fs-xs); }
+/* 변경 파일 창 경로 줄: 경로 + md 의 미리보기/변경 전환 */
+.diff-viewer-path { display: flex; align-items: center; gap: 12px; }
+.diff-viewer-path-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* md 미리보기 (MarkdownPreview.jsx): 문서 본문 + 오른쪽 목차. 이 작업이 바꾼 절은 왼쪽 막대 */
+.md-preview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.md-preview-empty { padding: 16px; }
+.md-preview-bar { display: flex; align-items: center; gap: 16px; padding: 6px 16px; border-bottom: 1px solid var(--surface-hover); font-size: var(--fs-sm); color: var(--text-muted); }
+.md-preview-main { flex: 1; min-height: 0; display: flex; }
+.md-preview-doc { flex: 1; min-width: 0; overflow: auto; padding: 16px 32px 64px 20px; }
+.md-preview-doc .markdown { max-width: 82ch; font-size: var(--fs-md); line-height: 1.75; }
+.md-preview-doc .markdown h3 { font-size: 1.45em; padding-bottom: 4px; border-bottom: 1px solid var(--surface-hover); }
+.md-preview-doc .markdown h4 { font-size: 1.25em; }
+.md-preview-doc .markdown h5 { font-size: 1.08em; }
+.md-preview-section { padding: 2px 0 2px 14px; border-left: 3px solid transparent; }
+.md-preview-section.changed { border-left-color: var(--status-completed); }
+.md-preview-folded { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+.md-preview-folded-title { font-weight: 600; }
+.md-preview-folded-title.level-1, .md-preview-folded-title.level-2 { font-size: var(--fs-md); }
+.md-preview-toc { width: 220px; flex-shrink: 0; overflow: auto; padding: 8px 0; border-left: 1px solid var(--surface-hover); }
+.md-toc-item { display: block; width: 100%; padding: 3px 12px; border: 0; background: none; color: var(--text-muted); font-size: var(--fs-xs); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-toc-item:hover { background: var(--surface-hover); color: var(--text); }
+.md-toc-item:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.md-toc-item.level-2 { padding-left: 22px; }
+.md-toc-item.level-3 { padding-left: 32px; }
+.md-toc-item.changed { color: var(--text); }
+.md-toc-item.changed::before { content: '●'; margin-right: 5px; color: var(--status-completed); font-size: 8px; vertical-align: middle; }
+/* 할 일 목록 (markdown.jsx) */
+.md-task { list-style: none; }
+.md-task-mark { margin: 0 6px 0 -18px; }

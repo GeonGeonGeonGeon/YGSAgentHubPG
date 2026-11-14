@@ -1,10 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { HStack } from '@astryxdesign/core/Layout';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Table, proportional } from '@astryxdesign/core/Table';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import * as api from './api.js';
-import { AutomationSection, NotifySection, RecipesEditor, ScheduleEditor, SettingRow, SettingToggle, UnityTestsSection } from './AutomationSettings.jsx';
+import { AutomationSection, NotifySection, RecipesEditor, ScheduleEditor, SettingRow, SettingToggle } from './AutomationSettings.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
 import { CategoriesEditor } from './CategoriesEditor.jsx';
 import { checklistStats } from './checklist-model.js';
 import { DiagnosticsSection } from './DiagnosticsSection.jsx';
+import { Icon } from './icons.jsx';
 import { OrphanCleanupSection } from './OrphanCleanup.jsx';
 import { WorkSignalsSection } from './WorkSignalsSection.jsx';
 import { TitleRow, UsageDetail, useUsage } from './Usage.jsx';
@@ -22,9 +30,24 @@ function CodexModelIdsField({ modelIds, onSave }) {
   const changed = parse(draft).join(', ') !== saved;
   return (
     <SettingRow name="Codex 모델 ID 추가" hint="쉼표로 구분, 예: 가벼운 모델. 화면을 다시 열면 선택지에 반영" title="계정·CLI 에서 쓸 수 있는 모델 ID 만 넣으세요. 없는 모델을 고르면 Codex 실행이 실패합니다. 화면을 다시 열면 선택지에 반영됩니다">
-      <input className="setting-wide" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="비우면 아스트라·솔·루나 기본 목록 사용" />
-      <button type="button" disabled={!changed} onClick={() => onSave(parse(draft))}>저장</button>
+      <TextInput label="Codex 모델 ID 추가" isLabelHidden containerClassName="setting-wide" value={draft} onChange={setDraft} placeholder="비우면 아스트라·솔·루나 기본 목록 사용" />
+      <Button label="저장" isDisabled={!changed} onClick={() => onSave(parse(draft))} />
     </SettingRow>
+  );
+}
+
+// 내 프롬프트 이름: 입력을 마치면(포커스를 옮기면) 바꿈. 비우거나 그대로면 저장하지 않음
+function PromptTitleInput({ title, onRename }) {
+  const [text, setText] = useState(title);
+  return (
+    <TextInput
+      label="프롬프트 이름"
+      isLabelHidden
+      width={200}
+      value={text}
+      onChange={setText}
+      onBlur={() => text.trim() && text !== title && onRename(text.trim())}
+    />
   );
 }
 const DAY_MS = 24 * 60 * 60_000;
@@ -145,12 +168,12 @@ function TodaySection({ sessions }) {
 // ── 항목별 (원그래프 + 표) ──
 // 작업별 한도 사용률은 기록되지 않아 비용(Claude 는 CLI 보고 금액, Codex 는 추정액)을 한도 사용의 대용으로 씀
 // 마지막 색은 상위 SHARE_SLICES 개 밖의 '기타' 몫
-const SHARE_COLORS = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#9c755f'];
+const SHARE_COLORS = ['blue', 'orange', 'green', 'red', 'teal', 'purple', 'pink', 'brown'].map((name) => `var(--color-data-categorical-${name})`);
 const SHARE_SLICES = 7;
 const SHARE_METRICS = {
   cost: { label: '전체 비용', value: (session) => session.totalCostUsd ?? 0, money: true },
   claude: { label: 'Claude 작업 비용', value: (session) => Math.max(0, (session.totalCostUsd ?? 0) - (session.reviewCostUsd ?? 0)), money: true },
-  codex: { label: 'Codex 검증 비용 (추정)', value: (session) => session.reviewCostUsd ?? 0, money: true },
+  codex: { label: '검증 비용 (Codex 는 추정)', value: (session) => session.reviewCostUsd ?? 0, money: true },
   count: { label: '작업 수', value: () => 1, money: false },
 };
 const PIE_CENTER = 80;
@@ -203,12 +226,23 @@ function Breakdown({ tasks, categories }) {
     <section className="stats-section">
       <div className="stats-section-head">
         <h3>항목별</h3>
-        <select value={by} onChange={(event) => setBy(event.target.value)} aria-label="묶는 기준">
-          {Object.entries(groupings).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
-        </select>
-        <select value={metricId} onChange={(event) => setMetric(event.target.value)} aria-label="비중 값" title="원그래프와 비중 열에 쓸 값">
-          {Object.entries(SHARE_METRICS).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
-        </select>
+        <Selector
+          size="sm"
+          label="묶는 기준"
+          isLabelHidden
+          options={Object.entries(groupings).map(([id, item]) => ({ value: id, label: item.label }))}
+          value={by}
+          onChange={setBy}
+        />
+        <Selector
+          size="sm"
+          label="비중 값"
+          isLabelHidden
+          title="원그래프와 비중 열에 쓸 값"
+          options={Object.entries(SHARE_METRICS).map(([id, item]) => ({ value: id, label: item.label }))}
+          value={metricId}
+          onChange={setMetric}
+        />
       </div>
       {rows.length === 0
         ? <p className="form-hint">기록 없음</p>
@@ -218,35 +252,39 @@ function Breakdown({ tasks, categories }) {
               <svg className="usage-share-pie" viewBox={`0 0 ${PIE_CENTER * 2} ${PIE_CENTER * 2}`} role="img"
                 aria-label={slices.map((slice) => `${slice.label} ${percentOf(slice.value)}%`).join(', ')}>
                 {slices.length === 1
-                  ? <circle cx={PIE_CENTER} cy={PIE_CENTER} r={PIE_RADIUS} fill={slices[0].color}><title>{`${slices[0].label} · ${format(slices[0].value)} · 100%`}</title></circle>
+                  ? <circle cx={PIE_CENTER} cy={PIE_CENTER} r={PIE_RADIUS} style={{ fill: slices[0].color }}><title>{`${slices[0].label} · ${format(slices[0].value)} · 100%`}</title></circle>
                   : slices.map((slice) => (
-                    <path key={slice.key} d={slicePath(slice.start, slice.end)} fill={slice.color}>
+                    <path key={slice.key} d={slicePath(slice.start, slice.end)} style={{ fill: slice.color }}>
                       <title>{`${slice.label} · ${format(slice.value)} · ${percentOf(slice.value)}%`}</title>
                     </path>
                   ))}
               </svg>
             )}
-            <div className="markdown-table-wrap">
-              <table className="stats-table">
-                <thead>
-                  <tr><th>이름</th><th>작업</th><th>성공</th><th>실패</th><th>비용</th><th>비중</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, index) => (
-                    <tr key={row.key}>
-                      <td title={row.key}>
-                        <span className="usage-share-swatch" style={{ background: row.value > 0 ? colorOf(index) : 'transparent' }} aria-hidden="true" />
+            <div className="stats-table-wrap">
+              <Table
+                aria-label="항목별 작업·비용"
+                density="compact"
+                idKey={(row) => String(row.key)}
+                data={rows.map((row, index) => ({ ...row, swatch: row.value > 0 ? colorOf(index) : 'transparent' }))}
+                columns={[
+                  {
+                    key: 'label',
+                    header: '이름',
+                    width: proportional(3),
+                    renderCell: (row) => (
+                      <HStack gap={1.5} vAlign="center" title={row.key}>
+                        <span className="usage-share-swatch" style={{ background: row.swatch }} aria-hidden="true" />
                         {row.label}
-                      </td>
-                      <td>{row.count}</td>
-                      <td>{row.success}</td>
-                      <td className={row.failure ? 'stats-failure' : ''}>{row.failure}</td>
-                      <td>{money(row.cost)}</td>
-                      <td>{row.value > 0 ? `${percentOf(row.value)}%` : '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </HStack>
+                    ),
+                  },
+                  { key: 'count', header: '작업', align: 'end' },
+                  { key: 'success', header: '성공', align: 'end' },
+                  { key: 'failure', header: '실패', align: 'end', renderCell: (row) => <span className={row.failure ? 'stats-failure' : undefined}>{row.failure}</span> },
+                  { key: 'cost', header: '비용', align: 'end', renderCell: (row) => money(row.cost) },
+                  { key: 'share', header: '비중', align: 'end', renderCell: (row) => (row.value > 0 ? `${percentOf(row.value)}%` : '-') },
+                ]}
+              />
             </div>
           </div>
         )}
@@ -287,41 +325,41 @@ function HubUsageTable({ sessions, periodStart }) {
       {rows.length === 0
         ? <p className="form-hint">기록 없음</p>
         : (
-          <div className="markdown-table-wrap">
-            <table className="stats-table">
-              <thead>
-                <tr><th>AI</th><th>대화</th><th>응답</th><th>비용 (USD)</th></tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.provider}>
-                    <td>{row.provider}</td>
-                    <td>{row.conversations}</td>
-                    <td>{row.turns}</td>
-                    <td>{row.provider === 'claude' ? `$${row.cost.toFixed(4)}` : row.priced ? `추정 $${row.cost.toFixed(4)}${row.incomplete ? ' (일부 미집계)' : ''}` : '금액 기록 없음'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="stats-table-wrap">
+            <Table
+              aria-label="허브 관리 대화 AI별"
+              density="compact"
+              idKey={(row) => String(row.provider)}
+              data={rows}
+              columns={[
+                { key: 'provider', header: 'AI' },
+                { key: 'conversations', header: '대화', align: 'end' },
+                { key: 'turns', header: '응답', align: 'end' },
+                {
+                  key: 'cost',
+                  header: '비용 (USD)',
+                  align: 'end',
+                  width: proportional(2),
+                  renderCell: (row) => (row.provider === 'claude' ? `$${row.cost.toFixed(4)}` : row.priced ? `추정 $${row.cost.toFixed(4)}${row.incomplete ? ' (일부 미집계)' : ''}` : '금액 기록 없음'),
+                },
+              ]}
+            />
           </div>
         )}
       {dayRows.length > 0 && (
-        <div className="markdown-table-wrap">
-          <table className="stats-table">
-            <thead>
-              <tr><th>날짜</th><th>대화</th><th>응답</th><th>비용 (USD)</th></tr>
-            </thead>
-            <tbody>
-              {dayRows.map((row) => (
-                <tr key={row.key}>
-                  <td>{row.label}</td>
-                  <td>{row.conversations}</td>
-                  <td>{row.turns}</td>
-                  <td>{row.priced ? `$${row.cost.toFixed(4)}${row.incomplete ? ' (Codex 일부 미집계)' : ''}` : '금액 기록 없음'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="stats-table-wrap">
+          <Table
+            aria-label="허브 관리 대화 날짜별"
+            density="compact"
+            idKey="key"
+            data={dayRows}
+            columns={[
+              { key: 'label', header: '날짜' },
+              { key: 'conversations', header: '대화', align: 'end' },
+              { key: 'turns', header: '응답', align: 'end' },
+              { key: 'cost', header: '비용 (USD)', align: 'end', width: proportional(2), renderCell: (row) => (row.priced ? `$${row.cost.toFixed(4)}${row.incomplete ? ' (Codex 일부 미집계)' : ''}` : '금액 기록 없음') },
+            ]}
+          />
         </div>
       )}
       <p className="form-hint" title="Codex 는 API 기본 단가 추정액이며 구독 청구액과 다릅니다. 모델·단가를 모르는 응답과 이전 기록은 미집계됩니다">대화를 시작한 날 기준 · 지난 대화 포함 · 최근 {HUB_DAY_ROWS}일 · 기간 필터만 적용</p>
@@ -337,7 +375,7 @@ function VerificationTable({ tasks }) {
     { key: 'pass1', label: '1회차 통과 (지적 없음)', match: (review) => review.verdict === 'pass' && review.round === 1 },
     { key: 'pass2', label: '지적 → 반영 후 통과', match: (review) => review.verdict === 'pass' && review.round > 1 },
     { key: 'issues', label: '지적 남음 (사용자 판단)', match: (review) => review.verdict === 'issues' },
-    { key: 'failed', label: '검증 못 함 (Codex 실행 실패)', match: (review) => review.verdict === 'failed' },
+    { key: 'failed', label: '검증 못 함 (검증 AI 실행 실패)', match: (review) => review.verdict === 'failed' },
   ];
   const sumCost = (list, field) => list.reduce((total, session) => total + (session[field] ?? 0), 0);
   const reviewCost = sumCost(reviewed, 'reviewCostUsd');
@@ -345,28 +383,27 @@ function VerificationTable({ tasks }) {
   const caught = reviewed.filter((session) => session.codexReview.round > 1 || session.codexReview.verdict === 'issues').length;
   return (
     <section className="stats-section">
-      <h3>Codex 검증 효과</h3>
+      <h3>검증 효과</h3>
       {reviewed.length === 0
         ? <p className="form-hint">검증한 작업 없음</p>
         : (
           <>
-            <div className="markdown-table-wrap">
-              <table className="stats-table">
-                <thead><tr><th>결과</th><th>작업</th><th>비율</th><th>검증 비용 (추정)</th></tr></thead>
-                <tbody>
-                  {outcomes.map((outcome) => {
-                    const grouped = reviewed.filter((session) => outcome.match(session.codexReview));
-                    return (
-                      <tr key={outcome.key}>
-                        <td>{outcome.label}</td>
-                        <td>{grouped.length}</td>
-                        <td>{Math.round((grouped.length / reviewed.length) * 100)}%</td>
-                        <td>${sumCost(grouped, 'reviewCostUsd').toFixed(2)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="stats-table-wrap">
+              <Table
+                aria-label="검증 결과별"
+                density="compact"
+                idKey="key"
+                data={outcomes.map((outcome) => {
+                  const grouped = reviewed.filter((session) => outcome.match(session.codexReview));
+                  return { key: outcome.key, label: outcome.label, count: grouped.length, cost: sumCost(grouped, 'reviewCostUsd') };
+                })}
+                columns={[
+                  { key: 'label', header: '결과', width: proportional(3) },
+                  { key: 'count', header: '작업', align: 'end' },
+                  { key: 'ratio', header: '비율', align: 'end', renderCell: (row) => `${Math.round((row.count / reviewed.length) * 100)}%` },
+                  { key: 'cost', header: '검증 비용 (추정)', align: 'end', width: proportional(2), renderCell: (row) => `$${row.cost.toFixed(2)}` },
+                ]}
+              />
             </div>
             <p className="form-hint" title="검증 비용은 2026-10-22 이후 검증부터 따로 기록됩니다. 지적이 실제 버그였는지는 기록으로 알 수 없습니다">
               {reviewed.length}개 중 {caught}개({Math.round((caught / reviewed.length) * 100)}%)에서 지적 · 검증 비용 ${reviewCost.toFixed(2)} (전체 비용의 {totalCost ? Math.round((reviewCost / totalCost) * 100) : 0}%)
@@ -386,8 +423,8 @@ function ChecklistStatsTable({ tasks }) {
     ['보고가 거부된 적 있는 작업', String(stats.rejected), rate(stats.rejected, stats.tasks), `거부 기록 ${stats.rejects}건 (작업마다 최근 20건까지)`],
     ['지난 턴 보고 없음', String(stats.missed), rate(stats.missed, stats.tasks), '결과 보고에 변경 사항이 있는데 체크리스트 보고가 없던 작업'],
     ['완료 처리했는데 남은 항목', `${stats.closedWithOpen}/${stats.closed}`, rate(stats.closedWithOpen, stats.closed), '대기·진행·막힘 항목이 남은 채 완료 처리'],
-    ['완료 항목 중 Codex 확인 통과', `${stats.verified}/${stats.done}`, rate(stats.verified, stats.done), `Codex 지적 ${stats.flagged}개 · 나머지는 AI 자기 보고`],
-  ];
+    ['완료 항목 중 검증 확인 통과', `${stats.verified}/${stats.done}`, rate(stats.verified, stats.done), `검증 지적 ${stats.flagged}개 · 나머지는 AI 자기 보고`],
+  ].map(([label, count, ratio, note]) => ({ label, count, ratio, note }));
   return (
     <section className="stats-section">
       <h3>체크리스트</h3>
@@ -395,11 +432,19 @@ function ChecklistStatsTable({ tasks }) {
         ? <p className="form-hint">작업 없음</p>
         : (
           <>
-            <div className="markdown-table-wrap">
-              <table className="stats-table">
-                <thead><tr><th>지표</th><th>개수</th><th>비율</th><th>설명</th></tr></thead>
-                <tbody>{rows.map(([label, count, ratio, note]) => <tr key={label}><td>{label}</td><td>{count}</td><td>{ratio}</td><td className="form-hint">{note}</td></tr>)}</tbody>
-              </table>
+            <div className="stats-table-wrap">
+              <Table
+                aria-label="체크리스트 지표"
+                density="compact"
+                idKey="label"
+                data={rows}
+                columns={[
+                  { key: 'label', header: '지표', width: proportional(3) },
+                  { key: 'count', header: '개수', align: 'end' },
+                  { key: 'ratio', header: '비율', align: 'end' },
+                  { key: 'note', header: '설명', width: proportional(4), renderCell: (row) => <span className="form-hint">{row.note}</span> },
+                ]}
+              />
             </div>
             <p className="form-hint" title="체크리스트 안내문(전문·짧은 안내)을 요청에 붙인 글자 수 합계. 한글은 대략 1~2자당 토큰 1개">
               체크리스트 안내문 누적 {stats.promptChars.toLocaleString()}자 · 작업당 평균 {stats.tasks ? Math.round(stats.promptChars / stats.tasks).toLocaleString() : 0}자 (2026-10-27 이후 실행부터 기록)
@@ -436,39 +481,36 @@ function ShortcutUsageTable({ shortcuts }) {
       <p className="form-hint" title="팔레트로 자주 실행하는데 단축키가 없으면 단축키 후보, 단축키가 있는데 한 번도 안 썼으면 정리 후보. 마우스 클릭은 세지 않습니다">
         {hasUsage ? `${new Date(usage.since).toLocaleDateString()}부터 ` : ''}이 브라우저에서 센 횟수
       </p>
-      <div className="markdown-table-wrap">
-        <table className="stats-table">
-          <thead>
-            <tr><th>동작</th><th>단축키</th><th>키로</th><th>팔레트로</th><th>합계</th><th>마지막 사용</th><th>판단</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>{row.label}</td>
-                <td>{row.shortcut ? <kbd className="palette-shortcut">{row.shortcut}</kbd> : '팔레트만'}</td>
-                <td>{row.key}</td>
-                <td>{row.palette}</td>
-                <td>{row.total}</td>
-                <td>{row.last ? formatRelative(row.last) : '-'}</td>
-                <td>{row.note}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="stats-table-wrap">
+        <Table
+          aria-label="단축키·팔레트 사용 횟수"
+          density="compact"
+          idKey="id"
+          data={rows}
+          columns={[
+            { key: 'label', header: '동작', width: proportional(3) },
+            // 단축키 글은 'Alt+↑ / Alt+↓'·'j / k / g / G' 처럼 자유 형식이라 Astryx Kbd(키를 + 로 나눔) 대신 허브 kbd 유지
+            { key: 'shortcut', header: '단축키', width: proportional(2), renderCell: (row) => (row.shortcut ? <kbd className="palette-shortcut">{row.shortcut}</kbd> : '팔레트만') },
+            { key: 'key', header: '키로', align: 'end' },
+            { key: 'palette', header: '팔레트로', align: 'end' },
+            { key: 'total', header: '합계', align: 'end' },
+            { key: 'last', header: '마지막 사용', align: 'end', renderCell: (row) => (row.last ? formatRelative(row.last) : '-') },
+            { key: 'note', header: '판단', width: proportional(2) },
+          ]}
+        />
       </div>
       {hasUsage && (
-        <button
-          type="button"
-          className="link-button"
+        <Button
+          size="sm"
+          variant="ghost"
+          label="사용 횟수 지우기"
           onClick={async () => {
             const ok = await confirm({ title: '사용 횟수를 지울까요?', target: '이 브라우저의 단축키·팔레트 사용 횟수', impact: ['모든 항목의 횟수가 0 이 됨', '되돌릴 수 없음'], confirmLabel: '지우기', danger: true });
             if (!ok) return;
             resetUsage();
             setUsage(readUsage());
           }}
-        >
-          사용 횟수 지우기
-        </button>
+        />
       )}
     </section>
   );
@@ -477,7 +519,7 @@ function ShortcutUsageTable({ shortcuts }) {
 // 오늘·최근 7일 아래에 골라서 펼치는 항목. filtered: 프로젝트·기간 필터를 따름 (허브 대화는 기간만)
 const OPTIONAL_SECTIONS = [
   { id: 'breakdown', label: '항목별', filtered: true },
-  { id: 'verification', label: 'Codex 검증 효과', filtered: true },
+  { id: 'verification', label: '검증 효과', filtered: true },
   { id: 'checklist', label: '체크리스트', filtered: true },
   { id: 'hub', label: '허브 대화', filtered: true },
   { id: 'shortcuts', label: '단축키 사용' },
@@ -513,21 +555,29 @@ export function StatsPage({ sessions, categories = [], shortcuts = {}, onCreated
       <div className="stats-picker" role="group" aria-label="더 볼 항목">
         <span className="form-hint">더 보기</span>
         {OPTIONAL_SECTIONS.map((item) => (
-          <button key={item.id} type="button" aria-pressed={shown.has(item.id)} onClick={() => toggleSection(item.id)}>{item.label}</button>
+          <ToggleButton key={item.id} size="sm" label={item.label} isPressed={shown.has(item.id)} onPressedChange={() => toggleSection(item.id)} />
         ))}
       </div>
       {needsFilter && (
         <div className="stats-filters" role="group" aria-label="통계 범위">
-          <select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)} aria-label="통계 프로젝트">
-            <option value="">모든 프로젝트</option>
-            {projectChoices.map((project) => <option key={project} value={project} title={project}>{folderName(project)}</option>)}
-          </select>
-          <select value={periodDays} onChange={(event) => setPeriodDays(Number(event.target.value))} aria-label="통계 기간" title="작업을 만든 날짜 기준">
-            <option value={0}>전체 기간</option>
-            <option value={7}>최근 7일</option>
-            <option value={30}>최근 30일</option>
-          </select>
-          {filtered && <button type="button" className="link-button" onClick={() => { setProjectFilter(''); setPeriodDays(0); }}>필터 초기화</button>}
+          <Selector
+            size="sm"
+            label="통계 프로젝트"
+            isLabelHidden
+            options={[{ value: '', label: '모든 프로젝트' }, ...projectChoices.map((project) => ({ value: project, label: folderName(project), description: project }))]}
+            value={projectFilter}
+            onChange={setProjectFilter}
+          />
+          <Selector
+            size="sm"
+            label="통계 기간"
+            isLabelHidden
+            title="작업을 만든 날짜 기준"
+            options={[{ value: '0', label: '전체 기간' }, { value: '7', label: '최근 7일' }, { value: '30', label: '최근 30일' }]}
+            value={String(periodDays)}
+            onChange={(value) => setPeriodDays(Number(value))}
+          />
+          {filtered && <Button size="sm" variant="ghost" label="필터 초기화" onClick={() => { setProjectFilter(''); setPeriodDays(0); }} />}
           {filtered && tasks.length === 0 && <span className="form-hint" role="status">해당 조건의 작업이 없습니다</span>}
         </div>
       )}
@@ -548,7 +598,7 @@ export const UI_ZOOM_CHOICES = [0.9, 1, 1.1, 1.25];
 
 // 실행 설정(동시 실행 한도 등)·화면 설정·내 프롬프트 관리
 // uiZoom·onUiZoomChange: 화면 배율, uiDensity·onUiDensityChange: 글 양(간결/자세히),
-// uiTheme·onUiThemeChange: 화면 테마(미드나이트/클래식), uiSpacing·onUiSpacingChange: 화면 밀도(촘촘/보통/편안) (App 이 보관·적용)
+// uiTheme·onUiThemeChange: 화면 테마(Astryx/미드나이트/클래식), uiSpacing·onUiSpacingChange: 화면 밀도(촘촘/보통/편안) (App 이 보관·적용)
 export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoomChange: setUiZoom, uiDensity, onUiDensityChange: setUiDensity, uiTheme, onUiThemeChange: setUiTheme, uiSpacing, onUiSpacingChange: setUiSpacing }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [notifySound, setNotifySound] = useStoredState('notifySound', false);
@@ -566,33 +616,49 @@ export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoo
   return (
     <div className="stats-page">
       <TitleRow>설정</TitleRow>
-      {errorMessage && <p className="error-inline" role="alert">{errorMessage}</p>}
+      {errorMessage && <Banner status="error" role="alert" title={errorMessage} />}
 
       <section className="stats-section">
         <h3>화면</h3>
         <SettingRow name="화면 크기" hint="화면 전체 배율">
-          <select value={uiZoom} onChange={(event) => setUiZoom(Number(event.target.value))}>
-            {UI_ZOOM_CHOICES.map((zoom) => <option key={zoom} value={zoom}>{Math.round(zoom * 100)}%{zoom === 1 ? ' (기본)' : ''}</option>)}
-          </select>
+          <Selector
+            label="화면 크기"
+            isLabelHidden
+            width="100%"
+            options={UI_ZOOM_CHOICES.map((zoom) => ({ value: String(zoom), label: `${Math.round(zoom * 100)}%${zoom === 1 ? ' (기본)' : ''}` }))}
+            value={String(uiZoom)}
+            onChange={(value) => setUiZoom(Number(value))}
+          />
         </SettingRow>
         <SettingRow name="글 양" hint="간결: 보조 설명·빈 화면 안내를 숨김 / 자세히: 모두 표시">
-          <select value={uiDensity} onChange={(event) => setUiDensity(event.target.value)}>
-            <option value="compact">간결 (기본)</option>
-            <option value="detailed">자세히</option>
-          </select>
+          <Selector
+            label="글 양"
+            isLabelHidden
+            width="100%"
+            options={[{ value: 'compact', label: '간결 (기본)' }, { value: 'detailed', label: '자세히' }]}
+            value={uiDensity}
+            onChange={setUiDensity}
+          />
         </SettingRow>
-        <SettingRow name="화면 테마" hint="미드나이트: 테두리 대신 표면 밝기와 그림자로 영역 구분 / 클래식: 이전 색">
-          <select value={uiTheme} onChange={(event) => setUiTheme(event.target.value)}>
-            <option value="midnight">미드나이트 (기본)</option>
-            <option value="classic">클래식</option>
-          </select>
+        <SettingRow name="화면 테마" hint="Astryx: Astryx 디자인 시스템 neutral 다크 색 / 미드나이트: 이전 기본, 표면 밝기와 그림자로 영역 구분 / 클래식: 그 이전 색">
+          <Selector
+            label="화면 테마"
+            isLabelHidden
+            width="100%"
+            options={[{ value: 'astryx', label: 'Astryx (기본)' }, { value: 'midnight', label: '미드나이트' }, { value: 'classic', label: '클래식' }]}
+            value={uiTheme}
+            onChange={setUiTheme}
+          />
         </SettingRow>
         <SettingRow name="화면 밀도" hint="목록 행 높이·로그 간격·글자 크기를 함께 바꿈">
-          <select value={uiSpacing} onChange={(event) => setUiSpacing(event.target.value)}>
-            <option value="compact">촘촘</option>
-            <option value="normal">보통 (기본)</option>
-            <option value="comfy">편안</option>
-          </select>
+          <Selector
+            label="화면 밀도"
+            isLabelHidden
+            width="100%"
+            options={[{ value: 'compact', label: '촘촘' }, { value: 'normal', label: '보통 (기본)' }, { value: 'comfy', label: '편안' }]}
+            value={uiSpacing}
+            onChange={setUiSpacing}
+          />
         </SettingRow>
         <p className="form-hint">이 브라우저에만 저장됩니다.</p>
       </section>
@@ -600,16 +666,26 @@ export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoo
       <section className="stats-section">
         <h3>실행 설정</h3>
         <SettingRow name="동시에 실행할 작업 수" hint="한도를 넘는 새 작업은 `대기` 로 들어가 순서대로 시작. 사용량 한도를 아끼려면 1~2개 권장">
-          <select value={settings.maxConcurrent} onChange={(event) => save({ maxConcurrent: Number(event.target.value) })}>
-            {[1, 2, 3, 4, 5, 6, 8, 10].map((count) => <option key={count} value={count}>{count}개</option>)}
-          </select>
+          <Selector
+            label="동시에 실행할 작업 수"
+            isLabelHidden
+            width="100%"
+            options={[1, 2, 3, 4, 5, 6, 8, 10].map((count) => ({ value: String(count), label: `${count}개` }))}
+            value={String(settings.maxConcurrent)}
+            onChange={(value) => save({ maxConcurrent: Number(value) })}
+          />
         </SettingRow>
         <SettingToggle label="같은 프로젝트는 한 번에 하나씩 (독립 작업 공간 작업은 예외)" checked={Boolean(settings.oneTaskPerProject)} onChange={(checked) => save({ oneTaskPerProject: checked })} />
         <SettingToggle label="작업이 끝나면 소리로 알림" checked={Boolean(notifySound)} onChange={setNotifySound} />
         <SettingRow name="작업이 끝나면 자동 이동" hint="이 브라우저에만 저장" title="직접 중단한 작업과 허브 대화는 이동하지 않고, 입력 중이거나 확인 창이 떠 있으면 아무것도 하지 않습니다. 다른 작업을 보는 중이면 그대로 둡니다. 이 브라우저에만 저장">
-          <select value={autoOpenResult} onChange={(event) => setAutoOpenResult(event.target.value)}>
-            {AUTO_OPEN_RESULT_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          <Selector
+            label="작업이 끝나면 자동 이동"
+            isLabelHidden
+            width="100%"
+            options={AUTO_OPEN_RESULT_CHOICES.map(([value, label]) => ({ value, label }))}
+            value={autoOpenResult}
+            onChange={setAutoOpenResult}
+          />
         </SettingRow>
         <SettingToggle label="새 작업 제목을 AI(haiku)로 요약 (끄면 작업 내용 첫 줄을 제목으로 쓰고 호출하지 않음. 30자 이하 한 줄 요청은 켜 있어도 호출하지 않음)" checked={settings.autoTitle !== false} onChange={(checked) => save({ autoTitle: checked })} />
         <SettingToggle
@@ -625,7 +701,6 @@ export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoo
       <NotifySection settings={settings} save={save} />
       <ScheduleEditor settings={settings} save={save} />
       <RecipesEditor settings={settings} save={save} />
-      <UnityTestsSection />
       <OrphanCleanupSection />
 
       {/* 저장하면 서버가 새 분야에 id 를 붙여 돌려주므로 key 로 편집 상태를 새로 시작 */}
@@ -636,13 +711,9 @@ export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoo
         {settings.prompts.length === 0 && <p className="form-hint">새 작업 화면의 `☆ 내 프롬프트로 저장` 으로 자주 쓰는 요청을 저장할 수 있습니다.</p>}
         {settings.prompts.map((prompt) => (
           <div key={prompt.id} className="saved-prompt-row">
-            <input
-              defaultValue={prompt.title}
-              onBlur={(event) => event.target.value.trim() && event.target.value !== prompt.title && updatePrompt(prompt.id, { title: event.target.value.trim() })}
-              aria-label="프롬프트 이름"
-            />
+            <PromptTitleInput title={prompt.title} onRename={(title) => updatePrompt(prompt.id, { title })} />
             <span className="saved-prompt-preview" title={prompt.text}>{prompt.text.split('\n')[0]}</span>
-            <button className="danger-text" onClick={() => save({ prompts: settings.prompts.filter((candidate) => candidate.id !== prompt.id) })}>삭제</button>
+            <Button size="sm" variant="ghost" icon={<Icon name="trash" size={14} />} label="삭제" onClick={() => save({ prompts: settings.prompts.filter((candidate) => candidate.id !== prompt.id) })} />
           </div>
         ))}
       </section>

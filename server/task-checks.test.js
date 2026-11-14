@@ -52,7 +52,7 @@ test('untested logic: needs a test file, a check command or a passing auto check
   assert.equal(untestedLogic(['server/a.js', 'server/a.test.js'], []), null);
   assert.equal(untestedLogic(['server/a.js'], [tool('Bash {"command":"node --test server/a.test.js"}')]), null);
   assert.equal(untestedLogic(['server/a.js'], [{ ...tool('shell npm run build'), source: 'Codex 검증' }]), null);
-  assert.equal(untestedLogic(['Assets/A.cs'], [], [{ name: 'Unity 컴파일', ok: true, skipped: false }]), null);
+  assert.equal(untestedLogic(['Assets/A.cs'], [], [{ name: '테스트 명령 (npm test)', ok: true, skipped: false }]), null);
   assert.equal(untestedLogic(['docs/a.md'], []), null);
 });
 

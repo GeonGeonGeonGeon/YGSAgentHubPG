@@ -12,7 +12,7 @@ const OPTION_MAX_CHARS = 100;
 const OPTIONS_MIN = 2;
 const OPTIONS_MAX = 4;
 
-export function clarifyPrompt({ prompt, project = '', category = '', purpose = '', criteria = '', instructions = '' }) {
+export function clarifyPrompt({ prompt, project = '', category = '', purpose = '', instructions = '' }) {
   return [
     '당신은 코딩 에이전트에게 작업을 맡기기 직전에 요청을 점검하는 도우미입니다.',
     '아래 요청을 그대로 실행했을 때 결과가 크게 달라질 수 있는데, 요청·맥락만으로는 정할 수 없는 점만 골라 객관식 질문으로 만드세요.',
@@ -21,7 +21,7 @@ export function clarifyPrompt({ prompt, project = '', category = '', purpose = '
     '"알아서 판단"·"기타" 선택지는 넣지 마세요 (화면이 따로 제공).',
     '출력은 JSON 한 개만, 설명·코드펜스 없이: {"questions":[{"question":"...","options":["...","..."]}]}',
     '',
-    `<context>\n프로젝트: ${project}\n분야: ${category}\n목적: ${purpose}${criteria ? `\n완료 조건: ${criteria}` : ''}${instructions ? `\n프로젝트 지침(일부):\n${instructions.slice(0, CONTEXT_MAX_CHARS)}` : ''}\n</context>`,
+    `<context>\n프로젝트: ${project}\n분야: ${category}\n목적: ${purpose}${instructions ? `\n프로젝트 지침(일부):\n${instructions.slice(0, CONTEXT_MAX_CHARS)}` : ''}\n</context>`,
     '',
     '<request>',
     prompt.slice(0, PROMPT_MAX_CHARS),

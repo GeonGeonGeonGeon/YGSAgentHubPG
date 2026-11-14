@@ -1,10 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Kbd } from '@astryxdesign/core/Kbd';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import * as api from './api.js';
+import { Icon } from './icons.jsx';
 import { checklistProgress, completeWarning, openItems } from './checklist-model.js';
 import { STAGES, awaitsApproval, canHold, categoryPath, heldQueue, isHeld, markSubtaskWait, progressStageOf, stageLabel, stageOf, waitLabel } from '../../shared/workflow.js';
 import { TaskChecklist, hasChecklist } from './TaskChecklist.jsx';
 import { UsageDetail, useUsage, usageWarnings } from './Usage.jsx';
-import { UnityStatusDetail, useUnityStatus } from './UnityStatus.jsx';
 import { canArchive, canComplete } from './Sidebar.jsx';
 import { parseToolEvent, shortSeconds, useNow } from './panel-utils.js';
 import { STATUS_LABELS, buildQueueInfo, categoryOf, folderName, formatDuration, formatRelative, projectOf, providerLabel, useStoredState } from './util.js';
@@ -38,7 +48,7 @@ function HomeCard({ title, scope, children, onOpen, openLabel }) {
       <header className="home-card-head">
         <h3>{title}</h3>
         {scope && <span className="home-card-note">{scope}</span>}
-        {onOpen && <button type="button" className="link-button" onClick={onOpen}>{openLabel} ›</button>}
+        {onOpen && <Button size="sm" variant="ghost" label={`${openLabel} ›`} onClick={onOpen} />}
       </header>
       {children}
     </section>
@@ -56,7 +66,7 @@ function Figure({ value, label, tone, title }) {
 }
 
 // 홈: 검토·실행 현황과 현재 단계, 카드 아래 체크리스트. 목록은 App 이 실시간으로 받은 것을 쓰고 보조로 다시 조회
-export function HomePage({ sessions: initialSessions, categories, workspace, maxConcurrent, unseenIds, hubRunning, hubUnseen, onSelect, onNewTask, onOpenNextUnseen, reviewCount = 0, onOpenHub, onOpenStats, taskComposer, shortcuts = {} }) {
+export function HomePage({ sessions: initialSessions, categories, workspace, maxConcurrent, unseenIds, onSelect, onNewTask, onOpenNextUnseen, reviewCount = 0, onOpenStats, taskComposer, shortcuts = {} }) {
   const [sessions, setSessions] = useState(initialSessions);
   const [error, setError] = useState(null);
   const [refreshedAt, setRefreshedAt] = useState(null);
@@ -75,7 +85,6 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
   const activities = useRef(new Map());
   const supportRef = useRef(null);
   const usage = useUsage();
-  const unity = useUnityStatus();
 
   // App 이 받은 최신 목록이 오면 진행 중인 보조 조회 결과는 버림 (늦게 온 옛 응답이 덮지 않게)
   useEffect(() => {
@@ -196,8 +205,6 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
   const alerts = [
     ...(hold ? [`Claude ${hold.window} 사용량 ${hold.usedPercent}%라 ${new Date(hold.resetsAt).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}까지 대기 작업 시작 보류`] : []),
     ...usageWarnings(usage.usageByProvider, usage.now).map((text) => `${text} 사용`),
-    ...(unity.state === 'unreachable' || unity.state === 'error' ? [`Unity 에디터 ${unity.label}`] : []),
-    ...(unity.state === 'connected' && unity.status?.status?.unity?.compileFailed ? ['Unity 컴파일 오류'] : []),
   ];
 
   const categoryText = (session) => {
@@ -230,13 +237,21 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
     return (
       <li key={session.id} className={`ledger-item${expanded ? ' open' : ''}`}>
         <div className="ledger-row">
-          <button type="button" className="ledger-expand" aria-expanded={expanded} aria-controls={detailId} aria-label={`${session.title} 진행 체크리스트 ${expanded ? '접기' : '펼치기'}`} onClick={() => toggleDetail(session.id)}>
-            {expanded ? '▾' : '▸'}
-          </button>
+          <IconButton
+            size="sm"
+            variant="ghost"
+            className="ledger-expand"
+            icon={<Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={14} />}
+            label={`${session.title} 진행 체크리스트 ${expanded ? '접기' : '펼치기'}`}
+            aria-expanded={expanded}
+            aria-controls={detailId}
+            onClick={() => toggleDetail(session.id)}
+          />
+          {/* 행 본체는 열 격자(.ledger-main 7열, 좁으면 5열)라 raw button 유지 */}
           <button type="button" className="ledger-main" style={{ '--category-color': sessionCategoryColor(categories, session) }} title={`${session.title}\n누르면 이 작업 화면으로 이동`} onClick={() => onSelect(session.id)}>
             <StatusShape session={session} className="ledger-shape" />
             <span className="ledger-title">
-              {unseen && <span className="unseen-dot" aria-label="안 읽은 결과" />}
+              {unseen && <StatusDot className="home-unseen" variant="warning" label="안 읽은 결과" />}
               {session.title}
             </span>
             <span className="ledger-where">{categoryText(session)}</span>
@@ -252,11 +267,11 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
           <section id={detailId} className="home-detail ledger-detail" aria-label={`${session.title} 체크리스트`}>
             <h3>
               <span className="home-detail-title">진행 체크리스트</span>
-              <button type="button" className="link-button" onClick={() => onSelect(session.id)}>작업 열기 ›</button>
+              <Button size="sm" variant="ghost" label="작업 열기 ›" onClick={() => onSelect(session.id)} />
             </h3>
             {hasChecklist(session)
-              ? <TaskChecklist key={session.id} session={session} expandAll />
-              : <p className="home-empty">이 작업에는 체크리스트가 없습니다.</p>}
+              ? <TaskChecklist key={session.id} session={session} expandAll onOpenTask={onSelect} />
+              : <EmptyState className="home-empty" isCompact headingLevel={4} title="이 작업에는 체크리스트가 없습니다." />}
           </section>
         )}
       </li>
@@ -264,7 +279,7 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
   };
 
   const renderLedger = (tasks) => {
-    if (!tasks.length) return <p className="home-empty">실행 중이거나 대기 중인 작업이 없습니다.</p>;
+    if (!tasks.length) return <EmptyState className="home-empty" isCompact headingLevel={4} title="실행 중이거나 대기 중인 작업이 없습니다." />;
     const visible = showAll.active ? tasks : tasks.slice(0, LIST_LIMIT);
     return (
       <>
@@ -273,9 +288,13 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
         </div>
         <ul className="ledger-list">{visible.map(renderLedgerRow)}</ul>
         {tasks.length > LIST_LIMIT && (
-          <button type="button" className="link-button home-more" onClick={() => setShowAll((previous) => ({ ...previous, active: !previous.active }))}>
-            {showAll.active ? '접기' : `${tasks.length - LIST_LIMIT}개 더 보기`}
-          </button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="home-more"
+            label={showAll.active ? '접기' : `${tasks.length - LIST_LIMIT}개 더 보기`}
+            onClick={() => setShowAll((previous) => ({ ...previous, active: !previous.active }))}
+          />
         )}
       </>
     );
@@ -344,39 +363,38 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
   }, [deskSession?.id, deskSession?.updatedAt]);
 
   const renderDesk = () => {
-    if (!review.length) return <p className="home-empty">{filtersActive ? '선택한 조건에 맞는 작업이 없습니다. ' : ''}결과를 확인할 작업이 없습니다.</p>;
+    if (!review.length) return <EmptyState className="home-empty" isCompact headingLevel={4} title={`${filtersActive ? '선택한 조건에 맞는 작업이 없습니다. ' : ''}결과를 확인할 작업이 없습니다.`} />;
     const session = deskSession;
     const full = deskFull?.id === session.id ? deskFull : null;
     return (
       <div className="review-desk">
-        <ul className="desk-list" aria-label="검토할 작업">
+        {/* 고른 행은 aria-current. J/K 이동은 창 단축키라 행 구조와 무관하고, 스크롤만 data-desk-id(li)로 찾음 */}
+        <List className="desk-list" density="compact" aria-label="검토할 작업">
           {review.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                data-desk-id={item.id}
-                className={`desk-item${item.id === session.id ? ' selected' : ''}`}
-                style={{ '--category-color': sessionCategoryColor(categories, item) }}
-                aria-pressed={item.id === session.id}
-                onClick={() => setDeskId(item.id)}
-                onDoubleClick={() => onSelect(item.id)}
-                title={`${item.title}\n누르면 오른쪽에 결과, 두 번 누르면 작업 화면`}
-              >
-                <span className="desk-item-head">
-                  <StatusShape session={item} className="ledger-shape" />
-                  <span className="desk-item-title">{item.title}</span>
-                  {unseenIds.has(item.id) && <span className="unseen-dot" aria-label="안 읽은 결과" />}
-                </span>
+            <ListItem
+              key={item.id}
+              data-desk-id={item.id}
+              className="desk-item"
+              style={{ '--category-color': sessionCategoryColor(categories, item) }}
+              align="first-line"
+              isSelected={item.id === session.id}
+              onClick={() => setDeskId(item.id)}
+              onDoubleClick={() => onSelect(item.id)}
+              title={`${item.title}\n누르면 오른쪽에 결과, 두 번 누르면 작업 화면`}
+              startContent={<StatusShape session={item} className="ledger-shape" />}
+              label={item.title}
+              endContent={unseenIds.has(item.id) && <StatusDot variant="warning" label="안 읽은 결과" />}
+              description={(
                 <span className="desk-item-meta">
-                  {PROBLEM_STATUSES.has(item.status) && <span className={`status status-${item.status}`}>⚠ {STATUS_LABELS[item.status]}</span>}
-                  {awaitsApproval(item) && <span className="status status-waiting">승인 요청</span>}
+                  {PROBLEM_STATUSES.has(item.status) && <Badge variant={item.status === 'stopped' ? 'warning' : 'error'} icon={<Icon name="warning" size={12} />} label={STATUS_LABELS[item.status]} />}
+                  {awaitsApproval(item) && <Badge variant="warning" label="승인 요청" />}
                   <span>{categoryText(item)}</span>
                   <span>{formatRelative(item.updatedAt)}</span>
                 </span>
-              </button>
-            </li>
+              )}
+            />
           ))}
-        </ul>
+        </List>
         <section className="desk-detail" aria-label={`${session.title} 결과`}>
           <div className="desk-detail-head">
             <h4 title={session.title}>{session.title}</h4>
@@ -386,20 +404,20 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
             {[categoryText(session), providerLabel(session.provider), formatRelative(session.updatedAt), `$${(session.totalCostUsd ?? 0).toFixed(2)}`].filter(Boolean).join(' · ')}
           </p>
           <div className="desk-actions">
-            {canComplete(session) && <button type="button" className="primary-button" onClick={() => completeDesk(session)}>✓ 완료 처리 <kbd>E</kbd></button>}
-            <button type="button" onClick={() => onSelect(session.id)}>작업 열기 <kbd>Enter</kbd></button>
-            {canHold(session) && <button type="button" onClick={() => holdDesk(session)} title="검토 목록에서 빼 두고 아래 '보류한 작업' 목록에 순서대로 모읍니다">보류 <kbd>H</kbd></button>}
-            {canArchive(session) && <button type="button" onClick={() => archiveDesk(session)}>보관 <kbd>A</kbd></button>}
+            {canComplete(session) && <Button size="sm" variant="primary" icon={<Icon name="check" size={14} />} label="완료 처리" endContent={<Kbd keys="e" />} onClick={() => completeDesk(session)} />}
+            <Button size="sm" label="작업 열기" endContent={<Kbd keys="enter" />} onClick={() => onSelect(session.id)} />
+            {canHold(session) && <Button size="sm" label="보류" tooltip="검토 목록에서 빼 두고 아래 '보류한 작업' 목록에 순서대로 모읍니다" endContent={<Kbd keys="h" />} onClick={() => holdDesk(session)} />}
+            {canArchive(session) && <Button size="sm" label="보관" endContent={<Kbd keys="a" />} onClick={() => archiveDesk(session)} />}
             <span className="desk-nav">
-              <button type="button" onClick={() => pickDesk(-1)} disabled={deskIndex <= 0} aria-label="이전 작업">↑ <kbd>K</kbd></button>
-              <button type="button" onClick={() => pickDesk(1)} disabled={deskIndex >= review.length - 1} aria-label="다음 작업">↓ <kbd>J</kbd></button>
+              <Button size="sm" label="이전 작업" icon={<Icon name="arrowUp" size={14} />} isDisabled={deskIndex <= 0} onClick={() => pickDesk(-1)}><Kbd keys="k" /></Button>
+              <Button size="sm" label="다음 작업" icon={<Icon name="arrowDown" size={14} />} isDisabled={deskIndex >= review.length - 1} onClick={() => pickDesk(1)}><Kbd keys="j" /></Button>
             </span>
           </div>
           {awaitsApproval(session) && <p className="form-hint">도구 승인 요청을 기다리는 중입니다. 작업 화면에서 허용·거부하세요.</p>}
           {!full
-            ? <p className="form-hint" role="status">결과 불러오는 중…</p>
+            ? <p className="form-hint home-loading" role="status"><Spinner size="sm" shade="subtle" aria-hidden />결과 불러오는 중…</p>
             : full.loadError
-              ? <p className="error-inline" role="alert">결과를 불러오지 못했습니다: {full.loadError}</p>
+              ? <Banner status="error" role="alert" title="결과를 불러오지 못했습니다" description={full.loadError} />
               : <SummaryCard key={session.id} session={full} logEvents={full.events ?? []} onOpenDiff={() => onSelect(session.id)} onNotify={setNotice} />}
         </section>
       </div>
@@ -412,37 +430,51 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
         <div>
           <h2>홈{workspace && <span className="home-scope"> · {folderName(workspace)}</span>}</h2>
           {error ? (
-            <p className="form-hint home-sync-error" role="alert">
-              ⚠ 목록 갱신 실패: {error}{refreshedAt ? ` (마지막 성공 ${new Date(refreshedAt).toLocaleTimeString()})` : ''}
-              {' '}<button type="button" className="link-button" onClick={() => loadRef.current?.()}>다시 시도</button>
-            </p>
+            <Banner
+              className="home-sync-error"
+              status="error"
+              role="alert"
+              title="목록 갱신 실패"
+              description={`${error}${refreshedAt ? ` (마지막 성공 ${new Date(refreshedAt).toLocaleTimeString()})` : ''}`}
+              endContent={<Button size="sm" label="다시 시도" onClick={() => loadRef.current?.()} />}
+            />
           ) : (
             <p className="form-hint" title="실시간으로 갱신되며 놓친 변경은 주기적으로 다시 받습니다">
               {refreshedAt ? `갱신 ${new Date(refreshedAt).toLocaleTimeString()}` : '불러오는 중…'}
             </p>
           )}
         </div>
+        {/* Alt 키 힌트(ui2.jsx)는 title 대신 data-shortcut 으로 단축키를 찾음 */}
         <div className="home-quick-actions">
-          <button type="button" className="primary-button" onClick={onNewTask} title={shortcuts.new}>+ 새 작업</button>
-          <button type="button" onClick={onOpenNextUnseen} disabled={!reviewCount} title={`${shortcuts.unseen ? `${shortcuts.unseen} · ` : ''}전체 프로젝트 기준, 허브 관리 대화 제외`}>다음 검토 필요 작업{reviewCount ? ` (${reviewCount})` : ''} · 전체 프로젝트</button>
-          <button type="button" onClick={onOpenHub} title={shortcuts.hub}>
-            ⚙ 허브 대화{hubRunning ? ' · 응답 중' : hubUnseen ? ' · 새 답변' : ''}
-          </button>
-          <button type="button" onClick={() => setComposerOpen(!composerOpen)} aria-expanded={composerOpen} title="입력 내용은 접어도 유지됩니다">
-            {composerOpen ? '요청 입력 접기 ▴' : '요청 입력 펼치기 ▾'}
-          </button>
+          <Button variant="primary" icon={<Icon name="plus" size={16} />} label="새 작업" tooltip={shortcuts.new} data-shortcut={shortcuts.new} onClick={onNewTask} />
+          <Button
+            label={`다음 검토 필요 작업${reviewCount ? ` (${reviewCount})` : ''} · 전체 프로젝트`}
+            tooltip={`${shortcuts.unseen ? `${shortcuts.unseen} · ` : ''}전체 프로젝트 기준`}
+            data-shortcut={shortcuts.unseen}
+            isDisabled={!reviewCount}
+            onClick={onOpenNextUnseen}
+          />
+          <Button
+            label={composerOpen ? '요청 입력 접기 ▴' : '요청 입력 펼치기 ▾'}
+            tooltip="입력 내용은 접어도 유지됩니다"
+            aria-expanded={composerOpen}
+            onClick={() => setComposerOpen(!composerOpen)}
+          />
         </div>
       </header>
 
       {alerts.length > 0 && (
-        <div className="home-alerts" role="status">
-          <strong>⚠ 확인 필요</strong>
-          <span>{alerts.join(' · ')}</span>
-          <button type="button" className="link-button" onClick={() => supportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>연결 상태 보기 ↓</button>
-        </div>
+        <Banner
+          className="home-alerts"
+          status="warning"
+          role="status"
+          title="확인 필요"
+          description={alerts.join(' · ')}
+          endContent={<Button size="sm" variant="ghost" label="연결 상태 보기 ↓" onClick={() => supportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />}
+        />
       )}
       {notice && (
-        <p className="form-hint home-notice" role="status">⚠ {notice} <button type="button" className="link-button" onClick={() => setNotice(null)}>닫기</button></p>
+        <Banner className="home-notice" status="warning" role="status" title={notice} isDismissable dismissLabel="닫기" onDismiss={() => setNotice(null)} />
       )}
 
       <div hidden={!composerOpen}>{taskComposer}</div>
@@ -454,9 +486,16 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
             {REVIEW_FILTERS.map((filter) => {
               const value = filter.id === 'all' ? reviewTasks.length : filter.id === 'unseen' ? unseenCount : problemCount;
               return (
-                <button key={filter.id} type="button" aria-pressed={reviewFilter === filter.id} className={value ? 'has' : undefined} onClick={() => setReviewFilter(reviewFilter === filter.id ? 'all' : filter.id)}>
+                <ToggleButton
+                  key={filter.id}
+                  size="sm"
+                  className={value ? undefined : 'home-filter-zero'}
+                  label={`${filter.label} ${value}`}
+                  isPressed={reviewFilter === filter.id}
+                  onPressedChange={(pressed) => setReviewFilter(pressed ? filter.id : 'all')}
+                >
                   {filter.label} <strong>{value}</strong>
-                </button>
+                </ToggleButton>
               );
             })}
           </div>
@@ -475,9 +514,7 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
         <p className="form-hint">안 읽음: 아직 열지 않은 결과 · 실행 종료: AI 응답이 끝남 · 완료 처리: 사용자가 검토를 마침</p>
       </details>
       {open.length === 0 ? (
-        <p className="home-empty home-start-guide">
-          열린 작업이 없습니다. 위 입력칸에 요청을 적고 Enter 로 시작하세요.
-        </p>
+        <EmptyState className="home-empty home-start-guide" isCompact title="열린 작업이 없습니다." description="위 입력칸에 요청을 적고 Enter 로 시작하세요." />
       ) : (
         <>
           <section className="stats-section">
@@ -498,18 +535,20 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
         <section className="stats-section">
           <h3 title="보류한 순서대로(먼저 보류한 작업이 1번). ↑↓ 로 순서를 바꾸고, 추가 지시를 보내거나 완료 처리하면 목록에서 빠집니다">
             보류한 작업 <span className="count">{heldList.length}</span>
-            <button type="button" className="link-button desk-keys" onClick={() => onSelect(heldList[0].id)}>1번부터 이어서 하기 ›</button>
+            <Button size="sm" variant="ghost" className="desk-keys" label="1번부터 이어서 하기 ›" onClick={() => onSelect(heldList[0].id)} />
           </h3>
           <ol className="home-recent-list home-held-list" aria-label="보류한 작업 (순서대로)">
             {heldList.map((session, index) => (
               <li key={session.id}>
                 <span className="home-held-order">{index + 1}</span>
                 <StatusShape session={session} className="ledger-shape" />
-                <button type="button" className="home-held-title" title={`${session.title}\n누르면 작업 화면`} onClick={() => onSelect(session.id)}>{session.title}</button>
+                <span className="home-held-title">
+                  <Button size="sm" variant="ghost" label={session.title} tooltip={`${session.title}\n누르면 작업 화면`} onClick={() => onSelect(session.id)} />
+                </span>
                 <span className="home-task-time">{[PROBLEM_STATUSES.has(session.status) && STATUS_LABELS[session.status], categoryText(session), `${formatRelative(session.held)} 보류`].filter(Boolean).join(' · ')}</span>
-                <button type="button" className="home-held-move" disabled={index === 0} aria-label={`${session.title} 앞으로`} onClick={() => moveHeld(index, -1)}>↑</button>
-                <button type="button" className="home-held-move" disabled={index === heldList.length - 1} aria-label={`${session.title} 뒤로`} onClick={() => moveHeld(index, 1)}>↓</button>
-                <button type="button" className="link-button" onClick={() => runAction(() => api.unholdSession(session.id), '보류를 풀지 못했습니다')}>보류 해제</button>
+                <IconButton size="sm" variant="ghost" icon={<Icon name="arrowUp" size={14} />} label={`${session.title} 앞으로`} isDisabled={index === 0} onClick={() => moveHeld(index, -1)} />
+                <IconButton size="sm" variant="ghost" icon={<Icon name="arrowDown" size={14} />} label={`${session.title} 뒤로`} isDisabled={index === heldList.length - 1} onClick={() => moveHeld(index, 1)} />
+                <Button size="sm" variant="ghost" className="home-row-action" label="보류 해제" onClick={() => runAction(() => api.unholdSession(session.id), '보류를 풀지 못했습니다')} />
               </li>
             ))}
           </ol>
@@ -526,7 +565,7 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
                 <span className={`checklist-badge${item.status === 'blocked' ? ' checklist-badge-failed' : ''}`}>{item.status === 'blocked' ? '막힘' : item.status === 'in_progress' ? '진행' : '대기'}</span>
                 <span className="home-recent-title" title={`${item.label}${item.detail ? `\n${item.detail}` : ''}`}>{item.label}</span>
                 <span className="home-task-time">{session.title}{session.closed ? ' · 완료 처리됨' : ''}</span>
-                <button type="button" className="link-button" onClick={() => onSelect(session.id)}>작업 열기 ›</button>
+                <Button size="sm" variant="ghost" className="home-row-action" label="작업 열기 ›" onClick={() => onSelect(session.id)} />
               </li>
             ))}
           </ul>
@@ -542,8 +581,8 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
               <li key={session.id}>
                 <span className="home-recent-title" title={session.title}>{session.title}</span>
                 <span className="home-task-time">{formatRelative(session.updatedAt)}</span>
-                <button type="button" className="link-button" onClick={() => runAction(() => api.reopenSession(session.id), '완료 처리를 취소하지 못했습니다')}>↩ 완료 처리 취소</button>
-                <button type="button" className="link-button" onClick={() => onSelect(session.id)}>세부사항 ›</button>
+                <Button size="sm" variant="ghost" className="home-row-action" icon={<Icon name="undo" size={14} />} label="완료 처리 취소" onClick={() => runAction(() => api.reopenSession(session.id), '완료 처리를 취소하지 못했습니다')} />
+                <Button size="sm" variant="ghost" className="home-row-action" label="세부사항 ›" onClick={() => onSelect(session.id)} />
               </li>
             ))}
           </ul>
@@ -562,9 +601,6 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
           </HomeCard>
           <HomeCard title="AI 사용량">
             <UsageDetail usage={usage} />
-          </HomeCard>
-          <HomeCard title="Unity 에디터">
-            <UnityStatusDetail unity={unity} />
           </HomeCard>
         </div>
       </section>

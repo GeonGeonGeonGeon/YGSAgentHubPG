@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import * as api from './api.js';
+import { Icon } from './icons.jsx';
 import { formatRelative, useNow } from './util.js';
 
 const USAGE_POLL_INTERVAL_MS = 60_000;
@@ -66,18 +72,17 @@ function UsageSummary() {
     <div className="usage-summary">
       <span className="usage-legend" title="최근 5시간 한도 사용률 / 주간 한도 사용률">사용량 5시간/주간</span>
       <UsageText label="Claude" usage={usageByProvider.claude} now={now} />
-      <button
-        type="button"
-        className="usage-refresh-button"
+      <IconButton
+        size="sm"
+        variant="ghost"
+        icon={<Icon name="refresh" size={14} />}
+        label="Claude 사용량 갱신"
+        tooltip="Claude 사용량 갱신 (haiku 1회 호출)"
+        isLoading={refreshingClaude}
         onClick={refreshClaude}
-        disabled={refreshingClaude}
-        title="Claude 사용량 갱신 (haiku 1회 호출)"
-        aria-label="Claude 사용량 갱신"
-      >
-        {refreshingClaude ? '…' : '↻'}
-      </button>
+      />
       <UsageText label="Codex" usage={usageByProvider.codex} now={now} />
-      {errorMessage && <span className="usage-error" role="alert" title={errorMessage}>⚠ 조회 실패</span>}
+      {errorMessage && <Badge variant="error" icon={<Icon name="warning" size={12} />} label="조회 실패" title={errorMessage} role="alert" />}
     </div>
   );
 }
@@ -113,6 +118,7 @@ export function usageWarnings(usageByProvider, now) {
 
 // 사용률 막대 색: 70% 이상 노랑, 90% 이상 빨강
 const levelOf = (percent) => (percent >= 90 ? 'high' : percent >= 70 ? 'mid' : 'low');
+const BAR_VARIANT = { low: 'success', mid: 'warning', high: 'error' };
 
 // 홈 카드용 사용량 상세: AI 별 5시간·주간 사용률 막대와 리셋까지 남은 시간을 겉으로 표시
 export function UsageDetail({ usage: usageState }) {
@@ -129,9 +135,13 @@ export function UsageDetail({ usage: usageState }) {
         return (
           <div key={name} className="usage-detail-row" title={usageWindow?.resetsAt ? `리셋 ${new Date(usageWindow.resetsAt).toLocaleString()}` : undefined}>
             <span className="usage-detail-label">{name}</span>
-            <span className={`usage-meter-bar usage-detail-bar usage-meter-${percent == null ? 'none' : levelOf(percent)}`} aria-hidden="true">
-              <span style={{ width: `${percent ?? 0}%` }} />
-            </span>
+            <ProgressBar
+              label={`${label} ${name} 사용률`}
+              isLabelHidden
+              value={percent ?? 0}
+              variant={percent == null ? undefined : BAR_VARIANT[levelOf(percent)]}
+              isDisabled={percent == null}
+            />
             <span className="usage-detail-percent">{percent == null ? '-' : `${percent}%`}</span>
             <span className="usage-detail-reset">{remaining && (remaining === '리셋됨' ? remaining : `${remaining} 후 리셋`)}</span>
           </div>
@@ -144,11 +154,17 @@ export function UsageDetail({ usage: usageState }) {
       {row('Claude', usageByProvider.claude)}
       {row('Codex', usageByProvider.codex)}
       <div className="home-card-actions">
-        <button type="button" className="link-button" onClick={refreshClaude} disabled={refreshingClaude} title="haiku 1회 호출로 Claude 사용량을 다시 측정">
-          {refreshingClaude ? 'Claude 갱신 중…' : '↻ Claude 갱신'}
-        </button>
-        {errorMessage && <span className="usage-error" role="alert">⚠ {errorMessage}</span>}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Icon name="refresh" size={14} />}
+          label="Claude 갱신"
+          tooltip="haiku 1회 호출로 Claude 사용량을 다시 측정"
+          isLoading={refreshingClaude}
+          onClick={refreshClaude}
+        />
       </div>
+      {errorMessage && <Banner status="error" role="alert" title={errorMessage} />}
     </>
   );
 }

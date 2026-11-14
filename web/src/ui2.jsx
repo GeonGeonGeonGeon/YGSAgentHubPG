@@ -1,7 +1,29 @@
 // UI 디자인 시안 2차 공용 조각: 상태 모양(27 색약 안전)·분야 색(28 분야 색 띠)·완료 순간 표시(46)·Alt 키 힌트(45)
 import React, { useEffect, useRef, useState } from 'react';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { categoryPath, isHeld } from '../../shared/workflow.js';
+import { Icon } from './icons.jsx';
 import { categoryOf } from './util.js';
+
+// 아이콘 레일 단추 (App.jsx): Astryx IconButton + 오른쪽 위 표시(개수 Badge·StatusDot).
+// 선택된 화면은 secondary(채움), 나머지는 ghost. 아이콘은 Astryx 기본 세트에 없는 모양이라 허브 선형 아이콘을 씀
+export function RailButton({ icon, label, tooltip, selected = false, variant, mark = null, ...props }) {
+  return (
+    <span className="rail-item">
+      <IconButton
+        icon={<Icon name={icon} />}
+        label={label}
+        tooltip={tooltip}
+        variant={variant ?? (selected ? 'secondary' : 'ghost')}
+        aria-current={selected ? 'page' : undefined}
+        // Astryx 단추는 title 을 쓰지 않아 Alt 키 힌트(AltKeyHints)가 tooltip 의 Alt+X 를 못 찾음 → data-shortcut 으로 넘김
+        data-shortcut={tooltip?.match(COMBO_PATTERN)?.[0]}
+        {...props}
+      />
+      {mark && <span className="rail-mark">{mark}</span>}
+    </span>
+  );
+}
 
 // 상태를 색만이 아니라 모양으로도 구분: ● 실행 ◆ 확인 필요 ▲ 주의 ■ 실패 ✓ 완료 ○ 대기 ‖ 보류
 const SHAPES = {

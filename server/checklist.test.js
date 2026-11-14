@@ -52,10 +52,10 @@ test('한 답변의 연속 갱신과 항목 이름 변경', () => {
   assert.equal(result.text, '');
 });
 
-test('작업별 완료 조건·관련 파일·세부 작업·근거의 부분 갱신 및 부모 완료 방지', () => {
+test('작업별 관련 파일·세부 작업·근거의 부분 갱신 및 부모 완료 방지', () => {
   const first = readChecklistReport(report([{
     ...item('auth', 'in_progress'), label: '로그인 만료 처리 수정',
-    acceptance: '만료 시 로그인 화면으로 이동', files: ['src/auth.js'],
+    files: ['src/auth.js'],
     steps: [item('auth-1', 'done'), item('auth-2')],
   }]), [], 'claude');
   const next = readChecklistReport(report([{ id: 'auth', status: 'done', steps: [
@@ -64,7 +64,6 @@ test('작업별 완료 조건·관련 파일·세부 작업·근거의 부분 �
   assert.equal(next.items[0].status, 'in_progress');
   assert.match(next.rejects[0].reason, /세부 작업이 남아/);
   assert.equal(next.items[0].steps[0].evidence, '401 응답 분기 확인');
-  assert.equal(next.items[0].acceptance, '만료 시 로그인 화면으로 이동');
   assert.deepEqual(next.items[0].files, ['src/auth.js']);
   assert.deepEqual(checklistStepProgress(next.items), { done: 1, total: 2 });
   assert.deepEqual(checklistProgress(next.items), { done: 0, total: 1 });
@@ -95,7 +94,7 @@ test('세부 작업 막힘·재작업 반영과 오래된 완료 근거 제거',
 test('부적절한 상세 필드는 그 항목 갱신만 거부하고, 틀린 세부 작업은 세부만 건너뜀', () => {
   const previous = readChecklistReport(report([{ ...item('1'), steps: [item('1-1')] }])).items;
   for (const invalid of [
-    { id: '1', acceptance: {} }, { id: '1', evidence: 'x'.repeat(1001) },
+    { id: '1', reason: {} }, { id: '1', evidence: 'x'.repeat(1001) },
     { id: '1', files: [null] }, { id: '1', dependsOn: 'x' },
   ]) {
     const result = readChecklistReport(report([{ ...invalid, detail: '반영되면 안 됨' }]), previous);
@@ -123,7 +122,7 @@ test('진행도: 큰 항목 기준·세부 작업 기준을 구분하고 제외�
 test('제외·선행 관계·재확인·시각·부모 다시 열기', () => {
   const now = '2026-10-27T01:00:00.000Z';
   const base = readChecklistReport(report([
-    { ...item('a', 'in_progress'), acceptance: '조건', files: ['a.js'] },
+    { ...item('a', 'in_progress'), files: ['a.js'] },
     { ...item('b'), dependsOn: ['a', 'zz'] },
     { ...item('c'), dependsOn: ['d'] }, { ...item('d'), dependsOn: ['c'] },
     { ...item('p'), steps: [item('p-1', 'done'), item('p-2', 'done')] },
@@ -137,8 +136,8 @@ test('제외·선행 관계·재확인·시각·부모 다시 열기', () => {
   const later = '2026-10-27T01:10:00.000Z';
   const done = readChecklistReport(report([{ id: 'a', status: 'done', evidence: '확인' }]), base.items, 'claude', { now: later });
   assert.equal(done.items[0].doneAt, later);
-  // 완료 뒤 완료 조건만 바뀌면 다시 확인 대상
-  const rescoped = readChecklistReport(report([{ id: 'a', acceptance: '새 조건' }]), done.items).items[0];
+  // 완료 뒤 대상 파일만 바뀌면 다시 확인 대상
+  const rescoped = readChecklistReport(report([{ id: 'a', files: ['b.js'] }]), done.items).items[0];
   assert.deepEqual([rescoped.status, rescoped.recheck, rescoped.evidence, rescoped.doneAt], ['in_progress', true, undefined, undefined]);
   // 부모를 직접 다시 열면 거부 사유, 세부를 되돌리면 다시 열림
   assert.match(readChecklistReport(report([{ id: 'p', status: 'in_progress' }]), base.items).rejects[0].reason, /세부 작업을/);

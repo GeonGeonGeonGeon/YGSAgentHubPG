@@ -14,6 +14,14 @@ test('같은 묶음 ID 는 생성 시각과 무관하게 양쪽 대화를 연결
   assert.deepEqual(groups[0].sessions, { claude, codex });
 });
 
+test('includeCurrent 면 지난 대화가 아닌 마지막 대화도 같은 묶음 ID 로 묶는다', () => {
+  const claude = session('a', 'claude', 0, { hubConversationId: 'last', retired: false });
+  const codex = session('b', 'codex', 5, { hubConversationId: 'last', retired: false });
+  const groups = groupHubConversations([claude, codex], { includeCurrent: true });
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].sessions, { claude, codex });
+});
+
 test('공통 ID 가 다른 대화는 같은 시각에도 섞이지 않는다', () => {
   assert.equal(groupHubConversations([
     session('a', 'claude', 0, { hubConversationId: 'one' }),

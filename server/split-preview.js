@@ -11,7 +11,7 @@ const TITLE_MAX_CHARS = 60;
 const TASK_PROMPT_MAX_CHARS = 4000;
 const KEY_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 
-export function splitPrompt({ prompt, project = '', category = '', purpose = '', criteria = '', instructions = '' }) {
+export function splitPrompt({ prompt, project = '', category = '', purpose = '', instructions = '' }) {
   return [
     '당신은 코딩 에이전트에게 작업을 맡기기 직전에 큰 요청을 나누는 도우미입니다.',
     `아래 요청을 각각 따로 실행·검증할 수 있는 작업 2~${SPLIT_MAX_TASKS}개로 나누세요. 요청이 이미 작업 하나로 충분하면 작업 1개만 내세요.`,
@@ -23,7 +23,7 @@ export function splitPrompt({ prompt, project = '', category = '', purpose = '',
     `- key 는 영문·숫자·-·_ 40자 이내, title 은 ${TITLE_MAX_CHARS}자 이내 한국어.`,
     '출력은 JSON 한 개만, 설명·코드펜스 없이: {"tasks":[{"key":"...","title":"...","prompt":"...","dependsOnKey":"..."}]}',
     '',
-    `<context>\n프로젝트: ${project}\n분야: ${category}\n목적: ${purpose}${criteria ? `\n완료 조건: ${criteria}` : ''}${instructions ? `\n프로젝트 지침(일부):\n${instructions.slice(0, CONTEXT_MAX_CHARS)}` : ''}\n</context>`,
+    `<context>\n프로젝트: ${project}\n분야: ${category}\n목적: ${purpose}${instructions ? `\n프로젝트 지침(일부):\n${instructions.slice(0, CONTEXT_MAX_CHARS)}` : ''}\n</context>`,
     '',
     '<request>',
     prompt.slice(0, PROMPT_MAX_CHARS),

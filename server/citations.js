@@ -1,6 +1,6 @@
 // 검증 인용 확인: Codex 지적이 가리킨 파일·줄·심볼이 실제로 있는지 허브가 직접 확인해 헛지적을 표시 (모델 호출 없음)
 // 없는 파일(폴더까지 적은 경로), 파일 길이를 넘는 줄 번호, 가리킨 파일 어디에도 없는 심볼만 문제로 셈.
-// 파일 이름만 적은 경로는 위치를 알 수 없어 확인하지 않음 (docs/guide/04-new-task.md `Claude 작업 → Codex 검증`)
+// 파일 이름만 적은 경로는 위치를 알 수 없어 확인하지 않음 (docs/guide/04-new-task.md `메인 모델 작업 → 검증 모델 검증`)
 import fs from 'node:fs';
 import path from 'node:path';
 import { findingBlocks } from '../shared/review-findings.js';

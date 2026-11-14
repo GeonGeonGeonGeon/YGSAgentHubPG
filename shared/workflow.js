@@ -1,3 +1,5 @@
+import { endsWithQuestion } from './questions.js';
+
 // 진행단계는 모두 자동 표시: 대기(시작 전·사용자 응답/결과 확인 대기) → AI 보고로 분석·계획·구현·검증. 수동 수정 없음
 export const STAGES = [
   { id: 'queued', label: '대기', hint: '시작 전이거나, 사용자의 응답·결과 확인(최종 완료 처리)을 기다림' },
@@ -111,16 +113,18 @@ export function reportHeadline(text) {
   return '';
 }
 // 작업 보고: 마지막 사용자 지시 턴의 보고(main)와 그 뒤 Codex 지적을 반영한 턴의 보고(followUps).
-// 반영 턴 보고는 지적 반영분만 담기 쉬워, 결과 요약은 사용자 지시에 대한 보고를 앞세우고 반영 보고를 덧붙임
+// 반영 요청에 reportRewrite 가 붙은 턴(2026-11-14~)은 처음 보고를 고쳐 다시 쓴 전체 보고라 그 보고가 main 을 대신함
+// (질문·오류로 끝난 답은 제외). 그 전 기록의 반영 보고는 반영분만 담아, 결과 요약은 처음 보고를 앞세우고 덧붙임
 export function taskReports(events) {
   const list = events ?? [];
   // 실행 중 끼워 넣은 메시지(injected)는 같은 지시 턴의 일부
   const start = list.findLastIndex(event => event.kind === 'user' && !event.relay && !event.injected);
-  let main = null; let inFollowUp = false; const followUps = [];
+  let main = null; let inFollowUp = false; let rewrite = false; const followUps = [];
   for (const event of list.slice(start + 1)) {
-    if (event.kind === 'user') { if (!event.injected) inFollowUp = true; continue; }
+    if (event.kind === 'user') { if (!event.injected) { inFollowUp = true; rewrite = Boolean(event.reportRewrite); } continue; }
     if (event.kind !== 'result' || event.source) continue;
-    if (!inFollowUp && !main) main = event; else followUps.push(event);
+    if (rewrite && !event.isError && !endsWithQuestion(event.text)) { main = event; followUps.length = 0; }
+    else if (!inFollowUp && !main) main = event; else followUps.push(event);
   }
   if (!main) main = followUps.shift() ?? null;
   return { main, followUps, latest: followUps.at(-1) ?? main };

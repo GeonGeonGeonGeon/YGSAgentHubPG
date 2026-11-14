@@ -1,4 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { HStack } from '@astryxdesign/core/HStack';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Link } from '@astryxdesign/core/Link';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { ToastViewport, useToast } from '@astryxdesign/core/Toast';
 import * as api from './api.js';
 import { CommandPalette } from './CommandPalette.jsx';
 import { ShortcutHelp } from './ShortcutHelp.jsx';
@@ -6,21 +14,23 @@ import { UpdateNotice } from './UpdateNotice.jsx';
 import { rankByUsage, recordUsage, usageIdOfPaletteAction } from './shortcutUsage.js';
 import { bindingIdForEvent, bindingIdOf, effectiveShortcuts } from './customShortcuts.js';
 import { focusLater, isTypingTarget, runPublishedAction, usePublishedActionList } from './sessionActions.js';
-import { HubPanes } from './HubPanes.jsx';
+import { StaleServerBanner, useServerRestart, useStaleServerCode } from './ServerRestart.jsx';
+import { groupHubConversations } from '../../shared/hub-conversations.js';
 import { NewSessionForm } from './NewSessionForm.jsx';
 import { ProjectSettingsDialog } from './ProjectSettings.jsx';
 import { SessionView, queueHoldKey, isLogAltKey } from './SessionView.jsx';
 import { Sidebar, byReviewOrder, sectionOrderIds } from './Sidebar.jsx';
 import { SettingsPage, StatsPage } from './StatsPage.jsx';
 import { HomePage } from './HomePage.jsx';
+import { AltKeyHints, RailButton } from './ui2.jsx';
 import { Icon } from './icons.jsx';
-import { AltKeyHints, StatusShape } from './ui2.jsx';
-import { UnityBatchView, UnityStatus } from './UnityStatus.jsx';
 import { FileChangeView, WorkPanel, WorkPanelCollapsed } from './WorkPanel.jsx';
 import { isReviewNeeded, isRunningNow, markSubtaskWait } from '../../shared/workflow.js';
-import { PENDING_STATUSES, STATUS_LABELS, appendEvents, checklistItemDraft, createEventSync, projectLabel, projectOf, readAutoOpenResult, requestResultView, subtaskBlockReason, subtaskPrefill, useStoredState } from './util.js';
+import { PENDING_STATUSES, STATUS_LABELS, appendEvents, createEventSync, projectLabel, projectOf, readAutoOpenResult, requestResultView, useStoredState } from './util.js';
 
 const APP_TITLE = 'YulGangProjectHub';
+// 지난 허브 관리 대화를 묶어 보이는 분야 id (server/yulgang.js HUB_LEGACY_CATEGORY 와 같게)
+const HUB_LEGACY_CATEGORY = 'hub-legacy';
 const INITIAL_VIEW = window.history.state?.agenthubView ?? null;
 // styles.css 의 --sidebar-width·--work-panel-width 기본값과 같게 유지
 const SIDEBAR_WIDTH = 330;
@@ -72,10 +82,6 @@ export default function App() {
   const [selectedSessionId, setSelectedSessionId] = useState(() => INITIAL_VIEW?.sessionId ?? null);
   const [selectedSession, setSelectedSession] = useState(null);
   const [sessionLoadError, setSessionLoadError] = useState('');
-  // 허브 관리 대화 화면에서 보고 있는 AI. null 이면 일반 화면
-  const [hubOpen, setHubOpen] = useState(() => Boolean(INITIAL_VIEW?.hub));
-  // 허브 화면에 전달하는 대화 선택 요청 (현재는 설정하는 곳이 없음)
-  const [hubFocus, setHubFocus] = useState(null);
   const [newTaskPrefill, setNewTaskPrefill] = useState(null);
   const [connected, setConnected] = useState(true);
   // 끝났지만 아직 열어보지 않은 작업. 목록 점·탭 제목 숫자로 표시
@@ -96,7 +102,6 @@ export default function App() {
   // 오른쪽 작업 패널(프로젝트를 고르면 표시)에서 고른 변경 파일. 있으면 가운데에 변경 내용·의도를 보여줌
   const [selectedFile, setSelectedFile] = useState(null);
   const [workPanelCollapsed, setWorkPanelCollapsed] = useStoredState('workPanelCollapsed', false);
-  const [, setWorkPanelTab] = useStoredState('workPanelTab', 'files');
   const [narrowScreen, setNarrowScreen] = useState(() => window.matchMedia('(max-width: 1000px)').matches);
   const [narrowPanelOpen, setNarrowPanelOpen] = useState(false);
   useEffect(() => {
@@ -130,19 +135,13 @@ export default function App() {
   const pendingSummariesRef = useRef(null);
   const selectedSyncRef = useRef(createEventSync());
   const pendingSelectedSummaryRef = useRef(null);
-  // 허브 구역별로 지금 화면에 보이는 대화 id (AI id → 세션 id)
-  const visibleHubIdsRef = useRef(new Map());
-  const setVisibleHubSession = (providerId, sessionId) => {
-    if (sessionId) visibleHubIdsRef.current.set(providerId, sessionId);
-    else visibleHubIdsRef.current.delete(providerId);
-  };
   // 목록 제목 검색창 포커스 요청 (명령 팔레트의 '목록에서 제목 필터'). 사이드바를 펼친 뒤 검색창이 그려지면 Sidebar 가 처리하고 0 으로 되돌림
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const sessionActions = usePublishedActionList();
-  // 화면 안 완료 알림. 누르면 그 작업으로 이동, 실패·중단은 닫을 때까지 남김
-  const [toasts, setToasts] = useState([]);
+  // 화면 안 완료 알림 (Astryx 토스트, DoneToasts 가 띄우는 함수를 넣어 둠). 열기로 그 작업으로 이동, 실패·중단은 닫을 때까지 남김
+  const showDoneToastRef = useRef(null);
   // 사이드바에 보이는 작업 순서 (목록의 이전·다음 작업·다음 안 읽은 결과 이동용). Sidebar 가 그릴 때마다 채움
   const sidebarOrderRef = useRef([]);
   const sidebarActiveOrderRef = useRef([]);
@@ -171,7 +170,7 @@ export default function App() {
         restoredViewCheckedRef.current = true;
         const restoredId = selectedSessionIdRef.current;
         if (restoredId && !merged.some((session) => session.id === restoredId)) {
-          window.history.replaceState({ agenthubView: { sessionId: null, hub: false, page: null } }, '');
+          window.history.replaceState({ agenthubView: { sessionId: null, page: null } }, '');
           setSelectedSessionId(null);
         }
       }
@@ -267,15 +266,13 @@ export default function App() {
     const handleVisibility = () => {
       if (document.visibilityState !== 'visible') return;
       if (selectedSessionIdRef.current) markSeen(selectedSessionIdRef.current);
-      // 허브 화면이면 각 구역이 실제로 보여주는 대화만 확인 처리
-      if (hubOpenRef.current) visibleHubIdsRef.current.forEach((sessionId) => markSeen(sessionId));
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
-  // 단축키: 팔레트 동작의 Alt 키(기본값 Alt+P 명령 팔레트, Alt+N 새 작업, Alt+H 허브, Alt+U 다음 검토 필요 작업 등 customShortcuts.js 의 DEFAULT_SHORTCUTS,
-  // 팔레트에서 바꾼 값이 있으면 그것), 고정 키: Alt+↑↓ 목록의 이전·다음 작업(허브 화면은 허브 대화), ? 단축키 도움말, 입력창에서 Esc 로 포커스 해제
+  // 단축키: 팔레트 동작의 Alt 키(기본값 Alt+P 명령 팔레트, Alt+N 새 작업, Alt+B 빌드 + 서버 재시작, Alt+U 다음 검토 필요 작업 등 customShortcuts.js 의 DEFAULT_SHORTCUTS,
+  // 팔레트에서 바꾼 값이 있으면 그것), 고정 키: Alt+↑↓ 목록의 이전·다음 작업, ? 단축키 도움말, 입력창에서 Esc 로 포커스 해제
   // 한글 입력 상태에서는 event.key 가 한글이 되므로 키 위치(event.code)로 판별
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -301,8 +298,7 @@ export default function App() {
       if ((event.code === 'ArrowUp' || event.code === 'ArrowDown') && !event.shiftKey) {
         event.preventDefault();
         const step = event.code === 'ArrowUp' ? -1 : 1;
-        // 허브 화면에서는 작업 목록 대신 허브 대화(현재 → 지난 대화)를 이동
-        const moved = runPublishedAction(step < 0 ? 'hub-conversation-newer' : 'hub-conversation-older') || moveSelectionRef.current(step);
+        const moved = moveSelectionRef.current(step);
         if (moved !== false) recordUsage('move', 'key');
         return;
       }
@@ -323,13 +319,13 @@ export default function App() {
   // 화면 이동을 브라우저 기록에 남겨 뒤로·앞으로(마우스 뒤로 버튼 포함)로 이전 화면에 돌아감
   // 뒤로 가기로 복원한 화면은 history.state 와 같아 새로 쌓이지 않음. 지워진 작업이면 새 작업 화면으로 바꿔 기록
   useEffect(() => {
-    const view = { sessionId: selectedSessionId, hub: hubOpen, page };
+    const view = { sessionId: selectedSessionId, page };
     const current = window.history.state?.agenthubView;
     if (!current) window.history.replaceState({ agenthubView: view }, '');
-    else if (current.sessionId !== view.sessionId || current.hub !== view.hub || current.page !== view.page) {
+    else if (current.sessionId !== view.sessionId || current.page !== view.page) {
       window.history.pushState({ agenthubView: view }, '');
     }
-  }, [selectedSessionId, hubOpen, page]);
+  }, [selectedSessionId, page]);
   useEffect(() => {
     const handlePopState = (event) => {
       const popped = event.state?.agenthubView;
@@ -338,7 +334,6 @@ export default function App() {
       const view = exists ? popped : { ...popped, sessionId: null };
       if (!exists) window.history.replaceState({ agenthubView: view }, '');
       setNewTaskPrefill(null);
-      setHubOpen(view.hub);
       setPage(view.page);
       setSelectedSessionId(view.sessionId);
     };
@@ -365,11 +360,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('density-compact', uiDensity === 'compact');
   }, [uiDensity]);
-  // 화면 테마(미드나이트·클래식)와 화면 밀도(촘촘·보통·편안). <html> 의 data-theme·data-ui-density 로 styles.css 토큰 값을 바꿈
-  const [uiTheme, setUiTheme] = useStoredState('uiTheme', 'midnight');
+  // 화면 테마(Astryx·미드나이트·클래식)와 화면 밀도(촘촘·보통·편안). <html> 의 data-hub-theme·data-ui-density 로 styles.css 토큰 값을 바꿈
+  // (data-theme 은 Astryx Theme 이 dark/light 로 쓰므로 허브 테마는 다른 속성)
+  // 저장 키를 예전 uiTheme 에서 hubTheme 로 바꿔, 미드나이트·클래식을 저장해 둔 사용자도 한 번은 Astryx 로 시작 (설정에서 다시 고를 수 있음)
+  const [uiTheme, setUiTheme] = useStoredState('hubTheme', 'astryx');
   const [uiSpacing, setUiSpacing] = useStoredState('uiSpacing', 'normal');
   useEffect(() => {
-    document.documentElement.dataset.theme = uiTheme;
+    document.documentElement.dataset.hubTheme = uiTheme;
   }, [uiTheme]);
   useEffect(() => {
     document.documentElement.dataset.uiDensity = uiSpacing;
@@ -400,15 +397,13 @@ export default function App() {
     const previousStatus = statusByIdRef.current.get(session.id);
     statusByIdRef.current.set(session.id, session.status);
     if (previousStatus !== 'running' || session.status === 'running') return;
-    // 허브 화면은 각 구역이 실제로 보여주는 대화만 '보고 있음' (지난 대화를 보는 중이면 현재 대화는 제외)
-    let isOnScreen = session.id === selectedSessionIdRef.current
-      || (hubOpenRef.current && [...visibleHubIdsRef.current.values()].includes(session.id));
-    // 완료 시 자동 이동 (설정). 직접 중단한 작업·허브 대화는 제외하고, 입력 중이거나 확인 창이 떠 있으면 탭 전환·스크롤·이동 모두 하지 않음
+    let isOnScreen = session.id === selectedSessionIdRef.current;
+    // 완료 시 자동 이동 (설정). 직접 중단한 작업·지난 허브 대화는 제외하고, 입력 중이거나 확인 창이 떠 있으면 탭 전환·스크롤·이동 모두 하지 않음
     // follow 는 작업을 보고 있지 않을 때 마지막으로 보던 작업으로 옮김
     const autoOpen = readAutoOpenResult();
     const userBusy = isTypingTarget(document.activeElement) || Boolean(document.querySelector('[aria-modal="true"]'));
     if (autoOpen !== 'off' && session.kind === 'single' && session.status !== 'stopped' && document.visibilityState === 'visible' && !userBusy) {
-      const canFollow = autoOpen === 'follow' && !isOnScreen && !selectedSessionIdRef.current && !hubOpenRef.current
+      const canFollow = autoOpen === 'follow' && !isOnScreen && !selectedSessionIdRef.current
         && lastWatchedIdRef.current === session.id;
       if (canFollow) {
         selectSessionRef.current(session.id);
@@ -420,8 +415,7 @@ export default function App() {
     if (!isViewing) setUnseenIds((previous) => new Set(previous).add(session.id));
     // 다른 화면을 보는 중이면 화면 안에도 알림 (탭이 숨겨져 있으면 브라우저 알림이 대신함)
     if (!isOnScreen && document.visibilityState === 'visible') {
-      const toast = { sessionId: session.id, title: session.title, status: session.status };
-      setToasts((previous) => [...previous.filter((item) => item.sessionId !== session.id), toast].slice(-4));
+      showDoneToastRef.current?.({ sessionId: session.id, title: session.title, status: session.status });
     }
     // 설정 화면에서 켠 완료 소리. 구독 시점의 값이 아니라 최신 값을 읽도록 저장소에서 직접 확인
     if (localStorage.getItem('notifySound') === 'true') playDoneSound();
@@ -440,19 +434,10 @@ export default function App() {
     };
   }
 
-  // 허브의 현재 대화는 알림 클릭 등 어떤 경로로 열어도 허브 좌우 구역에서 표시
+  // 지난 허브 대화도 일반 작업처럼 가운데 화면에서 엶 (같은 묶음의 상대 AI 기록을 합쳐 보여 줌)
   const selectSession = (sessionId) => {
-    const target = sessionSummaries.find((session) => session.id === sessionId);
     setPage(null);
     setNewTaskPrefill(null);
-    if (target?.kind === 'hub') {
-      setSelectedSessionId(null);
-      setHubOpen(true);
-      // 지난 대화는 해당 AI 구역에서 그 대화를 열어 보임
-      if (target.retired) setHubFocus({ providerId: target.provider, sessionId: target.id, nonce: Date.now() });
-      return;
-    }
-    setHubOpen(false);
     setSelectedSessionId(sessionId);
   };
   // 화면 전체가 같은 설정을 공유. 바꿀 부분만 넘기면 서버에 전체를 저장. 실패하면 예외
@@ -465,36 +450,27 @@ export default function App() {
   };
   // name: 'home'·'stats'(통계)·'settings'(설정)
   const openPage = (name) => {
-    setHubOpen(false);
     setSelectedSessionId(null);
     setPage(name);
-  };
-  // 홈 `세부사항`: 작업을 선택하고 진행 체크리스트가 바로 보이게 패널을 맞춤 (좁은 화면은 패널이 접혀 가운데에 표시)
-  const openTaskProgress = (sessionId) => {
-    setWorkPanelTab('checklist');
-    if (!narrowScreen) setWorkPanelCollapsed(false);
-    selectSession(sessionId);
   };
   const openHome = () => openPage('home');
   const openStats = () => openPage('stats');
   const openSettings = () => openPage('settings');
   const selectSessionRef = useRef(selectSession);
   selectSessionRef.current = selectSession;
-  const dismissToast = (sessionId) => setToasts((previous) => previous.filter((toast) => toast.sessionId !== sessionId));
-  const hubIds = new Set(sessionSummaries.filter((session) => session.kind === 'hub').map((session) => session.id));
   // 하위 작업이 대기·실행 중인 부모는 검토 필요가 아니라 대기로 표시 (홈·사이드바·팔레트·다음 검토 필요 작업 공통)
   const taskSummaries = markSubtaskWait(sessionSummaries);
   // 검토 필요 작업 id (`다음 검토 필요 작업` 대상): 실행 중이 아니고 완료 처리·보관 전인 실행 종료·확인 대기·실패·중단·안 읽음 작업 (사이드바 `검토 필요` 와 같은 기준)
-  // 허브 관리 대화는 제외 (새 답변은 `새 답변이 있는 허브 관리 대화 열기`)
+  // 지난 허브 관리 대화는 제외 (기록 보기만)
   // 순서는 사이드바 `검토 필요` 구역에 보이는 그대로 (승인 요청 먼저 → 최근 갱신 순, 하위 작업은 부모 아래). 고른 프로젝트 작업이 먼저, 다른 프로젝트 작업은 그 뒤
   const reviewSessions = taskSummaries
     .filter((session) => session.kind !== 'hub' && session.kind !== 'overview' && isReviewNeeded(session, unseenIds.has(session.id)))
     .sort(byReviewOrder);
   const inWorkspace = (session) => !workspace || projectOf(session) === workspace;
   const reviewTaskIds = [...sectionOrderIds(reviewSessions.filter(inWorkspace)), ...sectionOrderIds(reviewSessions.filter((session) => !inWorkspace(session)))];
-  // 브라우저 탭 상태 배지: 다른 탭에 있어도 보이게 제목·파비콘에 실행 중 작업 수와 확인할 것(검토 필요 작업 + 새 답변이 있는 허브 대화) 수
+  // 브라우저 탭 상태 배지: 다른 탭에 있어도 보이게 제목·파비콘에 실행 중 작업 수와 확인할 것(검토 필요 작업) 수
   const runningTaskCount = taskSummaries.filter((session) => session.kind === 'single' && isRunningNow(session)).length;
-  const attentionCount = reviewTaskIds.length + [...unseenIds].filter((id) => hubIds.has(id)).length;
+  const attentionCount = reviewTaskIds.length;
   useEffect(() => {
     const badge = [runningTaskCount && `▶${runningTaskCount}`, attentionCount && `확인 ${attentionCount}`].filter(Boolean).join(' · ');
     document.title = badge ? `${badge} — ${APP_TITLE}` : APP_TITLE;
@@ -506,12 +482,6 @@ export default function App() {
     const target = reviewTaskIds[(reviewTaskIds.indexOf(selectedSessionId) + 1) % reviewTaskIds.length];
     if (!target || target === selectedSessionId) return false;
     selectSession(target);
-    return true;
-  };
-  // 새 답변이 있는 허브 관리 대화(Claude·Codex)를 허브 화면으로 엶. 없으면 false
-  const openUnseenHub = () => {
-    if (![...hubIds].some((id) => unseenIds.has(id))) return false;
-    openHub();
     return true;
   };
   // 사이드바 고정 구역 순서(지금 실행 중 → 대기)상 지금 작업 다음(step=1)·이전(step=-1)의 실행 중·대기 작업 (검증·수정 턴, 준비 중 포함. 확인 대기·끝난 작업 제외). 끝에서 반대쪽 끝으로 이어짐
@@ -544,14 +514,9 @@ export default function App() {
   };
   moveSelectionRef.current = moveSelection;
 
-  // 허브 화면은 Claude·Codex 대화를 좌우 구역으로 함께 표시. 각 구역이 자기 대화를 불러옴
-  const openHub = () => {
-    setSelectedSessionId(null);
-    setPage(null);
-    setHubOpen(true);
-  };
-  const hubOpenRef = useRef(false);
-  hubOpenRef.current = hubOpen;
+  // 빌드 + 서버 재시작 (왼쪽 아이콘 줄·Alt+B·팔레트)과 `재시작해야 적용` 배너. 실행 중인 작업이 시작·끝날 때마다 바뀐 서버 코드를 다시 확인
+  const serverRestart = useServerRestart();
+  const staleServerCode = useStaleServerCode(sessionSummaries.filter((session) => session.status === 'running').map((session) => session.id).sort().join(','));
   const handleCreated = (session) => {
     statusByIdRef.current.set(session.id, session.status);
     setSessionSummaries((previous) => upsert(previous, session));
@@ -561,7 +526,6 @@ export default function App() {
     api.fetchSettings().then((loaded) => setSettings({ ...EMPTY_SETTINGS, ...loaded })).catch(() => {});
   };
   const copyToNewTask = (prefill) => {
-    setHubOpen(false);
     setPage(null);
     setSelectedSessionId(null);
     setNewTaskPrefill({ ...prefill, nonce: Date.now() });
@@ -579,38 +543,32 @@ export default function App() {
   }[notifyPermission];
   const setQueuedMessage = (sessionId, message) => setQueuedMessages(({ [sessionId]: previous, ...rest }) => (message ? { ...rest, [sessionId]: message } : rest));
 
-  // 허브 대화와 이전 종합 질의 기록은 목록에서 제외
-  const topLevelSessions = taskSummaries.filter((session) => session.kind !== 'hub' && session.kind !== 'overview');
+  // 지난 허브 관리 대화(Claude·Codex 짝)는 묶음마다 한 항목으로 AgentHubPG 프로젝트의 `허브 / 지난 허브 대화` 분류에 넣음
+  // (2026-11-13 허브 관리 대화 화면을 없애 모두 기록 보기만. 과거 기록으로 보이게 closed 로 표시, 상대 AI 기록은 열 때 합쳐 보여 줌)
+  const legacyHub = useMemo(() => {
+    const entries = [];
+    const peerById = new Map();
+    for (const group of groupHubConversations(sessionSummaries.filter((session) => session.kind === 'hub'), { includeCurrent: true })) {
+      const main = group.sessions.claude ?? group.sessions.codex;
+      const peer = main === group.sessions.claude ? group.sessions.codex : null;
+      if (!main) continue;
+      entries.push({ ...main, category: HUB_LEGACY_CATEGORY, closed: true });
+      if (peer) peerById.set(main.id, peer);
+    }
+    return { entries, peerById };
+  }, [sessionSummaries]);
+  // 이전 종합 질의 기록은 목록에서 제외
+  const topLevelSessions = [...taskSummaries.filter((session) => session.kind !== 'hub' && session.kind !== 'overview'), ...legacyHub.entries];
 
   const closeFile = () => setSelectedFile(null);
-  // 작업을 고르거나 프로젝트를 고르면 오른쪽 작업 패널을 띄움 (허브·통계·설정 화면, 허브 대화 세션 제외)
+  // 작업을 고르거나 프로젝트를 고르면 오른쪽 작업 패널을 띄움 (통계·설정 화면, 지난 허브 대화 제외)
   const selectedTask = selectedSession && selectedSession.id === selectedSessionId
     && selectedSession.kind !== 'hub' && selectedSession.kind !== 'overview' ? selectedSession : null;
-  const showWorkPanel = Boolean(workspace || selectedTask) && !hubOpen && !page;
-  // 진행 체크리스트는 펼친 작업 패널에서만 보여주고, 패널을 접으면 작업 화면 안에 표시
-  const checklistInPanel = showWorkPanel && !panelCollapsed;
+  const showWorkPanel = Boolean(workspace || selectedTask) && !page;
   // 패널이 사라지면 파일 보기도 함께 닫힘
   const viewingFile = showWorkPanel ? selectedFile : null;
 
   const renderMain = () => {
-    if (hubOpen) {
-      return (
-        <HubPanes
-          providers={providers}
-          hubSessions={sessionSummaries.filter((session) => session.kind === 'hub')}
-          allSessions={sessionSummaries}
-          settings={settings}
-          saveSettings={saveSettings}
-          maxConcurrent={settings.maxConcurrent}
-          queuedMessages={queuedMessages}
-          onQueue={setQueuedMessage}
-          onSeen={markSeen}
-          onVisibleChange={setVisibleHubSession}
-          unseenIds={unseenIds}
-          focus={hubFocus}
-        />
-      );
-    }
     if (selectedSessionId) {
       if (sessionLoadError) {
         return <LoadProblem message={`작업을 불러오지 못했습니다: ${sessionLoadError}`} onRetry={() => loadSelectedSession(selectedSessionId)} />;
@@ -626,7 +584,6 @@ export default function App() {
               file={viewingFile}
               onClose={closeFile}
               onSelectSession={selectSession}
-              onOpenHub={openHub}
             />
           )}
           <div className="main-pane" hidden={Boolean(viewingFile)}>
@@ -636,14 +593,13 @@ export default function App() {
               allSessions={sessionSummaries}
               categories={settings.categories}
               maxConcurrent={settings.maxConcurrent}
-              showChecklist={!checklistInPanel}
-              peerSession={selectedSession.kind === 'hub' && !selectedSession.retired
-                ? sessionSummaries.find((session) => session.kind === 'hub' && !session.retired && session.provider !== selectedSession.provider) ?? null
-                : null}
+              providers={providers}
+              peerSession={selectedSession.kind === 'hub' ? legacyHub.peerById.get(selectedSession.id) ?? null : null}
               queuedMessage={queuedMessages[selectedSession.id] ?? null}
               onQueue={(message) => setQueuedMessage(selectedSession.id, message)}
               onSelect={selectSession}
               onCopyToNew={copyToNewTask}
+              onCreated={handleCreated}
               onDeleted={() => setSelectedSessionId(null)}
               onOpenNextUnseen={reviewTaskIds.some((id) => id !== selectedSession.id) ? openNextUnseen : null}
             />
@@ -660,13 +616,10 @@ export default function App() {
           workspace={workspace}
           maxConcurrent={settings.maxConcurrent}
           unseenIds={unseenIds}
-          hubRunning={runningHubProviders.length > 0}
-          hubUnseen={unseenHubProviders.length > 0}
-          onSelect={openTaskProgress}
+          onSelect={selectSession}
           onNewTask={() => selectSession(null)}
           onOpenNextUnseen={openNextUnseen}
           reviewCount={reviewTaskIds.length}
-          onOpenHub={openHub}
           onOpenStats={openStats}
           shortcuts={shortcuts}
         />
@@ -690,6 +643,14 @@ export default function App() {
   };
 
   const paletteProjects = [...new Set([...settings.projectPaths, ...topLevelSessions.map(projectOf)])].sort();
+  // 허브 폴더(settings.hubDir)와 같은 프로젝트 (대소문자 무시)와, 허브를 뺀 맨 위 프로젝트 (사이드바 프로젝트 줄과 같은 이름순)
+  const hubProject = settings.hubDir ? paletteProjects.find((project) => project.toLowerCase() === settings.hubDir.toLowerCase()) ?? settings.hubDir : null;
+  const firstOtherProject = paletteProjects.find((project) => project !== hubProject) ?? null;
+  const startNewTaskIn = (project) => {
+    selectSession(null);
+    setWorkspace(project);
+    focusLater(() => document.querySelector('.main textarea:not([disabled])')?.focus());
+  };
   const paletteActions = [
     // 지금 보고 있는 작업 화면의 동작(완료 처리·중단·다시 시도·대기 지시·결과 복사 등)을 맨 앞에
     ...sessionActions.map((action) => ({ ...action, id: `current:${action.id}` })),
@@ -699,10 +660,12 @@ export default function App() {
     // 팔레트 여는 키도 팔레트에서 바꿀 수 있게 항목으로 둠
     { id: 'palette', label: '명령 팔레트 열기', hint: '단축키 바꾸기', run: () => setPaletteOpen(true) },
     { id: 'help', label: '단축키 도움말', hint: '키보드 단축키 목록', shortcut: '?', run: () => setHelpOpen(true) },
-    { id: 'new', label: '새 작업', run: () => selectSession(null) },
-    { id: 'hub', label: '허브 관리 대화·서버 재시작 화면 열기', hint: '허브 관리 대화 빌드 재시작', run: openHub },
+    // 둘 다 고정 프로젝트의 새 작업 입력창만 엶 (startNewTaskIn, 실행은 안 함). Alt+N = 허브를 뺀 맨 위 프로젝트 (그런 프로젝트가 없으면 동작 없음 — 허브 입력창이 열리지 않게)
+    ...(firstOtherProject ? [{ id: 'new', label: '새 작업 (허브 뺀 맨 위 프로젝트)', hint: firstOtherProject, run: () => startNewTaskIn(firstOtherProject) }] : []),
+    // id 'hub' 는 예전 허브 화면 키의 저장값(settings.shortcuts.hub)을 이어받음
+    ...(hubProject ? [{ id: 'hub', label: 'AgentHubPG 새 작업', hint: settings.hubDir, run: () => startNewTaskIn(hubProject) }] : []),
+    { id: 'restart', label: '빌드 + 서버 재시작', hint: '화면 빌드 서버 재시작 적용', run: serverRestart.start },
     { id: 'unseen', label: `다음 검토 필요 작업 열기${reviewTaskIds.length ? ` (${reviewTaskIds.length})` : ''}`, hint: '안 읽은 결과', run: openNextUnseen },
-    { id: 'unseen-hub', label: '새 답변이 있는 허브 관리 대화 열기', hint: '허브 관리 대화 안 읽은 답변', run: openUnseenHub },
     { id: 'active-next', label: '다음 진행 중 작업 열기 (실행 중·대기 작업)', run: () => openAdjacentActive(1) },
     { id: 'active-prev', label: '이전 진행 중 작업 열기 (실행 중·대기 작업)', run: () => openAdjacentActive(-1) },
     { id: 'move', label: '목록의 다음 작업 (이전은 Alt+↑)', shortcut: 'Alt+↓', run: () => moveSelection(1) },
@@ -715,7 +678,6 @@ export default function App() {
     ...(workspace
       ? [
         { id: 'project-settings', label: `프로젝트 설정 · ${projectLabel(workspace, paletteProjects)}`, hint: workspace, run: () => setProjectSettingsPath(workspace) },
-        { id: 'project:', label: '프로젝트 전환 · 모든 프로젝트', run: () => setWorkspace('') },
       ]
       : []),
     ...paletteProjects.filter((project) => project !== workspace)
@@ -734,54 +696,50 @@ export default function App() {
     return saveSettings({ shortcuts: combo ? { ...rest, [bindingId]: combo } : rest });
   };
 
-  // 허브 대화는 목록에 없으므로 진행·완료 여부를 허브 버튼과 탭에 따로 표시
-  const hubSessions = sessionSummaries.filter((session) => session.kind === 'hub');
-  const runningHubProviders = hubSessions.filter((session) => session.status === 'running').map((session) => session.provider);
-  const unseenHubProviders = hubSessions.filter((session) => unseenIds.has(session.id)).map((session) => session.provider);
-
   return (
     <div
       className={`layout ${sidebarCollapsed ? 'sidebar-is-collapsed' : ''}`}
       style={{ '--sidebar-width': `${sidebarWidth}px`, '--work-panel-width': `${workPanelWidth}px` }}
     >
-      {/* Unity 백그라운드 에디터 미리보기 (열었을 때만, body 로 포털) */}
-      <UnityBatchView />
       {/* 맨 왼쪽 아이콘 레일: 화면 이동·관리 기능. 작업 목록을 접어도 남음 */}
       <nav className="rail" aria-label="화면 이동">
-        <button className={`rail-button ${page === 'home' ? 'selected' : ''}`} onClick={openHome} title="홈: 진행 현황 장부와 검토 데스크" aria-label="홈">
-          <Icon name="home" />
-        </button>
-        <button className="rail-button rail-new" onClick={() => selectSession(null)} title={`새 작업${keyHint('new')}`} aria-label="새 작업">
-          <Icon name="plus" />
-        </button>
-        <button className="rail-button" onClick={openNextUnseen} disabled={reviewTaskIds.length === 0} title={`다음 검토 필요 작업${keyHint('unseen')} · 전체 프로젝트`} aria-label={`다음 검토 필요 작업 ${reviewTaskIds.length}개`}>
-          <Icon name="inbox" />
-          {reviewTaskIds.length > 0 && <span className="rail-badge">{reviewTaskIds.length > 99 ? '99+' : reviewTaskIds.length}</span>}
-        </button>
-        <button className={`rail-button ${hubOpen ? 'selected' : ''}`} onClick={openHub} title={`허브 관리 대화(대시보드 설정·코드 수정용)와 서버 재시작 버튼${keyHint('hub')}`} aria-label="허브 관리 대화">
-          <Icon name="hub" />
-          <HubActivity running={runningHubProviders.length > 0} unseen={unseenHubProviders.length > 0} />
-        </button>
+        <RailButton icon="home" label="홈" tooltip="홈: 진행 현황 장부와 검토 데스크" selected={page === 'home'} onClick={openHome} />
+        <RailButton icon="plus" label="새 작업" tooltip={`새 작업${keyHint('new')}`} variant="primary" onClick={() => selectSession(null)} />
+        <RailButton
+          icon="inbox"
+          label={`다음 검토 필요 작업 ${reviewTaskIds.length}개`}
+          tooltip={`다음 검토 필요 작업${keyHint('unseen')} · 전체 프로젝트`}
+          isDisabled={reviewTaskIds.length === 0}
+          onClick={openNextUnseen}
+          mark={reviewTaskIds.length > 0 && <Badge variant="warning" label={reviewTaskIds.length > 99 ? '99+' : String(reviewTaskIds.length)} />}
+        />
+        {/* 빌드 + 서버 재시작 (2026-11-13 허브 관리 대화 화면에서 옮김). 진행 상태·`재시작해야 적용` 배너는 가운데 화면 위 */}
+        <RailButton
+          icon="refresh"
+          label={serverRestart.state === 'building' ? '빌드 중' : serverRestart.state === 'restarting' ? '서버 재시작 중' : '빌드 + 서버 재시작'}
+          tooltip={`빌드 + 서버 재시작${keyHint('restart')} · 화면을 빌드하고 성공하면 서버를 다시 시작합니다. 진행 중인 작업이 있으면 먼저 확인합니다`}
+          isDisabled={serverRestart.state === 'building' || serverRestart.state === 'restarting'}
+          onClick={serverRestart.start}
+          mark={staleServerCode.files.length > 0 && <Badge variant="warning" label={String(staleServerCode.files.length)} />}
+        />
         <span className="rail-spacer" />
-        <UnityStatus />
-        <button className={`rail-button ${page === 'stats' ? 'selected' : ''}`} onClick={openStats} title="프로젝트·AI별 작업·비용 통계" aria-label="통계">
-          <Icon name="chart" />
-        </button>
-        <button
-          className={`rail-button notify-${notifyPermission}`}
+        <RailButton icon="chart" label="통계" tooltip="프로젝트·AI별 작업·비용 통계" selected={page === 'stats'} onClick={openStats} />
+        {/* 알림이 켜져 있으면 눌러도 그대로라 비활성으로 보이지 않게 둠 (차단·미지원만 비활성) */}
+        <RailButton
+          icon={notifyPermission === 'granted' ? 'bell' : 'bellOff'}
+          label={notifyTitle}
+          tooltip={notifyTitle}
+          isDisabled={notifyPermission === 'denied' || notifyPermission === 'unsupported'}
           onClick={enableNotifications}
-          disabled={notifyPermission !== 'default'}
-          title={notifyTitle}
-          aria-label={notifyTitle}
-        >
-          <Icon name={notifyPermission === 'granted' ? 'bell' : 'bellOff'} />
-        </button>
-        <button className={`rail-button ${page === 'settings' ? 'selected' : ''}`} onClick={openSettings} title="설정: 동시 실행 한도, 완료 소리, 제목 요약, 화면 테마·밀도·크기, Codex 모델 ID, 내 프롬프트" aria-label="설정">
-          <Icon name="gear" />
-        </button>
-        <button className="rail-button" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} title={`${sidebarCollapsed ? '작업 목록 펼치기' : '작업 목록 접기'}${keyHint('sidebar')}`} aria-label={sidebarCollapsed ? '작업 목록 펼치기' : '작업 목록 접기'} aria-expanded={!sidebarCollapsed}>
-          <Icon name={sidebarCollapsed ? 'chevronRight' : 'chevronLeft'} />
-        </button>
+        />
+        <RailButton icon="gear" label="설정" tooltip="설정: 동시 실행 한도, 완료 소리, 제목 요약, 화면 테마·밀도·크기, Codex 모델 ID, 내 프롬프트" selected={page === 'settings'} onClick={openSettings} />
+        <RailButton
+          icon={sidebarCollapsed ? 'chevronRight' : 'chevronLeft'}
+          label={sidebarCollapsed ? '작업 목록 펼치기' : '작업 목록 접기'}
+          tooltip={`${sidebarCollapsed ? '작업 목록 펼치기' : '작업 목록 접기'}${keyHint('sidebar')}`}
+          aria-expanded={!sidebarCollapsed}
+          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+        />
       </nav>
       {!sidebarCollapsed && (
           <aside className="sidebar" aria-label="작업 목록">
@@ -811,16 +769,29 @@ export default function App() {
       )}
       <main className="main">
         {!connected && (
-          <div className="connection-banner" role="alert">
-            서버와 연결이 끊겼습니다. 다시 연결하는 중… 작업은 서버에서 계속 실행되며, 연결되면 화면을 자동으로 다시 불러옵니다.
-          </div>
+          <Banner
+            status="warning"
+            container="section"
+            role="alert"
+            title="서버와 연결이 끊겼습니다. 다시 연결하는 중…"
+            description="작업은 서버에서 계속 실행되며, 연결되면 화면을 자동으로 다시 불러옵니다."
+          />
         )}
+        {serverRestart.status}
+        <StaleServerBanner stale={staleServerCode} onRestart={serverRestart.start} />
         {showNotifyPrompt && !notifyPromptDismissed && notifyPermission === 'default' && (
-          <div className="notify-prompt" role="status">
-            작업이 끝났습니다. 다음부터 다른 창을 보고 있어도 끝나면 알려드릴까요?
-            <button className="primary-button" onClick={enableNotifications}>알림 켜기</button>
-            <button onClick={() => { setShowNotifyPrompt(false); setNotifyPromptDismissed(true); }}>괜찮아요</button>
-          </div>
+          <Banner
+            status="info"
+            container="section"
+            role="status"
+            title="작업이 끝났습니다. 다음부터 다른 창을 보고 있어도 끝나면 알려드릴까요?"
+            endContent={(
+              <HStack gap={2}>
+                <Button label="알림 켜기" variant="primary" onClick={enableNotifications} />
+                <Button label="괜찮아요" variant="ghost" onClick={() => { setShowNotifyPrompt(false); setNotifyPromptDismissed(true); }} />
+              </HStack>
+            )}
+          />
         )}
         {renderMain()}
       </main>
@@ -834,11 +805,7 @@ export default function App() {
             session={selectedTask}
             selectedPath={viewingFile?.path ?? null}
             onSelectFile={setSelectedFile}
-            onSelectSession={selectSession}
             onCollapse={() => setPanelCollapsed(true)}
-            onMakeSubtask={selectedTask && !subtaskBlockReason(selectedTask, sessionSummaries)
-              ? (item) => copyToNewTask(subtaskPrefill(selectedTask, checklistItemDraft(item)))
-              : null}
           />
         ))}
       {paletteOpen && (
@@ -860,18 +827,9 @@ export default function App() {
       {helpOpen && <ShortcutHelp shortcuts={shortcuts} customShortcuts={customShortcuts} actions={paletteActions} onClose={() => setHelpOpen(false)} />}
       <UpdateNotice />
       <AltKeyHints />
-      {toasts.length > 0 && (
-        <div className="done-toast-stack" role="status" aria-live="polite">
-          {toasts.map((toast) => (
-            <Toast
-              key={toast.sessionId}
-              toast={toast}
-              onOpen={() => { dismissToast(toast.sessionId); selectSession(toast.sessionId); }}
-              onDismiss={() => dismissToast(toast.sessionId)}
-            />
-          ))}
-        </div>
-      )}
+      <ToastViewport position="bottomEnd" maxVisible={4}>
+        <DoneToasts showRef={showDoneToastRef} onOpen={(sessionId) => selectSessionRef.current(sessionId)} />
+      </ToastViewport>
       {projectSettingsPath && (
         <ProjectSettingsDialog
           key={projectSettingsPath}
@@ -970,43 +928,54 @@ function ResizeHandle({ label, side, width, defaultWidth, min, max, onChange }) 
 }
 
 const TOAST_HIDE_MS = 8000;
-// 완료·확인 대기는 잠시 뒤 사라지고, 실패·중단은 닫을 때까지 남음
-function Toast({ toast, onOpen, onDismiss }) {
-  const sticky = toast.status === 'failed' || toast.status === 'stopped';
-  const dismissRef = useRef(onDismiss);
-  dismissRef.current = onDismiss;
+const TOAST_DOT = { completed: 'success', failed: 'error', blocked: 'error', stopped: 'warning', waiting: 'accent' };
+// 작업 완료 알림: Astryx 토스트(오른쪽 아래, 최대 4개 보임, 같은 작업은 그 자리에서 덮어씀). ToastViewport 안에서 useToast 를 받아 App 에 넘김
+// 완료·확인 대기는 8초 뒤 사라지고(마우스·포커스가 있거나 창이 비활성이면 멈춤), 실패·중단은 닫을 때까지 남음
+// 토스트 표면이 반전색이라 안쪽은 Astryx 부품·토큰만 씀 (허브 토큰은 :root 에서 고정돼 뒤집히지 않음)
+function DoneToasts({ showRef, onOpen }) {
+  const showToast = useToast();
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
   useEffect(() => {
-    if (sticky) return undefined;
-    const timer = setTimeout(() => dismissRef.current(), TOAST_HIDE_MS);
-    return () => clearTimeout(timer);
-  }, [sticky, toast.status]);
-  // 가장자리 알림: 상태 모양 · 본문(상태·제목 두 줄까지) · 열기 · 닫기 순서로 같은 자리에 정렬
-  return (
-    <div className={`done-toast done-toast-${toast.status}`}>
-      <StatusShape session={{ status: toast.status }} className="done-toast-icon" />
-      <button className="done-toast-open" onClick={onOpen} title={`${toast.title}\n이 작업 열기`}>
-        <span className={`done-toast-status status-${toast.status}`}>{STATUS_LABELS[toast.status]}</span>
-        <span className="done-toast-title">{toast.title}</span>
-      </button>
-      <button className="done-toast-action" onClick={onOpen} tabIndex={-1} aria-hidden="true">열기</button>
-      <button className="done-toast-close" onClick={onDismiss} aria-label="알림 닫기" title="닫기">×</button>
-    </div>
-  );
+    showRef.current = ({ sessionId, title, status }) => {
+      const label = STATUS_LABELS[status] ?? status;
+      showToast({
+        uniqueID: sessionId,
+        body: `${label} · ${title}`,
+        type: status === 'failed' || status === 'blocked' ? 'error' : 'info',
+        isAutoHide: status !== 'failed' && status !== 'stopped',
+        autoHideDuration: TOAST_HIDE_MS,
+        // 제목(링크형 단추, 키보드로도)과 `열기` 모두 작업을 엶. `열기` 는 눈에 보이는 안내라 탭 순서·화면 읽기에서 빼 제목과 겹치지 않게 함
+        renderContent: ({ dismiss }) => {
+          const open = () => { dismiss(); openRef.current(sessionId); };
+          return (
+            <div className="done-toast">
+              <StatusDot variant={TOAST_DOT[status] ?? 'neutral'} label={label} />
+              <div className="done-toast-text">
+                <span className="done-toast-status">{label}</span>
+                <Link className="done-toast-title" color="primary" size="sm" display="block" maxLines={2} tooltip={`${title}\n이 작업 열기`} onClick={open}>{title}</Link>
+              </div>
+              <Button size="sm" variant="secondary" label="열기" tabIndex={-1} aria-hidden="true" onClick={open} />
+              <IconButton size="sm" variant="ghost" icon={<Icon name="close" size={14} />} label="알림 닫기" tooltip="닫기" onClick={dismiss} />
+            </div>
+          );
+        },
+      });
+    };
+    return () => { showRef.current = null; };
+  }, [showToast]);
+  return null;
 }
 
 function LoadProblem({ message, onRetry }) {
   return (
-    <div className="load-problem" role="alert">
-      <p>{message}</p>
-      <p className="form-hint">서버가 꺼져 있으면 start.bat 으로 다시 실행하세요.</p>
-      <button onClick={onRetry}>다시 시도</button>
-    </div>
+    <Banner
+      className="load-problem"
+      status="error"
+      role="alert"
+      title={message}
+      description="서버가 꺼져 있으면 start.bat 으로 다시 실행하세요."
+      endContent={<Button label="다시 시도" variant="secondary" onClick={onRetry} />}
+    />
   );
-}
-
-// 레일 허브 단추의 표시: 응답 중이면 파란 점, 끝났는데 안 읽었으면 노란 점
-function HubActivity({ running, unseen }) {
-  if (running) return <span className="rail-dot rail-dot-running" role="status" aria-label="허브 응답 중" title="응답 중" />;
-  if (unseen) return <span className="rail-dot rail-dot-unseen" role="status" aria-label="허브 새 답변" title="새 답변" />;
-  return null;
 }

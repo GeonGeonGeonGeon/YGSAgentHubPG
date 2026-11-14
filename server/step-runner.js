@@ -1,5 +1,5 @@
 // 체크리스트 단계 실행기 (작업 옵션 stepRunner, 계획 먼저와 함께): 계획을 승인하면 구현을 긴 턴 하나로 돌리지 않고
-// 체크리스트 항목마다 짧은 턴을 따로 실행. 항목마다 허브 자동 확인(Unity 컴파일·테스트 명령, runAutoChecks)을 통과해야 다음 항목으로 넘어가고,
+// 체크리스트 항목마다 짧은 턴을 따로 실행. 항목마다 허브 자동 확인(테스트 명령, runAutoChecks)을 통과해야 다음 항목으로 넘어가고,
 // 확인 통과와 별개로 AI 가 그 항목을 done 으로 보고해야 통과. 진행도 = 통과한 항목 수 (session.stepRun)
 // 다음 항목은 단계마다 다시 고름(실행 중 추가된 항목 반영, dependsOn 선행 항목이 끝난 항목만, 이번 요청 checklistRound 항목만)
 // 모든 항목을 마치면 단계별 보고를 합쳐 평소처럼 Codex 검증. 확인 실패·질문·중단이면 그 자리에서 멈추고 사용자에게 넘김
@@ -10,10 +10,9 @@ const PLAN_APPROVED_STEP_INTRO = '계획을 승인합니다. 이번 구현은 �
 
 export function stepPrompt(item, { position, total, first }) {
   const files = item.files?.length ? ` 대상 파일: ${item.files.join(', ')}.` : '';
-  const acceptance = item.acceptance ? ` 완료 조건: ${item.acceptance}.` : '';
   return [
     first && PLAN_APPROVED_STEP_INTRO,
-    `[단계 ${position}/${total}] 이번 턴에는 체크리스트 항목 "${item.label}"(id: ${item.id}) 만 구현하세요.${acceptance}${files}`,
+    `[단계 ${position}/${total}] 이번 턴에는 체크리스트 항목 "${item.label}"(id: ${item.id}) 만 구현하세요.${files}`,
     '다른 항목은 건드리지 마세요(허브가 다음 턴에 따로 지시합니다). 끝나면 체크리스트에서 이 항목을 done 으로 보고하고 evidence 를 채운 뒤, 최종 보고는 이 항목 기준으로 짧게(## 변경 사항·## 검증 결과·## 남은 문제) 쓰세요. 허브가 이어서 컴파일·테스트 같은 완료 확인을 돌립니다.',
   ].filter(Boolean).join('\n');
 }

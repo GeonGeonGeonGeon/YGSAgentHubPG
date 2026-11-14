@@ -3,6 +3,7 @@
 // 사용자가 멈춘 작업·진행 중인 작업은 뺌. 같은 프로젝트·분야 → 같은 프로젝트·목적 → 같은 프로젝트 → 전체 순으로 표본이 충분한 범위를 씀
 import path from 'node:path';
 import { parseClaudeModel, claudeModelChoices } from '../shared/claude-models.js';
+import { normalizeRoleModels } from '../shared/role-models.js';
 
 // 범위를 넓히지 않아도 되는 표본 수, 추천 후보가 되려는 최소 표본 수
 const SCOPE_MIN_SAMPLES = 6;
@@ -18,7 +19,10 @@ function workerModelLabel(value) {
   return claudeModelChoices().find((choice) => choice.id === value)?.label ?? value;
 }
 function workerModelOf(session) {
-  const value = session.options?.models?.claude ?? '';
+  // 예전 { claude } · 새 { main: { provider, model } } 모두 읽음. 견적은 Claude 메인 모델만 셈 (Codex 메인은 'codex:' 를 붙여 따로 묶음)
+  const main = normalizeRoleModels(session.options?.models, session.provider).main;
+  if (main.provider !== 'claude') return `codex:${main.model}`;
+  const value = main.model;
   const parsed = parseClaudeModel(value);
   return parsed.modelId ? (parsed.effort ? `${parsed.modelId}:${parsed.effort}` : parsed.modelId) : parsed.effort ?? value;
 }

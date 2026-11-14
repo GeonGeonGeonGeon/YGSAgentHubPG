@@ -4,7 +4,7 @@ import * as sessions from './sessions.js';
 import { activeChildrenOf, approveAllProposals, approveProposal, beginWorktreeClose, childrenOf, endWorktreeClose, inheritFromParent, isReadOnlyTask, parseProposalBatch, rejectProposal, storeSubtaskProposals, validateParent, workspaceKey, workspaceWorktreeOf } from './subtasks.js';
 import { createScheduler, dependencyState, runBlocker } from './scheduler.js';
 
-// 테스트가 만든 세션은 끝날 때 모두 지움 (deleteSession 이 대기 중인 저장도 취소)
+// 테스트가 만든 세션은 끝날 때 모두 지움 (deleteSession 이 대기 중인 저장도 취소). 동기 assert 실패도 then 안에서 잡아야 지워짐
 function withSessions(run) {
   const created = [];
   const make = (fields = {}, { kind = 'single', cwd = 'C:/project' } = {}) => {
@@ -13,7 +13,7 @@ function withSessions(run) {
     created.push(session.id);
     return session;
   };
-  return Promise.resolve(run(make)).finally(() => {
+  return Promise.resolve().then(() => run(make)).finally(() => {
     for (const id of created) sessions.deleteSession(id);
   });
 }
@@ -58,14 +58,14 @@ test('상속은 허용 목록만: startNow·dependsOn·worktree·budgetUsd 제�
   const parent = make({
     cwd: 'C:/wt/abc', project: 'C:/project', category: 'ui', purpose: 'fix', startNow: true, dependsOn: 'x',
     worktree: { state: 'active', cwd: 'C:/wt/abc' },
-    options: { models: { claude: 'opus' }, unity: true, noMcp: true, noSubagents: true, budgetUsd: 3, isolate: true, timeLimitMinutes: 10 },
+    options: { models: { claude: 'opus' }, noMcp: true, noSubagents: true, budgetUsd: 3, isolate: true, timeLimitMinutes: 10 },
   });
   const inherited = inheritFromParent(parent);
   assert.deepEqual(inherited, {
     cwd: 'C:/wt/abc', project: 'C:/project', isolated: true, category: 'ui', purpose: 'fix',
-    models: { claude: 'opus' }, unity: true, noMcp: true, noSubagents: true,
+    models: { main: { provider: 'claude', model: 'opus' }, review: { provider: 'codex', model: '' } }, noMcp: true, noSubagents: true,
   });
-  inherited.models.claude = 'haiku';
+  inherited.models.main.model = 'haiku';
   assert.equal(parent.options.models.claude, 'opus', '부모 모델 객체를 공유하지 않음');
   // 부모 worktree 폴더에서 일하는 자식은 worktree 를 소유하지 않고 부모 것을 참조만 함
   const child = make({ parentId: parent.id, cwd: 'C:/wt/abc' });

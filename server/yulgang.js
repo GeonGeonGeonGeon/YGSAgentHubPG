@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { editsOfEvent, successfulToolEvents } from './changes.js';
 import { CODEGRAPH_TOOLS } from './codegraph.js';
 import { taskReports } from '../shared/workflow.js';
@@ -8,7 +7,6 @@ import { taskReports } from '../shared/workflow.js';
 // - 작업 분야(category): 설정 categories 로 편집. 세션에는 고정 id 만 저장해 이름을 바꾸거나 지워도 기록이 남음
 // - 작업 목적(purpose): 목적마다 Claude --agents 로 전용 서브에이전트를 붙이고 진행 순서를 지시문으로 줌
 // - 같은 분야 참고 작업: 같은 프로젝트·분야에서 완료 처리한 최상위 작업 요약을 새 작업 지시문에 붙임
-// - Unity 연동: server/unity-mcp.js (YulGangS 의 Editor/McpBridge 를 감싸는 stdio MCP)
 
 export const OTHER_CATEGORY = 'other';
 // hint: 에이전트에게 줄 코드 출발점 (작업 폴더 기준). keywords: 분야를 고르지 않았을 때 요청 글로 추정하는 단어
@@ -29,12 +27,32 @@ export const DEFAULT_CATEGORIES = [
     hint: 'YulGangS/Assets/Scripts/Share/Network (패킷 구현의 중심 경로는 아직 확정되지 않음, 먼저 찾아 보고에 적을 것). 서버 본체 소스는 이 저장소에서 확인되지 않음' },
   { id: OTHER_CATEGORY, label: '기타', keywords: '', hint: '' },
 ];
+// 허브 관리 작업(AgentHubPG 프로젝트) 분야 (2026-11-13). 분야 목록에 항상 들어 있고(지우면 다시 생김),
+// 허브 작업은 이 안에서만, 다른 프로젝트 작업은 이 밖에서만 고름 (categoriesFor). 지난 허브 대화는 화면이 'hub-legacy' 로 묶음
+export const HUB_CATEGORY_PREFIX = 'hub-';
+export const HUB_OTHER_CATEGORY = 'hub-other';
+export const HUB_LEGACY_CATEGORY = 'hub-legacy';
+export const HUB_CATEGORIES = [
+  { id: 'hub-web', label: '화면', group: '허브', keywords: '화면,web/src,jsx,css,버튼,사이드바,패널,컴포넌트,React,Astryx', hint: 'web/src' },
+  { id: 'hub-server', label: '서버', group: '허브', keywords: '서버,server,API,세션,실행,검증,shared,어댑터', hint: 'server, shared' },
+  { id: 'hub-docs', label: '문서·지도', group: '허브', keywords: '문서,README,안내서,docs,지도,maps,가이드', hint: 'README.md, docs/guide, docs/maps' },
+  { id: 'hub-scripts', label: '스크립트·설정', group: '허브', keywords: '스크립트,scripts,.bat,package.json,훅,hook,빌드,설치', hint: 'scripts, package.json, start.bat' },
+  { id: HUB_OTHER_CATEGORY, label: '기타', group: '허브', keywords: '', hint: '' },
+  { id: HUB_LEGACY_CATEGORY, label: '지난 허브 대화', group: '허브', keywords: '', hint: '' },
+];
 const CATEGORIES_MAX = 30;
 const CATEGORY_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 const short = (value, maxChars) => (typeof value === 'string' ? value.trim().slice(0, maxChars) : '');
+const isHubCategory = (id) => typeof id === 'string' && id.startsWith(HUB_CATEGORY_PREFIX);
 
-// 설정에 저장할 분야 목록. id 가 없거나 겹치면 새로 만들고, '기타' 는 항상 남김
+// 작업이 고를 수 있는 분야: 허브 작업은 허브 분야(지난 허브 대화 제외), 그 밖은 허브 분야를 뺀 목록. fallback 은 맞는 분야가 없을 때
+export function categoriesFor(categories, hub) {
+  const list = categories.filter((category) => (hub ? isHubCategory(category.id) && category.id !== HUB_LEGACY_CATEGORY : !isHubCategory(category.id)));
+  return { list, fallback: hub ? HUB_OTHER_CATEGORY : OTHER_CATEGORY };
+}
+
+// 설정에 저장할 분야 목록. id 가 없거나 겹치면 새로 만들고, '기타'·허브 분야는 항상 남김
 export function sanitizeCategories(categories) {
   const list = Array.isArray(categories) ? categories : DEFAULT_CATEGORIES;
   const seen = new Set();
@@ -45,17 +63,18 @@ export function sanitizeCategories(categories) {
     let id = CATEGORY_ID_PATTERN.test(category?.id ?? '') ? category.id : `c-${Math.random().toString(36).slice(2, 8)}`;
     while (seen.has(id)) id = `c-${Math.random().toString(36).slice(2, 8)}`;
     seen.add(id);
-    result.push({ id, label, keywords: short(category?.keywords, 300), hint: short(category?.hint, 1000), group: short(category?.group, 30), template: short(category?.template, 4000), checklistHints: short(category?.checklistHints, 1000) });
+    result.push({ id, label, keywords: short(category?.keywords, 300), hint: short(category?.hint, 1000), group: short(category?.group, 30), template: short(category?.template, 4000), checklistHints: short(category?.checklistHints, 1000), expertPrompt: short(category?.expertPrompt, 2000) });
   }
   if (!seen.has(OTHER_CATEGORY)) result.push({ ...DEFAULT_CATEGORIES.find((category) => category.id === OTHER_CATEGORY) });
+  for (const category of HUB_CATEGORIES) if (!seen.has(category.id)) result.push({ ...category, template: '', checklistHints: '', expertPrompt: '' });
   return result;
 }
 
-// 고르지 않았으면('auto') 요청 글의 단어로 추정. 가장 많이 맞은 분야, 없으면 기타
-export function resolveCategory(requested, prompt, categories) {
+// 고르지 않았으면('auto') 요청 글의 단어로 추정. 가장 많이 맞은 분야, 없으면 fallback(기타)
+export function resolveCategory(requested, prompt, categories, fallback = OTHER_CATEGORY) {
   if (requested && requested !== 'auto' && categories.some((category) => category.id === requested)) return requested;
   const lowered = prompt.toLowerCase();
-  let best = { id: OTHER_CATEGORY, score: 0 };
+  let best = { id: fallback, score: 0 };
   for (const category of categories) {
     const score = category.keywords.split(',').map((word) => word.trim().toLowerCase()).filter(Boolean)
       .reduce((sum, word) => sum + (lowered.includes(word) ? 1 : 0), 0);
@@ -81,8 +100,6 @@ export const defaultEffortForPurpose = (purpose) => DEFAULT_EFFORT_BY_PURPOSE[pu
 // ── 목적별 서브에이전트 (Claude --agents) ──
 // 조사·계획·검토 담당은 읽기 전용 도구만. 파일 수정은 메인 에이전트 하나만 맡음
 const READ_TOOLS = ['Read', 'Grep', 'Glob'];
-export const UNITY_MCP_NAME = 'yulgang_unity';
-export const UNITY_TOOLS = [`mcp__${UNITY_MCP_NAME}__unity_exec`, `mcp__${UNITY_MCP_NAME}__unity_screenshot`, `mcp__${UNITY_MCP_NAME}__unity_run`, `mcp__${UNITY_MCP_NAME}__unity_batch`];
 // 서브에이전트는 부모 모델을 상속하면 비싼 모델로 도므로 모델을 명시. 단순 정리·조사는 haiku, 나머지는 sonnet
 const SUBAGENT_DEFAULT_MODEL = 'sonnet';
 const REPORT_RULE ='보고는 필요한 사실만 2000자 이내로, 코드 전문 대신 파일:줄 위치로 가리키세요. 확인하지 못한 것은 추측이라고 표시하세요.';
@@ -91,7 +108,6 @@ const AGENTS = {
   'bug-symptom': {
     description: '버그 현상 정리. 재현 조건·기대 동작·실제 동작·관련 로그를 정리할 때 사용',
     prompt: `당신은 YulGangS(Unity 클라이언트) 버그 현상 정리 담당입니다. 사용자 요청·첨부·로그를 읽고 1) 현상 한 줄 요약 2) 재현 조건(상황·스킬·대상·타이밍) 3) 기대 동작과 실제 동작 4) 이미 확인된 사실과 미확인 사항 5) 원인 탐색 때 먼저 볼 키워드를 정리하세요. 코드는 현상 이해에 필요한 만큼만 봅니다. ${REPORT_RULE}`,
-    unity: true,
     model: 'haiku',
   },
   'bug-cause-tracer': {
@@ -105,7 +121,6 @@ const AGENTS = {
   'regression-checker': {
     description: '수정 후 회귀 확인. 바뀐 코드의 다른 호출처·같은 패턴·부작용을 점검할 때 사용',
     prompt: `당신은 YulGangS 회귀 확인 담당입니다. 이번에 바뀐 파일·함수를 읽고, 같은 함수·필드를 쓰는 다른 곳과 같은 패턴의 코드를 찾아 부작용을 점검하세요. 출력: 1) 확인한 호출처 2) 문제 가능성이 있는 곳과 이유 3) 사용자가 에디터에서 직접 확인할 시나리오. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
-    unity: true,
   },
   'impact-mapper': {
     description: '신규 기능의 연관 코드 지도. 기능 추가 때 손대야 할 코드·데이터·프리팹·패킷을 찾을 때 사용',
@@ -124,11 +139,6 @@ const AGENTS = {
     prompt: `당신은 YulGangS 코드 조사 담당입니다. 질문받은 기능의 구성 요소·데이터 흐름·주요 클래스 관계를 파악해 설명하세요. 출력: 1) 핵심 파일·클래스와 역할 2) 동작 순서 3) 데이터·설정이 오는 곳 4) 확인하지 못한 부분. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
     model: 'haiku',
   },
-  'unity-tester': {
-    description: '켜져 있는 Unity 에디터 상태 확인·기능 테스트. 콘솔 오류·씬 계층·컴포넌트 값을 보거나, 즉석 C# 으로 게임·에디터 툴에 실제 입력을 넣어 확인할 때 사용',
-    prompt: `당신은 켜져 있는 YulGangS Unity 에디터를 확인하는 담당입니다. ${UNITY_MCP_NAME} MCP 도구를 씁니다. 먼저 unity_exec action "status" 로 연결을 확인합니다. 조회는 unity_exec(console_get·scenes·get_hierarchy·get_selected·inspect·component_summary)와 unity_screenshot. 기능 확인은 unity_run 으로 즉석 C#(IEnumerator 본문)을 실행합니다: 도우미 ClickUI·PressKey·PressBinding·ClickElement 로 실제 입력을 넣고 Expect·Report 로 필요한 값만 받습니다. 게임은 코드 안에서 yield return EnterPlay() 로 플레이를 시작합니다. 실행마다 컴파일이 필요하니 한 번에 확인할 것을 묶고, 행동을 뺀 대조 실행으로 테스트가 실패할 수 있는지 확인하세요. 스크린샷은 결과가 이상할 때만 씁니다. 파일을 고치거나 데이터를 저장하는 코드는 실행하지 않습니다. 출력: 1) 실행한 코드 요지와 결과(result·reason·values) 2) 발견한 오류·이상 3) 사용자에게 요청할 조작. ${REPORT_RULE}`,
-    unityOnly: true,
-  },
 };
 
 const AGENTS_BY_PURPOSE = {
@@ -139,15 +149,52 @@ const AGENTS_BY_PURPOSE = {
   general: ['code-explorer', 'regression-checker'],
 };
 
-// --agents 에 넘길 정의. unity 면 Unity 도구를 쓰는 담당에 MCP 도구를 더하고 unity-tester 를 붙임
+// --agents 에 넘길 정의
 // codegraph: 작업 폴더에 코드그래프 색인이 붙은 실행이면 코드 조사 담당에 codegraph 도구(읽기 전용)를 더함
-export function purposeAgents(purpose, { unity = false, codegraph = false } = {}) {
-  const names = [...(AGENTS_BY_PURPOSE[purpose] ?? AGENTS_BY_PURPOSE.general), ...(unity ? ['unity-tester'] : [])];
+export function purposeAgents(purpose, { codegraph = false } = {}) {
+  const names = AGENTS_BY_PURPOSE[purpose] ?? AGENTS_BY_PURPOSE.general;
   return Object.fromEntries(names.map((name) => {
-    const { description, prompt, unity: usesUnity, unityOnly, model = SUBAGENT_DEFAULT_MODEL } = AGENTS[name];
-    const tools = unityOnly ? [...UNITY_TOOLS, 'Read'] : [...READ_TOOLS, ...(codegraph ? CODEGRAPH_TOOLS : []), ...(unity && usesUnity ? UNITY_TOOLS : [])];
+    const { description, prompt, model = SUBAGENT_DEFAULT_MODEL } = AGENTS[name];
+    const tools = [...READ_TOOLS, ...(codegraph ? CODEGRAPH_TOOLS : [])];
     return [name, { description, prompt, tools, model }];
   }));
+}
+
+// ── 분야 전문가 (소분류마다 하나, 읽기 전용) ──
+// 목적별 서브에이전트와 함께 붙음. 프롬프트는 그 분야의 설정(expertPrompt·hint·keywords·checklistHints)·분야 작업 메모·관련 지도로 만듦
+export const EXPERT_AGENT = 'domain-expert';
+const EXPERT_NOTES_MAX = 15;
+const EXPERT_NOTES_CHARS = 2000;
+
+// category: 정리된 분야 항목, label: 표시 이름(대분류 / 소분류), notes: 분야 메모 글 목록(오래된 것부터), mapNames: 관련 지도 이름
+// 설명·코드 출발점·추정 단어·점검 항목·메모·지도가 모두 비면(예: 기타) 붙이지 않음(null)
+export function expertAgent({ category, label, notes = [], mapNames = [] }, { codegraph = false } = {}) {
+  if (!category) return null;
+  const picked = [];
+  let total = 0;
+  for (const note of [...notes].reverse().slice(0, EXPERT_NOTES_MAX)) {
+    if (total + note.length > EXPERT_NOTES_CHARS) break;
+    total += note.length;
+    picked.unshift(note);
+  }
+  if (!category.expertPrompt && !category.hint && !category.keywords && !category.checklistHints && !picked.length && !mapNames.length) return null;
+  const facts = [
+    category.hint && `- 코드 출발점: ${category.hint}`,
+    category.keywords && `- 분야 단어: ${category.keywords}`,
+    category.checklistHints && `- 이 분야 점검 항목: ${category.checklistHints}`,
+    mapNames.length && `- 관련 시스템 지도(먼저 읽고, 코드와 다르면 코드를 믿을 것): ${mapNames.map((name) => `docs/maps/${name}.md`).join(', ')}`,
+    picked.length && `- 작업 메모(다른 작업이 코드로 확인한 사실):\n${picked.map((note) => `  - ${note}`).join('\n')}`,
+  ].filter(Boolean);
+  return {
+    description: `${label} 분야 전문가. 이 분야의 코드 위치·관례·함정을 조사하거나 여러 파일(3개 이상)에 걸친 변경 범위를 정할 때 사용`,
+    prompt: [
+      `당신은 이 프로젝트의 \`${label}\` 분야 전문가입니다.${category.expertPrompt ? ` ${category.expertPrompt}` : ''}`,
+      facts.length && `이 분야 자료:\n${facts.join('\n')}`,
+      `메인 에이전트의 질문에 이 분야 지식과 코드 확인으로 답하세요: 관련 파일·클래스 위치, 분야 관례, 함정, 바꾸면 영향받는 곳, 확인할 점. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    ].filter(Boolean).join('\n\n'),
+    tools: [...READ_TOOLS, ...(codegraph ? CODEGRAPH_TOOLS : [])],
+    model: SUBAGENT_DEFAULT_MODEL,
+  };
 }
 
 const WORKFLOW_BY_PURPOSE = {
@@ -169,10 +216,10 @@ const WORKFLOW_BY_PURPOSE = {
   },
 };
 
-// 목적·분야·Unity 안내를 지시문으로. subagents: 서브에이전트를 쓸 수 있는 실행(Claude, noSubagents 아님)
-// unity: false | 'mcp'(Claude, MCP 도구) | 'cli'(Codex, 셸에서 scripts/unity.js)
+// 목적·분야 안내를 지시문으로. subagents: 서브에이전트를 쓸 수 있는 실행(Claude, noSubagents 아님)
 // categoryInfo: 작업 시작 때의 분야 { label, hint }. similarText: 같은 분야 참고 작업 (similarTasksText)
-export function purposeInstructions({ purpose, categoryInfo, similarText, subagents, unity }) {
+// expert: 분야 전문가 서브에이전트를 붙였는지. expertPrompt: 서브에이전트가 없는 실행(Codex·서브에이전트 끔)에 지시문으로 줄 분야 전문가 설명
+export function purposeInstructions({ purpose, categoryInfo, similarText, subagents, expert = false, expertPrompt = '' }) {
   const parts = [];
   const workflow = WORKFLOW_BY_PURPOSE[purpose];
   const purposeLabel = PURPOSES.find((candidate) => candidate.id === purpose)?.label;
@@ -185,22 +232,37 @@ export function purposeInstructions({ purpose, categoryInfo, similarText, subage
       '## 진행 순서',
       steps,
       subagents
-        ? '괄호 안 이름은 이 실행에 준비된 서브에이전트(Task 도구)입니다. 요청이 작아 한두 파일로 원인·범위가 분명하면 그 단계는 직접 하고 서브에이전트를 생략해도 됩니다 (서브에이전트는 호출마다 별도 맥락이라 사용량이 큼). 서브에이전트는 읽기 전용이고 파일 수정은 당신이 직접 합니다.'
+        ? '괄호 안 이름은 이 실행에 준비된 서브에이전트(Task 도구)입니다.'
         : '각 단계를 직접 차례로 수행하세요.',
       workflow.report,
     ].filter(Boolean).join('\n'));
   }
-  if (unity) {
-    parts.push([
-      '## Unity 에디터 연동',
-      unity === 'mcp'
-        ?`켜져 있는 Unity 에디터를 ${UNITY_MCP_NAME} MCP 도구로 조회할 수 있습니다 (unity_exec: status·console_get·scenes·get_hierarchy·get_selected·inspect·component_summary·find_asset·search 등, unity_screenshot: game·scene 캡처). 동작 확인은 unity_run 으로 즉석 C# 을 실행해 게임·에디터 툴에 실제 키보드·마우스 입력을 넣고 결과를 판정합니다 (실행마다 컴파일, 도우미 목록은 도구 설명). 버그 상황 파악·수정 확인에 활용하세요${subagents ? ' (unity-tester 서브에이전트에 맡겨도 됨)' : ''}. 에디터가 꺼져 있으면 unity_batch start 로 화면 없는 백그라운드 에디터를 띄워 같은 도구를 쓰고, 직접 띄웠다면 다 쓴 뒤 unity_batch stop 하세요.`
-        : `켜져 있는 Unity 에디터는 셸에서 \`node "${UNITY_CLI_PATH}" status\` 처럼 조회할 수 있습니다 (두 번째 인자 action, 세 번째 인자 JSON 매개변수. 예: console_get, get_hierarchy '{"path":"Player","maxDepth":2}', screenshot '{"view":"game"}'). 동작 확인은 IEnumerator 본문 C# 을 파일로 써서 run '{"file":"코드.cs"}' 로 즉석 실행합니다 (도우미 ClickUI·PressKey·PressBinding·ClickElement·Expect·Report·EnterPlay, 목록은 server/unity-scratch.js 의 RUN_TOOL_DESCRIPTION). 에디터가 꺼져 있으면 batch-start 로 화면 없는 백그라운드 에디터를 띄워(1~3분) 같은 명령을 쓰고, 직접 띄웠다면 다 쓴 뒤 batch-stop 하세요. 샌드박스 때문에 실패하면 환경 제약으로 보고하세요.`,
-      '메뉴 실행은 못 하고, 즉석 실행으로 파일을 고치거나 데이터를 저장하지 않습니다. 에디터가 꺼져 있거나 연결이 안 되면 그 사실을 보고하고 코드 기준으로 진행하세요.',
-    ].join('\n'));
-  }
+  const expertText = subagentText({ subagents, expert, expertPrompt, label: categoryInfo?.label });
+  if (expertText) parts.push(expertText);
   if (similarText) parts.push(similarText);
   return parts.join('\n\n');
+}
+
+// 서브에이전트 사용 규칙(서브에이전트를 쓰는 실행) 또는 분야 전문가 관점(지시문만 받는 실행)
+function subagentText({ subagents, expert = false, expertPrompt = '', label }) {
+  if (subagents) {
+    return [
+      '## 서브에이전트 사용',
+      expert && `- \`${EXPERT_AGENT}\`: ${label ?? '이'} 분야 전문가(읽기 전용). 분야 코드 위치·관례·함정 조사나 여러 파일에 걸친 변경 범위 판단에 씁니다.`,
+      '- 서브에이전트(목적별 단계 담당·분야 전문가)는 고칠 파일이 3개 이상이거나 따로 조사가 필요할 때만 부르고, 그 밖에는 직접 하세요 (호출마다 별도 맥락이라 사용량이 큼).',
+      '- 서브에이전트는 모두 읽기 전용입니다. 파일 수정은 당신(메인)만 합니다.',
+    ].filter(Boolean).join('\n');
+  }
+  return expertPrompt ? `## 분야 전문가 관점 (${label ?? '이 분야'})\n${expertPrompt}` : '';
+}
+
+// 허브 관리 작업용: 목적별 서브에이전트(YulGangS 전용) 없이 분야 전문가만. 붙일 전문가가 없으면 { text: '' }
+export function expertRunOptions(guide, provider, { noSubagents = false, codegraph = false, expert = null } = {}) {
+  const subagents = provider === 'claude' && !noSubagents;
+  const label = guide.categoryInfo?.label ?? expert?.category?.label;
+  const definition = subagents && expert ? expertAgent({ ...expert, label }, { codegraph }) : null;
+  if (definition) return { text: subagentText({ subagents: true, expert: true, label }), agents: { [EXPERT_AGENT]: definition } };
+  return { text: subagents ? '' : subagentText({ subagents: false, expertPrompt: expert?.category?.expertPrompt ?? '', label }) };
 }
 
 // ── 같은 분야 참고 작업 ──
@@ -266,26 +328,18 @@ export function similarTasksText(tasks, { getFull, purposes = PURPOSES }) {
   return lines.length > 2 ? lines.join('\n') : '';
 }
 
-// ── Unity MCP 설정 ──
-const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const UNITY_MCP_PATH = path.join(SERVER_DIR, 'unity-mcp.js');
-export const UNITY_CLI_PATH = path.join(SERVER_DIR, '..', 'scripts', 'unity.js');
-// Claude --mcp-config 에 넘길 설정 (JSON 문자열로 전달)
-export function unityMcpConfig() {
-  return { mcpServers: { [UNITY_MCP_NAME]: { type: 'stdio', command: process.execPath, args: [UNITY_MCP_PATH] } } };
-}
-
-// 실행 AI 에 맞춘 작업 안내 지시문·서브에이전트·Unity MCP
-// guide: 세션의 작업 안내 { purpose, unity, categoryInfo, similarText } (작업 시작 때 만든 값을 그대로 씀)
+// 실행 AI 에 맞춘 작업 안내 지시문·서브에이전트
+// guide: 세션의 작업 안내 { purpose, categoryInfo, similarText } (작업 시작 때 만든 값을 그대로 씀)
 // codegraph: 이 실행에 코드그래프 MCP 가 붙는지 (index.js 의 taskRunOptions 와 같은 판단, 서브에이전트 도구용)
-export function guideRunOptions(guide, provider, { noSubagents = false, codegraph = false } = {}) {
+// expert: 분야 전문가 재료 { category, notes, mapNames } (expertAgent). 서브에이전트를 못 쓰는 실행(Codex 메인·서브에이전트 끔)은
+// 지시문만 받으므로 전문가 설명(expertPrompt)만 지시문에 넣음 (코드 출발점·지도·메모는 지시문·턴 요청에 이미 들어감)
+export function guideRunOptions(guide, provider, { noSubagents = false, codegraph = false, expert = null } = {}) {
   if (!guide) return { text: '' };
   const isClaude = provider === 'claude';
   const subagents = isClaude && !noSubagents;
-  const unity = guide.unity ? (isClaude ? 'mcp' : 'cli') : false;
+  const expertDefinition = subagents && expert ? expertAgent({ ...expert, label: guide.categoryInfo?.label ?? expert.category?.label }, { codegraph }) : null;
   return {
-    text: purposeInstructions({ ...guide, subagents, unity }),
-    ...(subagents && { agents: purposeAgents(guide.purpose, { unity: Boolean(unity), codegraph: isClaude && codegraph }) }),
-    ...(unity === 'mcp' && { mcpConfig: unityMcpConfig(), mcpTools: UNITY_TOOLS }),
+    text: purposeInstructions({ ...guide, subagents, expert: Boolean(expertDefinition), expertPrompt: subagents ? '' : expert?.category?.expertPrompt ?? '' }),
+    ...(subagents && { agents: { ...purposeAgents(guide.purpose, { codegraph: isClaude && codegraph }), ...(expertDefinition && { [EXPERT_AGENT]: expertDefinition }) } }),
   };
 }

@@ -1,4 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { HStack } from '@astryxdesign/core/Layout';
+import { Selector } from '@astryxdesign/core/Selector';
 import * as api from './api.js';
 import { formatDuration } from './util.js';
 
@@ -51,17 +55,33 @@ export function DiagnosticsSection({ onCreated }) {
       <h3>허브 자기 진단</h3>
       <p className="form-hint">최근 작업 기록·서버 오류를 모아 실패 유형·도구 실패·느린 작업·반복 읽기를 집계합니다. `AI 개선안 받기` 는 이 보고서를 받은 허브 관리 작업(파일 수정 없이 분석)을 만들고, 개선안은 그 작업의 하위 작업 제안으로 올라와 승인한 것만 실행됩니다.</p>
       <div className="timeline-controls">
-        <label>기간 <select value={days} onChange={(event) => setDays(Number(event.target.value))}>{DAY_CHOICES.map((value) => <option key={value} value={value}>최근 {value}일</option>)}</select></label>
-        <button type="button" disabled={busy} onClick={load}>{report ? '다시 진단' : '진단 보기'}</button>
-        <button type="button" className="primary-button" disabled={busy} onClick={analyze} title="보고서를 넣은 허브 관리 작업을 대기열에 추가하고 그 작업 화면으로 이동">AI 개선안 받기</button>
-        <button type="button" disabled={busy} onClick={startLoop} title="진단 보고서와 아이디어 백로그로 개선 하나를 골라 구현하는 허브 관리 작업을 만들고 루프를 켭니다">{loop?.active ? '자율 개선 다음 바퀴 지금 시작' : '자율 개선 루프 시작'}</button>
-        {loop?.active && <button type="button" className="link-button" disabled={busy} onClick={stopLoop}>루프 멈춤</button>}
+        <HStack gap={1.5} vAlign="center">
+          <span aria-hidden="true">기간</span>
+          <Selector
+            size="sm"
+            label="기간"
+            isLabelHidden
+            options={DAY_CHOICES.map((value) => ({ value: String(value), label: `최근 ${value}일` }))}
+            value={String(days)}
+            onChange={(value) => setDays(Number(value))}
+          />
+        </HStack>
+        <Button size="sm" label={report ? '다시 진단' : '진단 보기'} isDisabled={busy} onClick={load} />
+        <Button size="sm" variant="primary" label="AI 개선안 받기" tooltip="보고서를 넣은 허브 관리 작업을 대기열에 추가하고 그 작업 화면으로 이동" isDisabled={busy} onClick={analyze} />
+        <Button
+          size="sm"
+          label={loop?.active ? '자율 개선 다음 바퀴 지금 시작' : '자율 개선 루프 시작'}
+          tooltip="진단 보고서와 아이디어 백로그로 개선 하나를 골라 구현하는 허브 관리 작업을 만들고 루프를 켭니다"
+          isDisabled={busy}
+          onClick={startLoop}
+        />
+        {loop?.active && <Button size="sm" variant="ghost" label="루프 멈춤" isDisabled={busy} onClick={stopLoop} />}
       </div>
       <p className="form-hint">
         자율 개선 루프: AI 가 진단 → 아이디어 고르기 → 구현을 하고, 사람은 결과 <b>완료 처리</b>만 합니다. 결과를 완료 처리하면 루프가 켜져 있는 동안 다음 바퀴를 자동으로 만듭니다. 서버 변경은 재시작해야 적용됩니다.
         {loop && ` 지금: ${loop.active ? `켜짐 · ${loop.round}회차까지 만듦` : `꺼짐${loop.round ? ` · 지난 ${loop.round}회차` : ''}`}`}
       </p>
-      {errorMessage && <p className="error-inline" role="alert">{errorMessage}</p>}
+      {errorMessage && <Banner status="error" role="alert" title={errorMessage} />}
       {report && (
         <>
           <p className="timeline-summary">

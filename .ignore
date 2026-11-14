@@ -7,3 +7,5 @@ web/dist/
 workspaces/
 # 코드그래프 색인 (PC 마다 따로 만드는 데이터)
 .codegraph/
+# 외부 참고 보존본 (Astryx 문서·템플릿 약 2,700파일, docs/reference/astryx/HUB-GUIDE.md)
+docs/reference/

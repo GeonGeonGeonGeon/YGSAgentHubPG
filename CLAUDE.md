@@ -6,15 +6,15 @@
 
 - `server-core` — HTTP/WebSocket 서버(server/index.js): API 경로 표, WS 메시지, 설정 저장, 빌드·재시작
 - `session-runner` — 세션 생성·저장·대기열·claude -p / codex exec 실행·중단·자동 제목·모델 선택
-- `hub-chat` — 허브 관리 대화: Claude·Codex 좌우 구역, peer 주고받기, 자동 작업 검토, 대화 묶음
+- `hub-chat` — 허브 관리 작업(AgentHubPG 프로젝트 작업, 2026-11-13 허브 관리 대화를 대신함): 허브 분야, 대화형 작업 화면(턴 카드), 빌드 + 서버 재시작, 지난 허브 대화 보기
 - `review-changes` — 결과 검토: 변경 파일 추출(git 안 씀), 선택 커밋, 독립 작업 공간, 작업 패널·변경 보기
 - `checklist-workflow` — 실시간 미니 체크리스트, 진행단계, 분류 트리, 완료 조건·이어할 일
-- `yulgang-unity` — YulGangS 작업 분야·목적별 서브에이전트·참고 작업, Unity 에디터 연동(McpBridge·MCP·즉석 실행)
+- `yulgang-unity` — YulGangS 작업 분야·목적별 서브에이전트·참고 작업 (Unity 에디터 연동은 2026-11-13 제거)
 - `usage-cost` — Claude/Codex 사용량 한도 조회, Codex 비용 추정, 사용량 표시, 통계·설정 화면
 - `web-shell` — React 화면 뼈대: 화면 전환, API·WebSocket, 사이드바, 세션 화면, 새 작업 폼, 명령 팔레트·단축키
 
 규칙
-- 이 폴더는 git 저장소가 아니라 git diff 대신 `node scripts/map-check.js <지도이름>` 으로 지도를 마지막으로 확인한 뒤 바뀐 파일(M 수정·A 추가·D 삭제)을 본다. 지도를 읽을 때 같이 돌리고, 표시된 파일은 지도를 믿지 말고 코드로 확인한다. 이 명령은 허브 관리 대화에서도 실행할 수 있다(사전 허용).
+- 이 폴더는 git 저장소가 아니라 git diff 대신 `node scripts/map-check.js <지도이름>` 으로 지도를 마지막으로 확인한 뒤 바뀐 파일(M 수정·A 추가·D 삭제)을 본다. 지도를 읽을 때 같이 돌리고, 표시된 파일은 지도를 믿지 말고 코드로 확인한다. 이 명령은 허브 관리 작업에서도 실행할 수 있다(사전 허용).
 - 작업 때문에 구조(파일 역할·주요 함수·흐름·함정)가 바뀌면 지도를 고친 뒤 `node scripts/map-check.js --stamp <지도이름>` 으로 머리말 `verified` 날짜와 해시 기록(`docs/maps/.state.json`)을 갱신한다. 지도와 코드가 맞는 걸 확인했을 때만 stamp 한다.
 - 새 지도는 같은 형식(머리말 `description`·`verified`·`paths`, `## Entry points`·`## Files`·`## Flow`·`## Pitfalls`)으로 만들고 위 목록에 추가한다.
 - 지도는 `.claude/` 에 두지 않는다. `.claude/` 는 비대화 실행(허브 대화)에서 쓰기가 막혀 지도를 고칠 수 없다.
@@ -25,6 +25,11 @@
 - 색인 범위는 이 폴더(AgentHubPG)뿐이다. YulGangS 등 다른 프로젝트 코드는 기존처럼 Grep·Read 로 찾는다.
 - 색인은 파일 감시로 저장 약 1초 뒤 자동 반영된다. 그래도 결과가 실제 코드와 다르면 코드로 확인하고, 필요하면 `codegraph sync` 실행을 요청한다(허브 대화에서는 Codex 에게).
 - codegraph 도구가 보이지 않으면(미설치·색인 없음) Grep·Read 로 대신한다.
+
+## UI 작업 참고 (Astryx 보존본)
+
+- 화면(`web/src`)의 새 화면·배치·스타일 작업이면 `docs/reference/astryx/HUB-GUIDE.md` 의 2-1·3·4장을 먼저 읽는다. 허브 화면은 Astryx 로 전면 이식 중이다(2026-11-11, React 19·Astryx 0.7.13 설치, 진행 상황은 같은 문서 7장). 새 화면·부품은 Astryx 부품(`node_modules/@astryxdesign/core` 문서, `npm run astryx -- component <Name> --dense`)으로 만들고, 아직 옮기지 않은 화면은 허브 토큰(`web/src/styles.css` `:root`, Astryx 토큰에 연결됨)과 3장 `디자인 시스템` 규칙을 따른다. 허브 CSS 는 legacy 층(`web/src/legacy.css`)에 넣는다 — 층 없는 CSS 는 Astryx 부품을 덮어쓴다. legacy CSS 에 맨 요소 선택자(`button`)나 `.상자 button` 같은 자손 선택자를 새로 쓰지 않는다 — Astryx 부품 안쪽까지 덮는다(HUB-GUIDE 7장 `CSS 주의`).
+- `docs/reference/` 는 코드그래프 색인(`codegraph.json`)과 기본 검색(`.ignore`)에서 빠져 있다. 찾을 때는 Grep 경로를 그 폴더로 직접 지정한다.
 
 ## 코딩 원칙 (Karpathy 가이드라인)
 

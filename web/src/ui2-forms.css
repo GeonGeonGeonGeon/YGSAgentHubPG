@@ -1,48 +1,34 @@
 /* UI 디자인 시안 2차 (docs/design/ui-mockups-2.html) — 새 작업 폼·통계·설정·대화 상자 묶음(1·16·18·20·42). styles.css 뒤에 불러와 덮어씀. 색은 :root 토큰 */
 
-/* 1 정렬된 입력실: 실행 설정의 항목 이름은 왼쪽 고정 열, 입력은 오른쪽 열. 요청 본문(.prompt-field)만 전체 폭
+/* 1 정렬된 입력실 (NewSessionForm.jsx, 입력은 Astryx Selector·TextInput·TextArea·CheckboxInput): 실행 설정의 항목 이름은 왼쪽 고정 열, 입력은 오른쪽 열. 요청 본문만 전체 폭.
+   Astryx Field 는 이름(label)을 입력 위에 쌓고 그 배치는 legacy 층으로 덮을 수 없어, 입력의 label 은 숨기고 이름은 NamedField 의 .field-name 글자로 옆에 둠.
    한 줄에 여러 항목이 있던 .option-row 는 항목마다 한 줄로 쌓고, 단추·안내는 입력 열 시작에 맞춤 */
 .new-session-form { --form-label-col: 112px; --form-gap: 12px; }
-.new-session-form .run-settings-body label:not(.checkbox-label):not(.model-auction-auto),
-.new-session-form .quick-row label,
-.new-session-form label.form-field {
-  display: grid; grid-template-columns: var(--form-label-col) minmax(0, 1fr); align-items: center; gap: 4px var(--form-gap);
-}
-.new-session-form .run-settings-body label:not(.checkbox-label):not(.model-auction-auto) > *,
-.new-session-form .quick-row label > *,
-.new-session-form label.form-field > * { grid-column: 2; }
-/* 모델 선택은 모델·effort 두 칸을 같은 줄에 */
-.new-session-form label.model-pick { grid-template-columns: var(--form-label-col) minmax(0, 1fr) minmax(0, 1fr); }
-.new-session-form label.model-pick > * { grid-column: auto; }
+.new-session-form .field-name { font-size: var(--fs-sm); color: var(--text-muted); }
+/* 세로로 쌓는 항목(새 분류 이름·고급 옵션의 한도·선행 작업): 이름 열 + 입력 열 */
+.new-session-form .form-field { display: grid; grid-template-columns: var(--form-label-col) minmax(0, 1fr); align-items: center; gap: 4px var(--form-gap); }
+.new-session-form .form-field > :not(.field-name) { grid-column: 2; }
 .new-session-form .run-settings-body .option-row,
 .new-session-form .quick-row { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; }
-.new-session-form .run-settings-body .option-row > .option-project,
-.new-session-form .quick-row > .option-project { flex: none; min-width: 0; }
-.new-session-form .run-settings-body .option-row > :is(button, .form-hint),
+.new-session-form .run-settings-body .option-row > :is(.field-aligned, .form-hint),
 .new-session-form .quick-row > .form-hint { align-self: flex-start; margin-left: calc(var(--form-label-col) + var(--form-gap)); }
-/* 칩 줄(템플릿·프리셋·예시)의 이름도 같은 왼쪽 열 폭 */
-.new-session-form :is(.prompt-tools, .option-presets, .prompt-examples) > .form-hint:first-child { flex: 0 0 var(--form-label-col); }
+/* 칩 줄(템플릿·프리셋)의 이름도 같은 왼쪽 열 폭 */
+.new-session-form .prompt-tools > .form-hint:first-child { flex: 0 0 var(--form-label-col); }
 .new-session-form :is(.purpose-hint, .mode-guide) { margin-left: calc(var(--form-label-col) + var(--form-gap)); }
 /* 가로 한 줄 묶음(프로젝트 경로·실행 방식·모델 선택·분류·작업 목적, 홈 빠른 입력의 프로젝트·모델 선택): 이름 옆에 입력, 항목끼리 왼쪽부터 연달아 한 줄로.
-   선택창은 고른 글자 폭에 맞춤(field-sizing, 지원 안 하는 브라우저는 가장 긴 선택지 폭). 각 줄은 줄바꿈 없이 한 줄만 차지하고, 폭이 모자라면 선택창이 줄어 글자를 … 로 자름 */
+   Astryx Selector 는 width 를 주지 않으면 고른 글자 폭을 따르고(Field 의 min-width 0), 줄 폭이 모자라면 줄어 글자를 … 로 자름. 각 줄은 줄바꿈 없이 한 줄만 차지 */
 .new-session-form .option-row.inline-row { flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: 16px; min-width: 0; }
-.new-session-form .option-row.inline-row > label:not(.checkbox-label) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
-.new-session-form .option-row.inline-row select { flex: 0 1 auto; width: auto; min-width: 3em; field-sizing: content; text-overflow: ellipsis; }
-.new-session-form .option-row.inline-row > button { flex: none; align-self: center; margin-left: 0; white-space: nowrap; }
+.new-session-form .inline-field { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; }
+.new-session-form .inline-field > .field-name { flex: none; white-space: nowrap; }
+.new-session-form .option-row.inline-row > :not(.inline-field) { flex: none; }
 /* 좁은 화면: 이름 위·입력 아래로 */
 @media (max-width: 760px) {
-  .new-session-form .run-settings-body label:not(.checkbox-label):not(.model-auction-auto),
-  .new-session-form .quick-row label,
-  .new-session-form label.form-field,
-  .new-session-form label.model-pick { grid-template-columns: minmax(0, 1fr); }
-  .new-session-form .run-settings-body label:not(.checkbox-label):not(.model-auction-auto) > *,
-  .new-session-form .quick-row label > *,
-  .new-session-form label.form-field > *,
-  .new-session-form label.model-pick > * { grid-column: 1; }
-  .new-session-form .run-settings-body .option-row > :is(button, .form-hint),
+  .new-session-form .form-field { grid-template-columns: minmax(0, 1fr); }
+  .new-session-form .form-field > :not(.field-name) { grid-column: 1; }
+  .new-session-form .run-settings-body .option-row > :is(.field-aligned, .form-hint),
   .new-session-form .quick-row > .form-hint,
   .new-session-form :is(.purpose-hint, .mode-guide) { margin-left: 0; }
-  .new-session-form :is(.prompt-tools, .option-presets, .prompt-examples) > .form-hint:first-child { flex-basis: auto; }
+  .new-session-form .prompt-tools > .form-hint:first-child { flex-basis: auto; }
 }
 
 /* 16 숫자와 단위: 숫자는 크게(고정폭 숫자), 단위는 작게, 이름은 아래 같은 기준선 */
@@ -58,7 +44,7 @@
 .stat-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px 16px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
 .stats-table td, .stats-day-value { font-variant-numeric: tabular-nums; }
 
-/* 18 설정의 기준선: 왼쪽 이름·설명, 오른쪽 조작의 두 열. 좁으면 위아래 */
+/* 18 설정의 기준선: 왼쪽 이름·설명, 오른쪽 조작의 두 열. 좁으면 위아래 (AutomationSettings.jsx SettingRow, 조작은 Astryx Selector·Switch·TextInput·Button) */
 .setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 320px); align-items: center; gap: 6px 24px;
   padding: 10px 0; border-bottom: 1px solid var(--border-soft); cursor: default;
@@ -67,19 +53,14 @@
 .setting-name { font-size: var(--fs-sm); color: var(--text); }
 .setting-hint { font-size: var(--fs-xs); color: var(--text-dim); line-height: 1.45; }
 .setting-control { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
-.setting-control > select { width: 100%; }
 .setting-control > .setting-wide { flex: 1 1 160px; min-width: 0; }
-.setting-control > input[type="checkbox"] { width: 18px; height: 18px; margin: 0; cursor: pointer; }
-.setting-control > .checkbox-label { color: var(--text); }
 @media (max-width: 720px) {
   .setting-row { grid-template-columns: minmax(0, 1fr); }
   .setting-control { justify-content: flex-start; }
 }
 
-/* 20 판단하기 쉬운 대화창: 제목 → 대상(긴 경로는 한 줄씩 고정폭) → 영향 → 단추 */
-.confirm-dialog { width: min(480px, calc(var(--vw) - 32px)); }
-.confirm-dialog h3 { margin-bottom: 12px; font-size: var(--fs-lg); line-height: 1.35; }
-.confirm-body { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+/* 20 판단하기 쉬운 대화창 (ConfirmDialog.jsx, 창·제목·단추는 Astryx Dialog): 본문의 대상(긴 경로는 한 줄씩 고정폭) → 영향 */
+.confirm-body { display: flex; flex-direction: column; gap: 12px; }
 .confirm-part { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .confirm-part-label { font-size: var(--fs-xs); color: var(--text-dim); }
 .confirm-target {
@@ -87,29 +68,19 @@
   font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); white-space: pre-wrap; word-break: break-all;
 }
 .confirm-part:has(> .confirm-target:nth-of-type(4)) { max-height: 168px; overflow-y: auto; }
-.dialog .confirm-message { margin: 0; white-space: pre-line; color: var(--text-muted); }
+.confirm-message { margin: 0; white-space: pre-line; color: var(--text-muted); }
 .confirm-impact { margin: 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--text-muted); }
 .confirm-impact li + li { margin-top: 2px; }
 
-/* 42 측면 시트 대화 상자: 긴 양식은 오른쪽에서 밀려 나오는 시트. 뒤 화면이 보이게 배경은 옅게 */
-.sheet-backdrop { justify-content: flex-end; align-items: stretch; background: rgba(0, 0, 0, 0.4); }
-.side-sheet {
-  display: flex; flex-direction: column; width: min(520px, calc(var(--vw) - 24px)); height: var(--vh); max-height: var(--vh);
-  border-left: 1px solid var(--border); border-radius: 12px 0 0 12px; background: var(--surface-hover); box-shadow: var(--shadow-float);
-  animation: side-sheet-in 0.18s ease-out;
-}
-@keyframes side-sheet-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .side-sheet { animation: none; } }
-.side-sheet-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 16px 20px 10px; border-bottom: 1px solid var(--border-soft); }
-.side-sheet-head h3 { margin: 0; font-size: var(--fs-lg); }
-.side-sheet-close { padding: 2px 8px; border-color: transparent; background: transparent; color: var(--text-dim); }
-.side-sheet-close:hover { color: var(--text); background: var(--surface-3); }
-.side-sheet-sub { grid-column: 1 / -1; margin: 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); word-break: break-all; }
-.side-sheet-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
+/* 42 측면 시트 (SideSheet.jsx, 판·머리글·스크롤·바닥 줄은 Astryx Drawer + Layout): 감싸는 form 은 상자 없이, 본문 양식 배치만 */
+.side-sheet { display: contents; }
+.side-sheet-sub { font-family: var(--mono); font-size: var(--fs-xs); word-break: break-all; }
+.side-sheet-body { display: flex; flex-direction: column; gap: 10px; }
 .side-sheet-body > p, .side-sheet-body .category-editor > p { margin: 0; }
-.side-sheet-body label:not(.checkbox-label) { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--text-muted); }
-.side-sheet-body textarea { resize: vertical; }
-.side-sheet-foot { flex-wrap: wrap; align-items: center; padding: 12px 20px; border-top: 1px solid var(--border-soft); }
+/* 허브가 직접 그린 label·textarea 만 (Astryx 입력칸의 label·textarea 는 StyleX 원자 클래스 x… 가 있어 뺌) */
+.side-sheet-body label:not(.checkbox-label):not(:where([class^="x"], [class*=" x"])) { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--text-muted); }
+.side-sheet-body textarea:not(:where([class^="x"], [class*=" x"])) { resize: vertical; }
+.side-sheet-foot { flex-wrap: wrap; align-items: center; }
 .side-sheet-foot > .form-hint { margin-right: auto; }
 /* 설정 화면의 작업 분야 요약 (편집은 시트) */
 .category-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

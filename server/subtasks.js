@@ -1,5 +1,6 @@
 import * as sessions from './sessions.js';
 import { normalizeScopePaths, scopesOverlap } from '../shared/scope-paths.js';
+import { normalizeRoleModels } from '../shared/role-models.js';
 
 // 하위 작업: 자식 세션에 parentId 만 저장하고 부모의 자식 목록은 역산
 // 깊이 1(자식은 자식을 못 만듦), 부모당 개수 제한 없음
@@ -54,8 +55,7 @@ export function inheritFromParent(parent) {
     isolated: Boolean(parent.worktree),
     category: parent.category,
     purpose: parent.purpose,
-    models: { ...(options.models ?? {}) },
-    unity: Boolean(options.unity),
+    models: normalizeRoleModels(options.models, parent.provider),
     noMcp: Boolean(options.noMcp),
     noSubagents: Boolean(options.noSubagents),
   };

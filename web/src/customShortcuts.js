@@ -6,23 +6,19 @@
 export const DEFAULT_SHORTCUTS = {
   palette: 'Alt+P',
   new: 'Alt+N',
-  hub: 'Alt+H',
+  // AgentHubPG 프로젝트 새 작업 (2026-11-13. 다음·이전 진행 중 작업은 Alt+J → Alt+K 로 옮김)
+  hub: 'Alt+J',
   unseen: 'Alt+U',
-  'unseen-hub': 'Alt+Shift+U',
-  'active-next': 'Alt+J',
-  'active-prev': 'Alt+Shift+J',
-  sidebar: 'Alt+B',
+  'active-next': 'Alt+K',
+  'active-prev': 'Alt+Shift+K',
+  // 빌드 + 서버 재시작 (2026-11-13: 허브 화면 단축키 Alt+H·Alt+Shift+U·Alt+C·Alt+Shift+R 을 없애고 이 키 하나로. 작업 목록 접기의 Alt+B 는 기본 키 없음)
+  restart: 'Alt+B',
   'focus-input': 'Alt+I',
   complete: 'Alt+E',
   'complete-next': 'Alt+Shift+E',
   diff: 'Alt+V',
-  'hub-conversation-picker': 'Alt+C',
-  'hub-restart': 'Alt+Shift+R',
 };
 export const NO_SHORTCUT = 'none';
-
-// 바꿀 수 없는 고정 키 (작업 패널 탭 전환, WorkPanel.jsx)
-const RESERVED = new Set(['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5']);
 
 // 팔레트 항목 id 를 단축키 저장 id 로: 현재 작업 동작(current:)과 입력창 이동의 이름을 맞춤. 프로젝트 전환은 경로까지 포함
 export function bindingIdOf(paletteId) {
@@ -57,7 +53,6 @@ export function comboOfEvent(event) {
 // 팔레트 열기 키는 없애거나 빼앗을 수 없음 (팔레트를 못 열면 다시 바꿀 수 없으므로)
 export function bindingProblem(combo, bindingId, custom) {
   if (combo === NO_SHORTCUT) return bindingId === 'palette' ? '명령 팔레트 열기는 키를 없앨 수 없습니다' : null;
-  if (RESERVED.has(combo)) return `${combo} 는 작업 패널 탭 전환에 고정돼 있습니다`;
   const effective = effectiveShortcuts(custom);
   const owner = Object.keys(effective).find((id) => effective[id] === combo && id !== bindingId);
   if (owner === 'palette') return `${combo} 는 명령 팔레트 열기 키입니다. 팔레트 키를 먼저 바꾸세요`;

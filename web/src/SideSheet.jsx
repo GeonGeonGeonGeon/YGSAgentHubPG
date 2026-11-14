@@ -1,32 +1,24 @@
-import React, { useRef } from 'react';
-import { useModalFocus } from './useModalFocus.js';
+import React from 'react';
+import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
+import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
 
-// 긴 양식용 측면 시트: 가운데 창 대신 오른쪽에서 밀려 나와 뒤 화면 맥락이 보임. 대화상자처럼 포커스를 가두고 Esc·바깥 누름으로 닫힘
-// as: 'form' 이면 onSubmit 을 받음. footer: 아래 고정 단추 줄. initialFocusRef: 처음 포커스할 입력 (없으면 첫 조작 요소)
-// 시트 안에서 확인 창을 띄우면 확인 창은 시트 밖(형제)에 그려야 Esc 가 시트까지 닫지 않음
-export function SideSheet({ id, title, subtitle, onClose, as: Tag = 'div', onSubmit, initialFocusRef = null, footer = null, children }) {
-  const sheetRef = useRef(null);
-  useModalFocus(true, sheetRef, initialFocusRef);
+// 긴 양식용 측면 시트 (Astryx Drawer): 가운데 창 대신 오른쪽에서 밀려 나와 뒤 화면 맥락이 보임. 포커스 가둠·Esc 닫기·연 요소로 포커스 복귀는 Drawer 가 맡음
+// purpose="form" 이라 바깥(어두운 막) 누름으로는 닫히지 않음 (쓰던 양식을 잃지 않게). 닫기는 Esc·머리글 ✕·바닥 단추
+// 부모가 열 때만 그려야 함: 닫힌 Drawer 도 aria-modal="true" 를 남겨 허브 단축키 검사를 막음 (ConfirmDialog.jsx 참고)
+// as: 'form' 이면 onSubmit 을 받음 (머리·본문·바닥 전체를 감싸 바닥의 submit 단추가 동작). footer: 아래 고정 단추 줄
+// 처음 포커스할 입력에는 호출하는 쪽에서 data-autofocus 를 붙임 (없으면 브라우저 기본)
+// 시트 안에서 확인 창을 띄우면 확인 창은 시트 밖(형제)에 그림
+export function SideSheet({ title, subtitle, onClose, as: Tag = 'div', onSubmit, footer = null, children }) {
+  const close = (open) => { if (!open) onClose(); };
   return (
-    <div className="dialog-backdrop sheet-backdrop" onMouseDown={onClose}>
-      <Tag
-        ref={sheetRef}
-        className="side-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        onSubmit={onSubmit}
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.key === 'Escape' && onClose()}
-      >
-        <header className="side-sheet-head">
-          <h3 id={`${id}-title`}>{title}</h3>
-          <button type="button" className="side-sheet-close" onClick={onClose} aria-label="닫기" title="닫기 (Esc)">✕</button>
-          {subtitle && <p className="side-sheet-sub">{subtitle}</p>}
-        </header>
-        <div className="side-sheet-body">{children}</div>
-        {footer && <div className="dialog-buttons side-sheet-foot">{footer}</div>}
+    <Drawer isOpen onOpenChange={close} label={title} width={520} purpose="form">
+      <Tag className="side-sheet" onSubmit={onSubmit}>
+        <Layout
+          header={<DrawerHeader title={title} subtitle={subtitle && <span className="side-sheet-sub">{subtitle}</span>} onOpenChange={close} />}
+          content={<LayoutContent><div className="side-sheet-body">{children}</div></LayoutContent>}
+          footer={footer && <LayoutFooter><div className="dialog-buttons side-sheet-foot">{footer}</div></LayoutFooter>}
+        />
       </Tag>
-    </div>
+    </Drawer>
   );
 }

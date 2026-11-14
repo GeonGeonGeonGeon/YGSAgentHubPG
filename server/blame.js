@@ -34,7 +34,7 @@ function requestBefore(events, index) {
     const event = events[i];
     if (event.kind !== 'user') continue;
     if (!event.relay && !event.injected) return { text: event.text ?? '', seq: event.seq ?? i, relayed };
-    relayed ??= { review: 'Codex 검증 반영', check: '자동 확인 반영', step: '단계 실행', pair: 'Codex 페어 리뷰 반영' }[event.relayKind] ?? '상대 AI 요청';
+    relayed ??= { review: '검증 지적 반영', check: '자동 확인 반영', step: '단계 실행', pair: '페어 리뷰 반영' }[event.relayKind] ?? '상대 AI 요청';
   }
   return { text: '', seq: null, relayed };
 }

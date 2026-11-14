@@ -1,5 +1,9 @@
 import React, { useRef, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { Token } from '@astryxdesign/core/Token';
 import * as api from './api.js';
+import { Icon } from './icons.jsx';
 
 // 서버 UPLOAD_MAX_BYTES 와 같게
 const MAX_FILE_BYTES = 1024 * 1024 * 1024;
@@ -100,7 +104,12 @@ export function useAttachments() {
     error,
     uploading: attachments.some((attachment) => attachment.uploading),
     addFiles,
-    remove: (id) => setAttachments((previous) => previous.filter((attachment) => attachment.id !== id)),
+    // 보내지 않은 첨부라 서버 파일(줄인 사본이면 원본도)까지 지움. 삭제 실패는 목록 제거를 막지 않음
+    remove: (id) => {
+      const removed = attachments.find((attachment) => attachment.id === id);
+      setAttachments((previous) => previous.filter((attachment) => attachment.id !== id));
+      [removed?.path, removed?.originalPath].filter(Boolean).forEach((filePath) => api.deleteUpload(filePath).catch(() => {}));
+    },
     clear: () => setAttachments([]),
     withAttachments,
     // 입력칸에 그대로 펼쳐 넣는 이벤트 핸들러
@@ -108,13 +117,25 @@ export function useAttachments() {
   };
 }
 
+// 첨부 칩의 툴팁: 올린 경로(줄인 사본이면 원본도). Astryx Token 의 × 단추에는 툴팁을 줄 수 없어 예전 × 툴팁을 칩 툴팁에 덧붙임
+const chipTitle = (attachment) => {
+  const where = attachment.originalPath ? `${attachment.path}\n원본: ${attachment.originalPath}` : attachment.path ?? '올리는 중';
+  return attachment.uploading ? where : `${where}\n× 첨부 취소 (서버에 올린 파일도 지움)`;
+};
+
 export function AttachmentBar({ state, compact = false, actions = null }) {
   const inputRef = useRef(null);
   return (
     <div className={`attachment-bar ${compact ? 'attachment-bar-compact' : ''}`}>
-      <button type="button" className="attach-button" onClick={() => inputRef.current?.click()} title="파일 첨부 (입력칸에 이미지 붙여넣기·끌어다 놓기도 가능)">
-        📎 첨부
-      </button>
+      <Button
+        size="sm"
+        variant={compact ? 'ghost' : 'secondary'}
+        className="attach-button"
+        icon={<Icon name="paperclip" size={14} />}
+        label="첨부"
+        tooltip="파일 첨부 (입력칸에 이미지 붙여넣기·끌어다 놓기도 가능)"
+        onClick={() => inputRef.current?.click()}
+      />
       <input
         ref={inputRef}
         type="file"
@@ -126,13 +147,16 @@ export function AttachmentBar({ state, compact = false, actions = null }) {
         }}
       />
       {state.attachments.map((attachment) => (
-        <span key={attachment.id} className={`attachment-chip ${attachment.uploading ? 'uploading' : ''}`} title={attachment.originalPath ? `${attachment.path}\n원본: ${attachment.originalPath}` : attachment.path ?? '올리는 중'}>
-          {attachment.uploading ? '⏳' : '📄'} {attachment.name}{attachment.originalPath && ` (${IMAGE_MAX_SIDE}px 로 줄임)`}{attachment.extracted && ' (텍스트로 풀어 둠)'}{attachment.extractError && ' (풀기 실패)'}
-          {attachment.size ? <span className="attachment-size"> {formatSize(attachment.size)}</span> : null}
-          {!attachment.uploading && (
-            <button type="button" className="attachment-remove" onClick={() => state.remove(attachment.id)} aria-label={`${attachment.name} 첨부 취소`}>×</button>
-          )}
-        </span>
+        <Token
+          key={attachment.id}
+          size="sm"
+          className="attachment-chip"
+          icon={attachment.uploading ? <Spinner size="sm" /> : <Icon name="file" size={14} />}
+          label={`${attachment.name}${attachment.originalPath ? ` (${IMAGE_MAX_SIDE}px 로 줄임)` : ''}${attachment.extracted ? ' (텍스트로 풀어 둠)' : ''}${attachment.extractError ? ' (풀기 실패)' : ''}`}
+          endContent={attachment.size ? <span className="attachment-size">{formatSize(attachment.size)}</span> : null}
+          title={chipTitle(attachment)}
+          onRemove={attachment.uploading ? undefined : () => state.remove(attachment.id)}
+        />
       ))}
       {!compact && state.attachments.length === 0 && <span className="form-hint">오류 화면·디자인 시안·문서를 첨부하거나 입력칸에 붙여넣으세요. 이미지는 Claude 가 직접 보고, 엑셀·워드·파워포인트는 텍스트로 풀어 전달합니다</span>}
       {state.error && <span className="error-inline" role="alert">{state.error}</span>}

@@ -1,13 +1,18 @@
 import React, { createContext, useLayoutEffect, useRef, useState } from 'react';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
+import { Icon } from './icons.jsx';
 import { Markdown } from './markdown.jsx';
 import { endsWithQuestion } from '../../shared/questions.js';
 import { reviewPassed } from '../../shared/review-findings.js';
 import { providerLabel } from './util.js';
 
-// 허브 관리 대화 읽기 도구: 사용자 지시 단위의 턴 카드, 답변 항목 구분, peer 요청 카드, 주고받은 메시지 접기
-// SessionView 의 EventLog 가 허브 좌우 구역(pane)일 때 이 모듈로 그린다. 기록 한 줄의 표시는 EventLog 가 renderItem 으로 넘김
+// 작업 대화 읽기 도구 (옛 허브 관리 대화의 '두 AI 합쳐 보기' 모양, 2026-11-13 모든 작업 화면에 적용)
+// 사용자 지시 단위의 턴 카드, 답변 항목 구분, peer 요청 카드(지난 허브 대화), Codex 검증 메시지 접기
+// SessionView 의 EventLog 가 이 모듈로 그린다. 기록 한 줄의 표시는 EventLog 가 renderItem 으로 넘김
 
-// 허브 화면 보기 설정 (HubPanes 가 제공, EventLog 가 읽음)
+// 보기 설정 (SessionView 가 ChatView.jsx 의 useChatView 값으로 제공, EventLog 가 읽음)
 export const HubViewContext = createContext({ resultsOnly: false });
 
 // 최근 이 개수의 턴은 펼치고, 그 앞은 머리·미리보기만
@@ -16,15 +21,9 @@ const RECENT_TURNS = 3;
 const TURN_GAP_MS = 30 * 60_000;
 const HEADLINE_MAX_CHARS = 300;
 const RELAY_PREVIEW_CHARS = 280;
-const META_STAGE_MAX_CHARS = 70;
-const FLOW_PREVIEW_CHARS = 160;
 
 const plainText = (text) => String(text ?? '').replace(/```[^\n]*\n?/g, '').replace(/[`*_>#|]/g, '').replace(/\s+/g, ' ').trim();
 const firstLineOf = (text) => plainText(String(text ?? '').split('\n').find((line) => line.trim()) ?? '');
-export const relayPreview = (text) => {
-  const plain = plainText(text);
-  return plain.length > FLOW_PREVIEW_CHARS ? `${plain.slice(0, FLOW_PREVIEW_CHARS)}…` : plain;
-};
 const timeOf = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const otherProvider = (provider) => (provider === 'claude' ? 'codex' : 'claude');
 
@@ -69,11 +68,6 @@ export function parseAnswer(text) {
   };
 }
 
-// 남은 문제 항목: 목록이면 항목마다, 아니면 줄마다
-const issueItemsOf = (text) => String(text ?? '').split('\n')
-  .map((line) => line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim())
-  .filter((line) => line && !/^(없음|없습니다|해당 없음)\.?$/.test(line));
-
 // 이 기록이 고친 파일 경로 (Claude Edit·Write 입력, Codex "file_change update a.js, add b.js", 셸·에디터 변경 감지)
 const EDIT_TOOL_NAMES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'apply_patch']);
 function editedPathsOf(event) {
@@ -113,12 +107,40 @@ export function matchEditedPath(text, editedPaths) {
 
 const itemAt = (item) => (item.type === 'tools' ? item.events.at(-1)?.at : item.event.at);
 const itemStartAt = (item) => (item.type === 'tools' ? item.events[0]?.at : item.event.at);
-const isAnswerItem = (item) => item.type === 'event' && ['text', 'result'].includes(item.event.kind) && !item.event.relay;
-// 전달하지 않은 검토 피드백(delivered:false)은 '문제 없음' 통과이거나 반영 확인에서 지적이 남은 경우라 본문으로 판정
+// 작업 AI 의 답 (검증 AI·상대 AI 의 기록(source)과 주고받은 메시지(relay)는 제외)
+const isAnswerItem = (item) => item.type === 'event' && ['text', 'result'].includes(item.event.kind) && !item.event.relay && !item.event.source;
+// 전달하지 않은 검토 피드백(delivered:false, 지난 허브 대화)은 '문제 없음' 통과이거나 반영 확인에서 지적이 남은 경우라 본문으로 판정
 // 서버가 붙인 머리 줄 "[Codex 의 검토 피드백]" 을 떼고 서버와 같은 reviewPassed 규칙 적용
+// 작업의 Codex 검증 답(source 가 있는 답변)이 '문제 없음' 이면 그것도 통과 한 줄로
 const RELAY_HEADER = /^\s*\[[^\]\n]+ 의 (?:검토 피드백|답변)\]\s*\n?/;
-export const isPassedReview = (event) => event.kind === 'user' && event.relay === 'answer' && event.relayKind === 'review'
-  && event.delivered === false && reviewPassed(String(event.text ?? '').replace(RELAY_HEADER, ''));
+export const isPassedReview = (event) => (event.kind === 'user' && event.relay === 'answer' && event.relayKind === 'review'
+  && event.delivered === false && reviewPassed(String(event.text ?? '').replace(RELAY_HEADER, '')))
+  || (Boolean(event.source) && ['text', 'result'].includes(event.kind) && !event.relay && reviewPassed(String(event.text ?? '')));
+
+// 검증 주고받기 기록 (작업 AI → 검증 AI 검토 요청, 검증 AI 의 답·도구 기록(source '… 검증'), 작업 AI 에게 돌려준 검토 피드백)
+// 턴 카드·검색 '일치만' 나열에서 숨기고 최종 답·결과 요약에 작은 표시(reviewNoteOf)만 남김 (2026-11-14)
+// 오류 기록(kind error·isError 답)은 숨기지 않음. 검증 AI 의 도구 실패(명령 종료 코드 등)는 검토 과정이라 묶음째 숨김
+const isReviewEvent = (event) => event.relayKind === 'review' || / 검증$/.test(event.source ?? '');
+export const isReviewItem = (item) => (item.type === 'tools'
+  ? item.events.every(isReviewEvent)
+  : item.type === 'event' && isReviewEvent(item.event) && item.event.kind !== 'error' && !item.event.isError);
+
+// 마지막 사용자 지시 뒤의 검증 결과: 지적 반영 횟수와 마지막 판정. 검증이 없었으면 null
+export function reviewNoteOf(events) {
+  const start = events.findLastIndex((event) => event.kind === 'user' && !event.relay);
+  const answers = events.slice(start + 1).filter((event) => (event.relay === 'answer' && event.relayKind === 'review')
+    || (/ 검증$/.test(event.source ?? '') && event.kind === 'result'));
+  if (!answers.length) return null;
+  const last = answers.at(-1);
+  const by = last.source ? last.source.replace(/ 검증$/, '') : providerLabel(last.relayFrom);
+  const rounds = answers.filter((event) => event.relay === 'answer' && event.delivered !== false).length;
+  const passed = isPassedReview(last);
+  const label = passed
+    ? `✓ ${by} 검토${rounds ? ` 지적 ${rounds}회 반영` : ' 통과'}`
+    : rounds ? `${by} 검토 지적 ${rounds}회 반영 · 지적 남음` : `${by} 검토 지적 남음`;
+  return { label, passed, title: `${by} 마지막 검토 답:
+${String(last.text ?? '').slice(0, 600)}` };
+}
 
 // groupEvents 결과를 사용자 지시(주고받은 relay 가 아닌 user 기록)마다 턴으로 묶고, 턴별 요약을 계산
 export function buildTurns(items, { cwd = '', provider = '' } = {}) {
@@ -138,6 +160,7 @@ export function buildTurns(items, { cwd = '', provider = '' } = {}) {
     turn.finalIndex = turn.items.findLastIndex(isAnswerItem);
     const finalEvent = turn.finalIndex >= 0 ? turn.items[turn.finalIndex].event : null;
     turn.finalEvent = finalEvent;
+    turn.review = reviewNoteOf(turn.items.flatMap((item) => (item.type === 'tools' ? item.events : [item.event])));
     const files = [];
     const steps = [];
     const stages = [];
@@ -173,10 +196,16 @@ export function buildTurns(items, { cwd = '', provider = '' } = {}) {
       if (event.kind === 'stage') {
         stages.push(event);
         if (/작업 검토 (요청 )?전달/.test(event.text)) pushStep({ kind: 'review', label: `→ ${peer} 검토 요청` });
+        // 작업의 Codex 검증 단계 (server/index.js verifyWithCodex 의 단계 안내)
+        else if (/^(Codex|Claude) (감사|반영 확인) 통과/.test(event.text)) pushStep({ kind: 'pass', label: '✓ 검증 통과' });
+        else if (/^(Codex|Claude) (감사|반영 확인)에서 지적이 남았습니다/.test(event.text)) pushStep({ kind: 'issue', label: '지적 남음 (검증 종료)' });
       } else if (event.kind === 'error' || event.isError) {
         pushStep({ kind: 'error', label: '오류' });
       } else if (event.relay === 'request') {
-        pushStep({ kind: event.relayKind === 'review' ? 'review' : 'request', label: event.relayKind === 'review' ? `← ${from} 검토 요청` : `← ${from} 요청` });
+        // 작업이 Codex 에게 보낸 검증 요청은 이 로그의 AI 가 보낸 것(relayFrom = 이 작업 AI)
+        const own = event.relayFrom === provider;
+        const target = own ? peer : from;
+        pushStep({ kind: event.relayKind === 'review' ? 'review' : 'request', label: `${own ? '→' : '←'} ${target} ${event.relayKind === 'review' ? '검토 요청' : '요청'}` });
       } else if (event.relay === 'answer') {
         if (event.relayKind === 'review') {
           pushStep(isPassedReview(event) ? { kind: 'pass', label: '✓ 검토 통과' }
@@ -196,7 +225,6 @@ export function buildTurns(items, { cwd = '', provider = '' } = {}) {
     turn.contextTokens = contextTokens;
     const finalBody = finalEvent ? splitPeerBlock(finalEvent.text).body : '';
     turn.question = Boolean(finalEvent) && !finalEvent.source && endsWithQuestion(finalBody);
-    turn.issues = finalEvent ? issueItemsOf(parseAnswer(finalBody).sections.find((section) => section.name === '남은 문제')?.text) : [];
   });
   return turns;
 }
@@ -265,28 +293,23 @@ export function useReadMark(sessionId) {
 }
 
 // 툴바: 지시 목차 · 최종 답으로 · 이전 턴 모두 펼치기/접기
+// 목차는 고르는 즉시 이동하는 동작이라 선택 칸 대신 메뉴
 export function HubTurnNav({ turns, nav }) {
   if (turns.length === 0) return null;
   return (
     <div className="hub-turn-nav">
-      <select
-        value=""
-        onChange={(event) => event.target.value && nav.jumpTo(event.target.value)}
-        aria-label="지시 목차: 고르면 그 턴으로 이동"
-        title="지시 목차 (턴 사이 이동: 로그를 누른 뒤 [ ])"
-      >
-        <option value="">지시 목차 ({turns.length})</option>
-        {turns.map((turn) => (
-          <option key={turn.key} value={turn.key}>
-            {turn.index + 1}. {timeOf(turn.startAt)} {turn.user ? firstLineOf(turn.user.text).slice(0, 60) : '(지시 전 기록)'}
-          </option>
-        ))}
-      </select>
-      <button type="button" onClick={nav.jumpToFinal} title="마지막 턴의 최종 답 시작 위치로 이동">최종 답으로</button>
+      <DropdownMenu
+        button={{ label: `지시 목차 (${turns.length})`, size: 'sm', variant: 'secondary', tooltip: '지시 목차: 고르면 그 턴으로 이동 (턴 사이 이동: 로그를 누른 뒤 [ ])' }}
+        menuMaxHeight={420}
+        items={turns.map((turn) => ({
+          id: turn.key,
+          label: `${turn.index + 1}. ${timeOf(turn.startAt)} ${turn.user ? firstLineOf(turn.user.text).slice(0, 60) : '(지시 전 기록)'}`,
+          onClick: () => nav.jumpTo(turn.key),
+        }))}
+      />
+      <Button size="sm" variant="secondary" label="최종 답으로" tooltip="마지막 턴의 최종 답 시작 위치로 이동" onClick={nav.jumpToFinal} />
       {turns.length > 1 && (
-        <button type="button" onClick={() => nav.setAll(nav.anyCollapsed)} title="지난 턴을 모두 펼치거나 접습니다 (읽던 위치 유지)">
-          {nav.anyCollapsed ? '모두 펼치기' : '지난 턴 접기'}
-        </button>
+        <Button size="sm" variant="secondary" label={nav.anyCollapsed ? '모두 펼치기' : '지난 턴 접기'} tooltip="지난 턴을 모두 펼치거나 접습니다 (읽던 위치 유지)" onClick={() => nav.setAll(nav.anyCollapsed)} />
       )}
     </div>
   );
@@ -302,11 +325,10 @@ function gapText(ms) {
 
 const formatCost = (usd) => `$${usd.toFixed(usd >= 1 ? 2 : 4)}`;
 const formatTokensShort = (tokens) => (tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : String(tokens));
-const shortStage = (text) => (text.length > META_STAGE_MAX_CHARS ? `${text.slice(0, META_STAGE_MAX_CHARS)}…` : text);
 
 // 턴 카드 목록. renderItem(item, key, opts) 는 EventLog 의 기록 표시(EventRow·ToolGroup)
 // opts: { final, clampable, hub } — hub 는 EventRow 가 HubMessage 로 그릴 때 쓰는 값
-export function HubTurnList({ turns, nav, running, busy, resultsOnly, readMark, provider, renderItem, onSuggest, onFocusInput, onOpenFile }) {
+export function HubTurnList({ turns, nav, running, busy, resultsOnly, readMark, provider, renderItem, onSuggest, onFocusInput }) {
   let dividerShown = false;
   const lastTurn = turns.at(-1);
   return turns.map((turn) => {
@@ -321,6 +343,8 @@ export function HubTurnList({ turns, nav, running, busy, resultsOnly, readMark, 
       const isFinal = index === turn.finalIndex;
       // 단계 안내·비용 줄은 턴 끝 한 줄(hub-turn-meta)로 모음
       if (item.type === 'turn' || (item.type === 'event' && item.event.kind === 'stage')) return;
+      // 검증 요청·답·피드백은 숨기고 최종 답 머리에 검토 표시만 (hub.review)
+      if (isReviewItem(item)) return;
       // 결과만 보기에서도 오류는 숨기지 않음: 실패한 도구(권한 거부 포함)가 든 작업 과정 묶음과 오류 기록은 남김
       if (resultsOnly) {
         const keep = item.type === 'tools'
@@ -342,13 +366,11 @@ export function HubTurnList({ turns, nav, running, busy, resultsOnly, readMark, 
         final: isFinal && finalShown,
         // 받은 답변은 RelayAnswer 가 따로 줄이고, 받은 요청(검토 요청 포함)은 길면 '더 보기'
         clampable: !isFinal && item.event?.relay !== 'answer',
-        hub: { provider, peerStatus, headline: isFinal, question: isFinal && isLast && turn.question && !busy },
+        hub: { provider, peerStatus, headline: isFinal, question: isFinal && isLast && turn.question && !busy, review: isFinal ? turn.review : null },
       }));
     });
     const quickReplies = isLast && turn.question && !busy && expanded;
-    const openIssues = isLast && !busy && expanded && turn.issues.length > 0;
     const metaParts = [
-      ...turn.stages.map((stage) => ({ key: stage.at, text: shortStage(stage.text), title: `${timeOf(stage.at)} ${stage.text}` })),
       turn.costUsd != null && { key: 'cost', text: `비용 ${formatCost(turn.costUsd)}`, title: '이 턴 응답들의 추정 비용 합계' },
       turn.contextTokens > 0 && { key: 'context', text: `맥락 ${formatTokensShort(turn.contextTokens)}`, title: '이 턴 마지막 응답 시점의 맥락 크기' },
     ].filter(Boolean);
@@ -369,23 +391,6 @@ export function HubTurnList({ turns, nav, running, busy, resultsOnly, readMark, 
               <span className="hub-turn-time">{timeOf(turn.startAt)}</span>
               <span className="hub-turn-title" title={turn.user?.text}>{turn.user?.source ? `${turn.user.source} · ` : ''}{userLine}</span>
             </button>
-            {turn.steps.length > 0 && (
-              <span className="hub-turn-flow" aria-label="이 턴의 흐름">
-                {turn.steps.map((step, index) => (
-                  <span key={index} className={`hub-step hub-step-${step.kind}`} title={step.title}>{step.label}</span>
-                ))}
-              </span>
-            )}
-            {turn.files.length > 0 && expanded && (
-              <span className="hub-turn-files">
-                {turn.files.slice(0, 8).map((filePath) => (
-                  <button key={filePath} type="button" className="hub-file-chip" onClick={() => onOpenFile?.(filePath)} title={`${filePath}\n누르면 변경 내용 보기`}>
-                    {filePath.split('/').at(-1)}
-                  </button>
-                ))}
-                {turn.files.length > 8 && <span className="hub-file-more">외 {turn.files.length - 8}개</span>}
-              </span>
-            )}
           </div>
           {expanded
             ? (
@@ -394,22 +399,9 @@ export function HubTurnList({ turns, nav, running, busy, resultsOnly, readMark, 
                 {quickReplies && (
                   <div className="hub-quick-replies" role="group" aria-label="질문에 빠르게 답하기 (입력창에 채움)">
                     <span>질문에 답하기:</span>
-                    <button type="button" onClick={() => onSuggest?.('네, 그렇게 진행해 주세요.')}>네, 진행</button>
-                    <button type="button" onClick={() => onSuggest?.('아니요, 진행하지 마세요.')}>아니요</button>
-                    <button type="button" onClick={() => onFocusInput?.()}>직접 답하기</button>
-                  </div>
-                )}
-                {openIssues && (
-                  <div className="hub-open-issues">
-                    <span className="hub-open-issues-title">남은 문제 (마지막 답 기준)</span>
-                    <ul>
-                      {turn.issues.map((issue, index) => (
-                        <li key={index}>
-                          <span>{plainText(issue)}</span>
-                          <button type="button" className="link-button" onClick={() => onSuggest?.(`남은 문제 처리: ${plainText(issue)}`)} title="입력창에 이어서 처리할 지시로 채웁니다 (보내기 전 수정 가능)">이어서 처리</button>
-                        </li>
-                      ))}
-                    </ul>
+                    <Button size="sm" variant="secondary" label="네, 진행" onClick={() => onSuggest?.('네, 그렇게 진행해 주세요.')} />
+                    <Button size="sm" variant="secondary" label="아니요" onClick={() => onSuggest?.('아니요, 진행하지 마세요.')} />
+                    <Button size="sm" variant="ghost" label="직접 답하기" onClick={() => onFocusInput?.()} />
                   </div>
                 )}
                 {metaParts.length > 0 && (
@@ -447,14 +439,15 @@ function AnswerBody({ text, headline }) {
   );
 }
 
+const PEER_STATUS_VARIANT = { done: 'success', waiting: 'info', none: 'neutral' };
 function PeerRequestCard({ request, to, status }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="hub-peer-card">
       <div className="hub-peer-card-head">
         <span className="hub-peer-card-to">→ {to} 에게 요청</span>
-        {status && <span className={`hub-peer-status hub-peer-status-${status.kind}`}>{status.label}</span>}
-        <button type="button" className="link-button" onClick={() => setOpen(!open)}>{open ? '접기' : '요청 전문'}</button>
+        {status && <Badge variant={PEER_STATUS_VARIANT[status.kind] ?? 'neutral'} label={status.label} />}
+        <Button size="sm" variant="ghost" label={open ? '접기' : '요청 전문'} aria-expanded={open} onClick={() => setOpen(!open)} />
       </div>
       {open ? <Markdown text={request} /> : <p className="hub-peer-card-preview">{firstLineOf(request)}</p>}
     </div>
@@ -470,8 +463,8 @@ function RelayAnswer({ event, onShowSource }) {
     <div className="hub-relay-answer">
       {open || !long ? <Markdown text={event.text} /> : <p className="hub-relay-preview">{plain.slice(0, RELAY_PREVIEW_CHARS)}…</p>}
       <div className="hub-relay-actions">
-        {long && <button type="button" className="link-button" onClick={() => setOpen(!open)}>{open ? '접기' : '전문 펼치기'}</button>}
-        <button type="button" className="link-button" onClick={onShowSource} title="상대 AI 구역에서 이 답변을 쓴 위치로 이동">{providerLabel(event.relayFrom)} 구역에서 보기</button>
+        {long && <Button size="sm" variant="ghost" label={open ? '접기' : '전문 펼치기'} aria-expanded={open} onClick={() => setOpen(!open)} />}
+        <Button size="sm" variant="ghost" label="원문 보기" tooltip={`${providerLabel(event.relayFrom)} 가 이 답을 쓴 위치로 이동`} onClick={(clickEvent) => onShowSource(clickEvent.currentTarget)} />
       </div>
     </div>
   );
@@ -479,7 +472,7 @@ function RelayAnswer({ event, onShowSource }) {
 
 export function HubMessage({ event, hub }) {
   if (event.relay === 'answer' && event.relayKind !== 'check' && event.relayKind !== 'step') {
-    return <RelayAnswer event={event} onShowSource={() => scrollPaneTo(event.relayFrom, event.at, { before: true })} />;
+    return <RelayAnswer event={event} onShowSource={(target) => scrollLogTo(target.closest('.event-log'), event.at, { before: true })} />;
   }
   if (event.relay) return <Markdown text={event.text} />;
   const { body, request } = splitPeerBlock(event.text);
@@ -497,22 +490,28 @@ export function HubPassedRow({ event, mark }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="event event-hub-passed" data-at={event.at} data-log-mark={mark ?? undefined}>
-      <button type="button" className="hub-passed-badge" onClick={() => setOpen(!open)} aria-expanded={open} title="자동 검토가 문제를 찾지 못해 원래 AI 에게 전달하지 않고 끝났습니다. 눌러서 검토 원문 보기">
-        ✓ {providerLabel(event.relayFrom)} 검토 통과 <span className="event-time">{timeOf(event.at)}</span>
-      </button>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<Icon name="check" size={14} />}
+        label={event.relayFrom ? `${providerLabel(event.relayFrom)} 검토 통과` : `${event.source} 통과`}
+        endContent={<span className="event-time">{timeOf(event.at)}</span>}
+        aria-expanded={open}
+        tooltip="자동 검토가 문제를 찾지 못해 원래 AI 에게 전달하지 않고 끝났습니다. 눌러서 검토 원문 보기"
+        onClick={() => setOpen(!open)}
+      />
       {open && <div className="event-text"><Markdown text={event.text} /></div>}
     </div>
   );
 }
 
-// 구역 안에서 시각 at 의 기록(없으면 그 직전 기록)을 가운데로 스크롤하고 잠깐 윤곽 표시
-// before: at 보다 앞선 기록만 (받은 답변의 원문은 보낸 쪽에서 그보다 먼저 쓰였으므로)
-export function scrollPaneTo(providerId, at, { before = false } = {}) {
-  const pane = document.querySelector(`.hub-pane[data-provider="${providerId}"]`);
-  if (!pane) return;
+// 로그 안에서 시각 at 의 기록(없으면 그 직전 기록)을 가운데로 스크롤하고 잠깐 윤곽 표시
+// before: at 보다 앞선 기록만 (받은 답변의 원문은 그보다 먼저 쓰였으므로)
+export function scrollLogTo(logElement, at, { before = false } = {}) {
+  if (!logElement) return;
   const target = Date.parse(at);
   let found = null;
-  for (const element of pane.querySelectorAll('.event-log [data-at]')) {
+  for (const element of logElement.querySelectorAll('[data-at]')) {
     const time = Date.parse(element.getAttribute('data-at'));
     if (before ? time < target : time <= target) found = element;
     else break;

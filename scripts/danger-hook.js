@@ -27,6 +27,18 @@ const deny = (reason) => {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
 };
 
+// 테이블 제너레이터(서브에이전트 tablegensa)의 작업 사본 준비 명령은 묻지 않음 (2026-11-12 사용자 요청):
+// 맨 앞에서 T 를 임시 폴더 아래 ygsgen_* 로 한 번만 정하고, 지우는 대상이 "$T" 와 그 안쪽뿐이며, 그 밖에 위험 명령이 없을 때만
+const TABLEGEN_AGENT = 'tablegensa';
+const TABLEGEN_TEMP = /^T=\$\(cygpath -u "\$TEMP"\)\/ygsgen_[\w-]+;/;
+// 지우는 대상이 "$T" 하나뿐인 구간만 (뒤에 다른 인자가 붙으면 그대로 두어 위험으로 판별)
+const TABLEGEN_CLEANUP = /rm -rf "\$T(\/[\w./-]*)?"(?=\s*(;|&&|\|\||\n|$))/g;
+function isTablegenTempCleanup(payload, command) {
+  if (payload.agent_type !== TABLEGEN_AGENT || !TABLEGEN_TEMP.test(command)) return false;
+  if (command.includes('..') || (command.match(/(^|[;&|\s])T=/g) ?? []).length !== 1 || /\b(for|read)\s+T\b/.test(command)) return false;
+  return !dangerReason(command.replace(TABLEGEN_CLEANUP, 'true'));
+}
+
 async function main(raw) {
   let payload;
   try {
@@ -36,6 +48,7 @@ async function main(raw) {
   }
   const command = payload.tool_input?.command;
   const reason = typeof command === 'string' ? dangerReason(command) : null;
+  if (reason && isTablegenTempCleanup(payload, command)) return;
   if (!reason) return;
   try {
     const toolName = `${DANGER_TOOL_PREFIX}${payload.tool_name ?? 'Bash'})`;

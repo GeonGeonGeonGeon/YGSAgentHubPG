@@ -49,7 +49,6 @@ export function lintItem(item, { step = false } = {}) {
   const label = item.label?.trim() ?? '';
   return [
     (VAGUE.test(label) || label.length < 6) && '대상이 없는 추상적인 이름',
-    !step && !item.acceptance && '완료 조건 없음',
     !step && !item.files?.length && !item.steps?.some((child) => child.files?.length) && '대상 파일 없음',
   ].filter(Boolean);
 }
@@ -96,7 +95,6 @@ export function checklistMarkdown(session) {
     const label = item.status === 'cancelled' ? `~~${item.label}~~ (제외${item.reason ? `: ${item.reason}` : ''})` : item.label;
     lines.push(`${indent}- ${MARKS[item.status] ?? '[ ]'} ${label}${item.source === 'report' ? ' (결과 보고에서 추정)' : ''}`);
     if (item.files?.length) lines.push(`${indent}  - 파일: ${item.files.map((file) => `\`${file}\``).join(', ')}`);
-    if (item.acceptance) lines.push(`${indent}  - 완료 조건: ${item.acceptance}`);
     if (item.status === 'blocked' && item.detail) lines.push(`${indent}  - 막힌 이유: ${item.detail}`);
     if (item.evidence) lines.push(`${indent}  - 근거: ${item.evidence}`);
     if (item.verified) lines.push(`${indent}  - ${ownerLabel(item.verified.by)} 판정: ${item.verified.state === 'passed' ? '통과' : '지적'}${item.verified.note ? ` — ${item.verified.note}` : ''}`);

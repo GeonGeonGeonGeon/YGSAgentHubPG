@@ -1,7 +1,7 @@
-// 동시 페어 리뷰 (작업 옵션 pairReview): Claude 가 작업하는 동안 파일 수정이 쌓이면 Codex 가 방금 바뀐 조각만 읽기 전용으로 짧게 리뷰
+// 동시 페어 리뷰 (작업 옵션 pairReview): Claude 가 작업하는 동안 파일 수정이 쌓이면 검증 모델의 AI 가 방금 바뀐 조각만 읽기 전용으로 짧게 리뷰
 // 수정이 QUIET_MS 동안 멈추면(또는 MAX_WAIT_MS 가 지나면) 지난 리뷰 뒤의 수정 조각을 보냄. 한 번에 하나만 돌고 작업당 MAX_REVIEWS 회까지
 // 지적이 있으면 실행 중인 Claude 턴에 바로 끼워 넣고(injectMessage, relayKind 'pair'), 못 넣으면 session.pairPending 으로 다음 턴 요청 앞에 붙임
-// 리뷰 결과는 source 'Codex 페어 리뷰' 결과 기록으로 남아 비용(검증 비용)에 합산되고, 작업의 변경·보고 계산에서는 빠짐
+// 리뷰 결과는 source '<검증 AI> 페어 리뷰' 결과 기록으로 남아 비용(검증 비용)에 합산되고, 작업의 변경·보고 계산에서는 빠짐
 import { editsOfEvent, successfulToolEvents } from './changes.js';
 import { compactEditSnippets } from './review-diff.js';
 
@@ -9,7 +9,6 @@ const QUIET_MS = 45_000;
 const MAX_WAIT_MS = 4 * 60_000;
 const MAX_REVIEWS = 8;
 const SNIPPET_MAX_CHARS = 6000;
-export const PAIR_SOURCE = 'Codex 페어 리뷰';
 const PASS_LINE = '문제 없음';
 
 const GUIDE = [
@@ -20,8 +19,8 @@ const GUIDE = [
 
 const passed = (text) => (text ?? '').trim().split('\n')[0].trim().replace(/[.。]$/, '') === PASS_LINE;
 
-// deps: { codexAdapter, getSession, appendEvent(session, event), publish(session), injectMessage(sessionId, text, extra), requestOf(session), runOptionsOf(session) }
-export function createPairReview({ codexAdapter, getSession, appendEvent, publish, injectMessage, requestOf, runOptionsOf }) {
+// deps: { adapterOf(session) 검증 모델의 AI 어댑터, getSession, appendEvent(session, event), publish(session), injectMessage(sessionId, text, extra), requestOf(session), runOptionsOf(session) }
+export function createPairReview({ adapterOf, getSession, appendEvent, publish, injectMessage, requestOf, runOptionsOf }) {
   // sessionId → { reviewedSeq, quietTimer, firstEditAt, running, dirty, count }
   const states = new Map();
 
@@ -68,7 +67,7 @@ export function createPairReview({ codexAdapter, getSession, appendEvent, publis
     ].filter(Boolean).join('\n\n');
     let resultEvent = null;
     let errorText = '';
-    codexAdapter.run({
+    adapterOf(session).run({
       prompt,
       cwd: session.cwd,
       access: 'read-only',
@@ -98,17 +97,18 @@ export function createPairReview({ codexAdapter, getSession, appendEvent, publis
   }
 
   function deliver(session, { files, resultEvent, errorText }) {
+    const reviewer = adapterOf(session);
     const text = resultEvent?.text?.trim() ?? '';
     if (resultEvent) {
       const { providerSessionId, contextTokens, ...rest } = resultEvent;
-      appendEvent(session, { ...rest, freshRun: true, source: PAIR_SOURCE });
+      appendEvent(session, { ...rest, freshRun: true, source: `${reviewer.label} 페어 리뷰` });
     }
     const ok = Boolean(text) && !errorText;
     const clean = ok && passed(text);
     const entry = { at: new Date().toISOString(), files: files.slice(0, 20), verdict: !ok ? 'failed' : clean ? 'pass' : 'issues', text: (text || errorText).slice(0, 2000), delivered: null };
     if (ok && !clean) {
-      const message = `[Codex 페어 리뷰]\n${text}\n\n(작업 중 Codex 가 방금 바뀐 부분을 본 코멘트입니다. 타당하면 반영하고 아니면 무시하세요. 따로 답하지 않아도 됩니다.)`;
-      if (session.status === 'running' && injectMessage(session.id, message, { relay: 'answer', relayKind: 'pair', relayFrom: 'codex' })) entry.delivered = 'inject';
+      const message = `[${reviewer.label} 페어 리뷰]\n${text}\n\n(작업 중 ${reviewer.label} 가 방금 바뀐 부분을 본 코멘트입니다. 타당하면 반영하고 아니면 무시하세요. 따로 답하지 않아도 됩니다.)`;
+      if (session.status === 'running' && injectMessage(session.id, message, { relay: 'answer', relayKind: 'pair', relayFrom: reviewer.id })) entry.delivered = 'inject';
       else {
         session.pairPending = [session.pairPending, message].filter(Boolean).join('\n\n').slice(-6000);
         entry.delivered = 'next';

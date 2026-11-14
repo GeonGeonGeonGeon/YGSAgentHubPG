@@ -84,7 +84,7 @@ test('단계 실행: 항목마다 턴, 자동 확인 실패면 멈춤, 모두 �
   const turns = [];
   let failOn = null;
   let verified = null;
-  const session = { id: 't', kind: 'single', status: 'running', events: [], checklist: [{ id: 'a', label: 'A', status: 'pending' }, { id: 'b', label: 'B', status: 'pending', acceptance: '테스트 통과' }, { id: 'c', label: 'C', status: 'done' }] };
+  const session = { id: 't', kind: 'single', status: 'running', events: [], checklist: [{ id: 'a', label: 'A', status: 'pending' }, { id: 'b', label: 'B', status: 'pending', files: ['b.js'] }, { id: 'c', label: 'C', status: 'done' }] };
   const fakeSessions = {
     runTurn: async (target, adapter, prompt, onChange, displayText, extra) => {
       turns.push({ prompt, displayText, extra });
@@ -112,7 +112,7 @@ test('단계 실행: 항목마다 턴, 자동 확인 실패면 멈춤, 모두 �
   assert.equal(turns.length, 2);
   assert.deepEqual(turns[0].extra, {});
   assert.equal(turns[1].extra.relayKind, 'step');
-  assert.match(turns[1].prompt, /\[단계 3\/3\].*"B".*완료 조건: 테스트 통과/);
+  assert.match(turns[1].prompt, /\[단계 3\/3\].*"B".*대상 파일: b.js/);
   assert.equal(session.stepRun.passed, 3);
   assert.match(verified, /단계 2\/3: A[\s\S]*보고 1[\s\S]*단계 3\/3: B/);
 

@@ -22,11 +22,11 @@ export function checklistInstructions(items = [], { hints = '' } = {}) {
     '## 작업 진행 체크리스트',
     '실제 요청과 관련 코드를 확인하고 이 작업만의 구체적인 작업 항목 3~8개를 먼저 준비하세요. 조사·수정·검증이라는 추상적인 이름만 나열하지 마세요.',
     '체크리스트는 사용자가 진행도를 판단하는 화면입니다. label 만 읽어도 무엇을 어떻게 하는지 알 수 있게 "대상 + 구체적인 동작"으로 쓰세요. 예: "이펙트 재생 실패 시 예외 처리 추가", "만료 토큰 401 응답 시 로그인 화면 이동". "예외 처리", "코드 수정", "검증" 처럼 대상 없는 이름은 쓰지 마세요.',
-    '각 항목에 acceptance(확인 가능한 완료 조건), files(바꾸거나 확인할 파일 경로), steps(구체적인 세부 작업 2~8개)를 구성하세요. 파일을 바꾸는 항목·세부 작업에는 반드시 files를 넣으세요(세부 작업에도 files 사용 가능). 화면에는 "label → 파일" 형태로 표시됩니다. 작은 항목은 세부 작업 없이 표현해도 됩니다.',
+    '각 항목에 files(바꾸거나 확인할 파일 경로), steps(구체적인 세부 작업 2~8개)를 구성하세요. 파일을 바꾸는 항목·세부 작업에는 반드시 files를 넣으세요(세부 작업에도 files 사용 가능). 화면에는 "label → 파일" 형태로 표시됩니다. 작은 항목은 세부 작업 없이 표현해도 됩니다.',
     `작업 규모에 맞게 나누고 불필요하게 항목 수를 채우지 마세요(최대 상위 ${LIMITS.items}개, 세부 작업 ${LIMITS.steps}개, files ${LIMITS.files}개). 버그 수정은 재현 조건·원인·수정 지점·회귀 검증, 기능 추가는 동작·예외·통합·검증을 요청에 맞게 구체화하세요.`,
     hints && `이 작업 분야에서 자주 필요한 점검 항목입니다. 이번 요청에 해당하는 것만 항목에 반영하세요: ${hints}`,
     '진행 보고는 도구 호출이 아니라 일반 답변으로 아래 태그 안에 JSON을 출력하세요. 코드 블록으로 감싸지 마세요.',
-    '<agenthub-checklist>{"items":[{"id":"1","label":"로그인 만료 시 오류 처리 수정","status":"in_progress","acceptance":"만료된 세션에서 로그인 화면으로 이동하고 오류가 남지 않는다","files":["src/auth.js"],"steps":[{"id":"1-1","label":"fetchJson 의 401 응답 분기에서 세션 만료 감지","status":"in_progress","acceptance":"401 응답 처리 위치를 확인한다","files":["src/api.js"]},{"id":"1-2","label":"만료 감지 시 로그인 화면으로 이동하고 토큰 삭제","status":"pending","acceptance":"만료 후 로그인 화면이 열린다","files":["src/auth.js"]},{"id":"1-3","label":"만료·정상 로그인 시나리오 테스트 실행","status":"pending","acceptance":"두 시나리오 모두 통과"}]}]}</agenthub-checklist>',
+    '<agenthub-checklist>{"items":[{"id":"1","label":"로그인 만료 시 오류 처리 수정","status":"in_progress","files":["src/auth.js"],"steps":[{"id":"1-1","label":"fetchJson 의 401 응답 분기에서 세션 만료 감지","status":"in_progress","files":["src/api.js"]},{"id":"1-2","label":"만료 감지 시 로그인 화면으로 이동하고 토큰 삭제","status":"pending","files":["src/auth.js"]},{"id":"1-3","label":"만료·정상 로그인 시나리오 테스트 실행","status":"pending"}]}]}</agenthub-checklist>',
     '완료 보고에는 evidence로 확인한 코드 위치·실행 명령과 결과 등 근거를 적으세요. 실행하지 않은 테스트를 통과했다고 적지 마세요.',
     '갱신 예: <agenthub-checklist>{"items":[{"id":"1","steps":[{"id":"1-1","status":"done","evidence":"src/auth.js의 401 처리 분기 확인"}]}]}</agenthub-checklist>',
     '예시는 실제 요청에 맞게 바꾸세요. 각 항목을 시작하거나 마칠 때, 막혔을 때 같은 id로 변경 항목을 보고하세요.',
@@ -37,7 +37,7 @@ export function checklistInstructions(items = [], { hints = '' } = {}) {
     '기존 항목의 id를 유지하세요. label 은 고칠 수 있지만 의미가 다른 일은 새 id로 추가하세요. 추가 지시·실패 재작업으로 다시 확인해야 하는 항목은 in_progress 또는 pending으로 되돌리세요.',
     '새 요청을 받아도 기존 항목은 지워지지 않습니다. 이번 요청에 필요한 항목은 새 id로 추가하고, 사용자가 명시적으로 범위에서 뺀 항목만 cancelled 로 바꾸세요.',
     'source 가 "report" 인 항목은 허브가 지난 결과 보고에서 추정한 것입니다. 맞으면 같은 id로 상태와 evidence 를 보고하고, 틀리면 cancelled 로 보고하세요.',
-    '부모 항목은 모든 세부 작업이 완료돼야 완료입니다. 변경 없는 완료 조건·파일·세부 작업은 다시 출력할 필요가 없습니다.',
+    '부모 항목은 모든 세부 작업이 완료돼야 완료입니다. 변경 없는 파일·세부 작업은 다시 출력할 필요가 없습니다.',
     items.length ? `현재 체크리스트: ${JSON.stringify(items)}` : '아직 체크리스트가 없습니다. 작업을 시작하기 전에 먼저 보고하세요.',
     '파일을 바꾸지 않는 간단한 질문·확인 요청은 체크리스트 없이 바로 답해도 됩니다. 이미 반영돼 있어 바꿀 것이 없는 작업 요청은 확인한 내용을 항목으로 보고하고 근거와 함께 done으로 보고하세요.',
     '체크리스트 외의 최종 보고 형식 지시도 그대로 따르세요.',
@@ -119,7 +119,7 @@ function applyUpdate(old, update, { owner, now, round }, depth) {
   const item = { ...old, id: update.id, label: update.label?.trim() ?? old.label, status: update.status ?? old?.status ?? 'pending' };
   if (!old && round !== undefined) item.round = round;
   let direct = !old || update.status !== undefined || update.label !== undefined;
-  for (const [field, max] of [['detail', 300], ['acceptance', 500], ['evidence', 1000], ['reason', 300]]) {
+  for (const [field, max] of [['detail', 300], ['evidence', 1000], ['reason', 300]]) {
     if (update[field] === undefined) continue;
     if (typeof update[field] !== 'string' || update[field].length > max) throw new Error(`${field} 는 ${max}자 이내 문자열`);
     item[field] = update[field].trim();
@@ -150,9 +150,9 @@ function applyUpdate(old, update, { owner, now, round }, depth) {
   if (update.status === 'cancelled' && item.steps?.length) {
     item.steps = item.steps.map((step) => (['done', 'cancelled'].includes(step.status) ? step : { ...step, status: 'cancelled', updatedAt: now }));
   }
-  // 완료한 항목의 완료 조건·대상 파일만 바뀌면(상태 보고 없이) 다시 확인할 대상으로 되돌림
+  // 완료한 항목의 대상 파일만 바뀌면(상태 보고 없이) 다시 확인할 대상으로 되돌림
   const scopeChanged = old?.status === 'done' && update.status === undefined
-    && ((update.acceptance !== undefined && item.acceptance !== old.acceptance) || (update.files !== undefined && JSON.stringify(item.files) !== JSON.stringify(old.files)));
+    && update.files !== undefined && JSON.stringify(item.files) !== JSON.stringify(old.files);
   if (scopeChanged) {
     item.recheck = true;
     if (!item.steps?.length) item.status = 'in_progress';
@@ -250,7 +250,7 @@ export function readChecklistReview(text, items = [], { by = 'codex', now = new 
 // 검증 요청에 붙일 체크리스트 요약과 판정 형식 안내 (항목이 없으면 빈 문자열)
 export function checklistReviewRequest(items = []) {
   if (!items.length) return '';
-  const line = (item, prefix = '') => `- ${prefix}[${item.id}] ${item.label} (${STATUS_TEXT[item.status] ?? item.status})${item.acceptance ? ` · 완료 조건: ${item.acceptance}` : ''}${item.evidence ? ` · 근거: ${item.evidence.slice(0, 200)}` : ''}`;
+  const line = (item, prefix = '') => `- ${prefix}[${item.id}] ${item.label} (${STATUS_TEXT[item.status] ?? item.status})${item.evidence ? ` · 근거: ${item.evidence.slice(0, 200)}` : ''}`;
   const lines = items.filter((item) => item.status !== 'cancelled' && item.source !== 'report')
     .flatMap((item) => [line(item), ...(item.steps ?? []).filter((step) => step.status !== 'cancelled').map((step) => line(step, '  '))]);
   return [
@@ -284,11 +284,11 @@ function userUpdate(items, op) {
     let n = siblings.length + 1;
     const prefix = parent ? `${parent.id}-u` : 'u';
     while (siblings.some((item) => item.id === `${prefix}${n}`)) n += 1;
-    return wrap({ id: `${prefix}${n}`, label: op.label, status: 'pending', ...(typeof op.acceptance === 'string' && op.acceptance.trim() && { acceptance: op.acceptance }) });
+    return wrap({ id: `${prefix}${n}`, label: op.label, status: 'pending' });
   }
   if (!siblings.some((item) => item.id === op.id)) throw new Error('없는 항목');
   if (op.op === 'edit') {
-    const fields = Object.fromEntries(['label', 'acceptance', 'detail'].filter((field) => op[field] !== undefined).map((field) => [field, op[field]]));
+    const fields = Object.fromEntries(['label', 'detail'].filter((field) => op[field] !== undefined).map((field) => [field, op[field]]));
     if (!Object.keys(fields).length) throw new Error('고칠 내용 없음');
     return wrap({ id: op.id, ...fields });
   }

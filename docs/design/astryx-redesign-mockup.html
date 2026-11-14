@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>허브 Astryx 재배치 시안 (2026-11-11)</title>
+<!-- 정적 시안: 실제 코드가 아님. 색은 Astryx neutral 다크 토큰 값 + 추천 3(파란 강조색), 간격은 Astryx 4px 단계(4·8·12·16·24·32) -->
+<style>
+  :root {
+    --body: #1b1b1b; --surface: #262626; --muted: #1b1b1b; --gray: #303030;
+    --border: #ffffff1a; --border-em: #525252; --hover: #ffffff0d; --pressed: #ffffff1a;
+    --text: #ffffff; --text-2: #9e9e9e; --text-3: #6f6f6f;
+    --accent: #6d9cfe; --accent-muted: #88bcff3d; --accent-text: #a1caff;
+    --success: #64af4c; --success-text: #90ca90; --success-muted: #90ca903d;
+    --error: #ff705d; --error-text: #ffaea7; --error-muted: #ff98903d;
+    --warning: #ffce2f; --warning-text: #eec448; --warning-muted: #e2b6233d;
+    --purple: #e496f6; --orange: #ff9e55; --teal: #81c9bb;
+    --r-inner: 6px; --r-el: 10px; --r-cont: 12px;
+    --shadow: 0 2px 4px #00000040, 0 4px 8px #00000066, inset 0 0 0 1px #ffffff14;
+    font-family: Figtree, Pretendard, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #0d0d0d; color: var(--text); font-size: 14px; line-height: 1.45; }
+  h1.doc { margin: 0 0 4px; font-size: 22px; }
+  p.doc { margin: 0 0 24px; color: var(--text-2); }
+  .label { display: inline-block; margin: 0 0 8px; padding: 2px 10px; border-radius: 999px; background: var(--gray); color: var(--text-2); font-size: 12px; }
+
+  /* ── 전체 화면 ── */
+  .app { display: flex; width: 1440px; height: 880px; border-radius: var(--r-cont); overflow: hidden; background: var(--body); box-shadow: 0 24px 64px #000a; }
+  .rail { width: 56px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; border-right: 1px solid var(--border); }
+  .rail b { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-el); color: var(--text-2); font-size: 16px; font-weight: 500; }
+  .rail b.on { background: var(--pressed); color: var(--text); }
+  .rail b.new { background: var(--accent); color: #111; }
+  .rail .grow { flex: 1; }
+  .rail .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+
+  .side { width: 304px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+  .side-head { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .side-title { display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 600; }
+  .seg { display: flex; padding: 2px; border-radius: var(--r-el); background: var(--gray); }
+  .seg span { flex: 1; padding: 4px 0; border-radius: 8px; text-align: center; font-size: 13px; color: var(--text-2); }
+  .seg span.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+  .field { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border-em); border-radius: var(--r-el); color: var(--text-3); font-size: 13px; }
+  .chips { display: flex; gap: 8px; }
+  .chip { padding: 2px 10px; border: 1px solid var(--border-em); border-radius: 999px; font-size: 12px; color: var(--text-2); }
+  .chip.on { border-color: var(--accent); color: var(--accent-text); background: var(--accent-muted); }
+  .side-list { flex: 1; overflow: hidden; padding: 0 8px; }
+  .sec { display: flex; align-items: center; gap: 8px; padding: 16px 8px 4px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+  .sec i { font-style: normal; color: var(--text-3); font-weight: 400; }
+  .item { display: grid; grid-template-columns: 12px 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-el); }
+  .item:hover, .item.hov { background: var(--hover); }
+  .item.sel { background: var(--accent-muted); }
+  .item .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+  .item .m { grid-column: 2 / 4; color: var(--text-2); font-size: 12px; }
+  .sd { width: 8px; height: 8px; border-radius: 50%; }
+  .run { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-muted); }
+  .ok { background: var(--success); } .fail { background: var(--error); } .wait { background: var(--teal); } .idle { background: var(--text-3); }
+  .badge { padding: 0 8px; border-radius: 999px; font-size: 11px; line-height: 18px; }
+  .b-err { background: var(--error-muted); color: var(--error-text); }
+  .b-warn { background: var(--warning-muted); color: var(--warning-text); }
+  .b-ok { background: var(--success-muted); color: var(--success-text); }
+  .b-n { background: var(--gray); color: var(--text-2); }
+  .b-acc { background: var(--accent-muted); color: var(--accent-text); }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .page-head { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .crumb { color: var(--text-3); font-size: 12px; }
+  .title-row { display: flex; align-items: center; gap: 12px; }
+  .title-row h2 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; }
+  .btn { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: var(--r-el); background: var(--gray); color: var(--text); font-size: 13px; font-weight: 500; }
+  .btn.ghost { background: none; color: var(--text-2); }
+  .btn.pri { background: var(--accent); color: #111; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .meta-row { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+  .sel-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--r-el); background: var(--gray); color: var(--text); font-size: 13px; }
+  .sel-pill::after { content: '⌄'; color: var(--text-3); }
+  .sep { width: 1px; height: 16px; background: var(--border-em); }
+
+  .content { flex: 1; overflow: hidden; padding: 24px; display: flex; flex-direction: column; gap: 16px; max-width: 880px; width: 100%; margin: 0 auto; }
+  .agent { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r-cont); background: var(--surface); box-shadow: var(--shadow); }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent-muted); border-top-color: var(--accent); }
+  .agent .what { flex: 1; } .agent .what small { display: block; color: var(--text-2); font-size: 12px; }
+  .steps { display: flex; gap: 4px; } .steps i { width: 28px; height: 4px; border-radius: 2px; background: var(--border-em); } .steps i.done { background: var(--success); } .steps i.cur { background: var(--accent); }
+
+  .turn { display: grid; grid-template-columns: 28px 1fr; gap: 4px 12px; }
+  .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  .av.me { background: var(--gray); color: var(--text-2); } .av.cl { background: #503424; color: var(--orange); }
+  .who { font-size: 13px; font-weight: 600; } .who small { margin-left: 8px; color: var(--text-3); font-weight: 400; }
+  .msg { grid-column: 2; color: var(--text); }
+  .tools { grid-column: 2; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-el); overflow: hidden; }
+  .tool { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 13px; color: var(--text-2); }
+  .tool + .tool { border-top: 1px solid var(--border); }
+  .tool code { color: var(--text); font-family: 'D2Coding', Consolas, monospace; font-size: 12px; }
+  .tool .r { margin-left: auto; font-size: 12px; }
+  .add { color: var(--success-text); } .del { color: var(--error-text); }
+
+  .dock { margin: 0 24px 24px; max-width: 832px; width: calc(100% - 48px); align-self: center; border: 1px solid var(--border-em); border-radius: var(--r-cont); background: var(--surface); box-shadow: var(--shadow); }
+  .dock .ta { padding: 12px 16px; color: var(--text-3); min-height: 56px; }
+  .dock .bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-top: 1px solid var(--border); }
+  .dock .bar .grow { flex: 1; }
+  kbd { padding: 0 6px; border: 1px solid var(--border-em); border-radius: 4px; font: 11px Consolas, monospace; color: var(--text-2); }
+
+  .panel { width: 348px; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--muted); }
+  .tabs { display: flex; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+  .tabs > span { padding: 12px 0 10px; color: var(--text-2); font-size: 13px; border-bottom: 2px solid transparent; }
+  .tabs > span.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+  .tabs .badge { margin-left: 4px; }
+  .panel-body { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+  .card { padding: 12px 16px; border-radius: var(--r-cont); background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; }
+  .card h4 { margin: 0; font-size: 13px; color: var(--text-2); font-weight: 600; }
+  .bar-p { height: 6px; border-radius: 3px; background: var(--gray); overflow: hidden; } .bar-p i { display: block; height: 100%; width: 62%; background: var(--accent); }
+  .row2 { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-2); }
+  .files { display: flex; flex-direction: column; }
+  .file { display: grid; grid-template-columns: 16px 34px 1fr auto; gap: 8px; align-items: center; padding: 6px 4px; border-radius: var(--r-inner); font-size: 13px; }
+  .file + .file { border-top: 1px solid var(--border); }
+  .cb { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); }
+  .cb.off { background: none; border: 1px solid var(--border-em); }
+  .kind { padding: 0 4px; border-radius: 4px; font: 600 10px/16px Consolas, monospace; text-align: center; }
+  .k-cs { background: #253c5a; color: #a1caff; } .k-pfb { background: #4a2f51; color: #eaacf8; } .k-csv { background: #2b422b; color: #90ca90; }
+  .path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .path small { color: var(--text-3); }
+  .panel-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  .panel-foot .btn { flex: 1; justify-content: center; }
+
+  /* ── 비교 ── */
+  .cmp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; width: 1440px; margin-top: 40px; }
+  .cmp h3 { margin: 0 0 4px; font-size: 16px; } .cmp p { margin: 0 0 12px; color: var(--text-2); font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mini { padding: 12px; border-radius: var(--r-el); background: var(--body); }
+  .mini .label { margin-bottom: 8px; }
+  .old { font-family: Pretendard, 'Malgun Gothic', sans-serif; background: #13161c; }
+  .old-row { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; font-size: 13px; color: #e6e9ef; white-space: nowrap; overflow: hidden; }
+  .old-row.sel { background: #232836; border-color: #4a66c9; }
+  .old-row small { color: #8a93a3; font-size: 11px; }
+  .old-btn { display: inline-block; padding: 4px 10px; border: 1px solid #2c313d; border-radius: 6px; background: #1c2029; font-size: 12px; color: #e6e9ef; margin: 0 4px 6px 0; }
+  .old-btn.pri { background: #3552c4; border-color: #4a66c9; }
+</style>
+</head>
+<body>
+<h1 class="doc">허브 Astryx 재배치 시안</h1>
+<p class="doc">추천 1(틀·간격 다시 짜기) + 2(목록 행을 List 로) + 3(파란 강조색)을 모두 적용했을 때의 작업 화면입니다. 기능·데이터는 지금과 같고 배치·간격·글자 위계만 바뀝니다. 정적 시안이라 실제 코드가 아닙니다.</p>
+
+<span class="label">적용 후 · 작업 화면 (1440 × 880)</span>
+<div class="app">
+  <nav class="rail">
+    <b class="on">⌂</b><b class="new">＋</b><b>◎</b><b>▤</b><b>⚙</b>
+    <span class="grow"></span><b title="Unity 연결"><span class="dot"></span></b>
+  </nav>
+
+  <aside class="side">
+    <div class="side-head">
+      <div class="side-title">작업 <span class="btn sm ghost">⋯</span></div>
+      <div class="seg"><span class="on">목록</span><span>분야</span><span>단계</span></div>
+      <div class="field">⌕ 제목 검색 <span style="margin-left:auto"><kbd>/</kbd></span></div>
+      <div class="chips"><span class="chip on">YulGangS</span><span class="chip">Claude</span><span class="chip">검토 필요 3</span></div>
+    </div>
+    <div class="side-list">
+      <div class="sec">지금 실행 중 <i>2</i></div>
+      <div class="item sel"><span class="sd run"></span><span class="t">보스 2페이즈 전환 시 체력바 깜빡임 수정</span><span class="badge b-acc">3/5</span><span class="m">Claude · 전투 · 4분째</span></div>
+      <div class="item"><span class="sd run"></span><span class="t">인벤토리 정렬 옵션 저장</span><span></span><span class="m">Codex · UI · 1분째</span></div>
+      <div class="sec">검토 필요 <i>3</i></div>
+      <div class="item hov"><span class="sd ok"></span><span class="t">퀘스트 보상 테이블 컬럼 추가</span><span class="badge b-warn">승인 요청</span><span class="m">Claude · 데이터 · 12분 전</span></div>
+      <div class="item"><span class="sd fail"></span><span class="t">상점 팝업 레이아웃 깨짐</span><span class="badge b-err">실패</span><span class="m">Claude · UI · 30분 전</span></div>
+      <div class="item"><span class="sd ok"></span><span class="t">스킬 쿨다운 툴팁 문구</span><span></span><span class="m">Codex · UI · 1시간 전</span></div>
+      <div class="sec">대기 <i>1</i></div>
+      <div class="item"><span class="sd wait"></span><span class="t">길드 채팅 필터 단어 목록 갱신</span><span class="badge b-n">대기</span><span class="m">Claude · 서버</span></div>
+      <div class="sec">최근 작업</div>
+      <div class="item"><span class="sd idle"></span><span class="t">로그인 화면 배경 교체</span><span></span><span class="m">어제</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="page-head">
+      <div class="crumb">YulGangS · 전투 · 버그 수정</div>
+      <div class="title-row">
+        <h2>보스 2페이즈 전환 시 체력바 깜빡임 수정</h2>
+        <span class="btn ghost">⏸ 일시정지</span><span class="btn">결과 보기</span><span class="btn ghost">⋯</span>
+      </div>
+      <div class="meta-row">
+        <span class="sel-pill">전투</span><span class="sel-pill">버그 수정</span><span class="sep"></span>
+        <span class="sd run"></span> 실행 중 · Claude Opus 5.5 · $0.42 · 독립 작업 공간
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="agent">
+        <span class="spin"></span>
+        <div class="what">도구 실행 중 — 파일 수정<small>Assets/Scripts/Battle/BossHpBar.cs</small></div>
+        <div class="steps"><i class="done"></i><i class="done"></i><i class="cur"></i><i></i><i></i></div>
+      </div>
+
+      <div class="turn">
+        <span class="av me">나</span><div class="who">지시 <small>4분 전</small></div>
+        <div class="msg">보스가 2페이즈로 넘어갈 때 체력바가 한 프레임 비었다가 다시 차는 문제를 고쳐줘.</div>
+      </div>
+
+      <div class="turn">
+        <span class="av cl">C</span><div class="who">Claude <small>3분 전</small></div>
+        <div class="msg">페이즈 전환에서 최대 체력을 먼저 바꾸고 현재 체력은 다음 프레임에 넣고 있어, 그 사이 비율이 0으로 계산됩니다. 두 값을 같은 프레임에 반영하도록 고치겠습니다.</div>
+        <div class="tools">
+          <div class="tool">읽기 <code>BossController.cs</code><span class="r">412줄</span></div>
+          <div class="tool">찾기 <code>SetMaxHp</code><span class="r">3곳</span></div>
+          <div class="tool">수정 <code>BossHpBar.cs</code><span class="r"><span class="add">+12</span> <span class="del">−5</span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="ta">이어서 지시하기… (Enter 보내기 · Shift+Enter 줄바꿈)</div>
+      <div class="bar"><span class="btn sm ghost">📎 첨부</span><span class="btn sm ghost">내 프롬프트</span><span class="grow"></span><span class="sel-pill">Opus 5.5</span><span class="btn sm pri">보내기</span></div>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="tabs"><span class="on">파일<span class="badge b-n">3</span></span><span>체크</span><span>결과</span><span>유사</span><span>지도</span></div>
+    <div class="panel-body">
+      <div class="card">
+        <h4>진행</h4>
+        <div class="bar-p"><i></i></div>
+        <div class="row2"><span>체크리스트 3/5</span><span>4분 12초</span></div>
+      </div>
+      <div class="card">
+        <h4>변경 파일</h4>
+        <div class="files">
+          <div class="file"><span class="cb"></span><span class="kind k-cs">C#</span><span class="path">BossHpBar.cs <small>Battle/</small></span><span><span class="add">+12</span> <span class="del">−5</span></span></div>
+          <div class="file"><span class="cb"></span><span class="kind k-cs">C#</span><span class="path">BossController.cs <small>Battle/</small></span><span><span class="add">+3</span> <span class="del">−1</span></span></div>
+          <div class="file"><span class="cb off"></span><span class="kind k-pfb">PFB</span><span class="path">UI_BossHp.prefab <small>Prefabs/UI/</small></span><span class="badge b-warn">범위 밖</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h4>메모</h4>
+        <div style="color:var(--text-3);font-size:13px">이 작업에 남길 메모…</div>
+      </div>
+    </div>
+    <div class="panel-foot"><span class="btn">변경 보기</span><span class="btn pri">선택 커밋</span></div>
+  </aside>
+</div>
+
+<div class="cmp">
+  <section>
+    <h3>1. 틀·간격</h3>
+    <p>단추·칸 높이 32px, 묶음 안 8 · 묶음 사이 16 · 구역 24 간격. 머리줄은 경로 · 제목 · 상태 3단.</p>
+    <div class="pair">
+      <div class="mini old"><span class="label">지금</span><br><span class="old-btn">일시정지</span><span class="old-btn">결과</span><span class="old-btn">⋯</span><div style="font-size:12px;color:#a7b0bf">전투 ▾ 버그 수정 ▾ 실행 중 $0.42</div></div>
+      <div class="mini"><span class="label">적용 후</span><div class="crumb">YulGangS · 전투</div><div style="font-weight:600;margin:4px 0 8px">체력바 깜빡임 수정</div><span class="btn sm ghost">⏸</span> <span class="btn sm">결과 보기</span></div>
+    </div>
+  </section>
+  <section>
+    <h3>2. 목록 행</h3>
+    <p>한 줄 30px 행 → 두 줄 List 항목(제목 + AI·분야·시간), 둥근 선택 배경, 상태는 점으로.</p>
+    <div class="pair">
+      <div class="mini old"><span class="label">지금</span><div class="old-row sel">● 보스 2페이즈 체력바… <small>Cl</small></div><div class="old-row">✓ 퀘스트 보상 테이블… <small>12분</small></div><div class="old-row">✕ 상점 팝업 레이아웃…</div></div>
+      <div class="mini"><span class="label">적용 후</span><div class="item sel"><span class="sd run"></span><span class="t">보스 2페이즈 체력바…</span><span></span><span class="m">Claude · 4분째</span></div><div class="item"><span class="sd ok"></span><span class="t">퀘스트 보상 테이블…</span><span></span><span class="m">12분 전</span></div></div>
+    </div>
+  </section>
+  <section>
+    <h3>3. 강조색</h3>
+    <p>지금 Astryx 기본은 강조색이 회색이라 선택·주요 단추가 묻힘 → 파랑(<code>--color-info</code> 계열)으로.</p>
+    <div class="pair">
+      <div class="mini"><span class="label">지금 (무채색)</span><br><span class="btn sm" style="background:#f1f1f1;color:#111">보내기</span> <span class="chip" style="border-color:#f1f1f1;color:#f1f1f1">YulGangS</span><div class="item" style="background:#474747;margin-top:8px"><span class="sd" style="background:#f1f1f1"></span><span class="t">선택된 작업</span></div></div>
+      <div class="mini"><span class="label">적용 후 (파랑)</span><br><span class="btn sm pri">보내기</span> <span class="chip on">YulGangS</span><div class="item sel" style="margin-top:8px"><span class="sd run"></span><span class="t">선택된 작업</span></div></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

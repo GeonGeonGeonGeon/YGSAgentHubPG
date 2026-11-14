@@ -7,7 +7,7 @@ import path from 'node:path';
 import { detectStall } from './stall.js';
 import { failureLog, parseDiagnosis } from './failure-diagnosis.js';
 import { compactEditSnippets, isGeneratedPath, mergeEditChains, trimmedDiff } from './review-diff.js';
-import { mapsGuide, readFrontmatter, scoreMap, selectMaps } from './maps.js';
+import { briefMap, mapsGuide, readFrontmatter, scoreMap, selectMaps } from './maps.js';
 import { dangerReason } from '../shared/danger-commands.js';
 
 const tool = (text, extra = {}) => ({ kind: 'tool', text, ...extra });
@@ -89,6 +89,23 @@ test('검증 diff: 상한을 넘는 조각은 이름만 남김', () => {
     { path: 'b.js', before: '', after: 'y'.repeat(100) },
   ], 150);
   assert.ok(text.includes('### a.js') && !text.includes('### b.js') && text.includes('길이 상한으로 조각 생략(파일에서 확인): b.js'));
+});
+
+test('검증 diff: CSV 는 행 키·열 이름·전후 값으로 요약, 키가 겹치면 줄 diff', () => {
+  const text = compactEditSnippets([
+    { path: 'Table/Item.csv', before: '100,Sword,10\n101,"Bow, long",5\n102,Axe,7', after: '100,Sword,12\n101,"Bow, long",5\n103,Spear,9' },
+  ], 8000, { csvHeader: () => ['Index', 'Name', 'Atk'] });
+  assert.ok(text.includes('~ 100: Atk: 10 → 12') && text.includes('+ 103: Name=Spear | Atk=9') && text.includes('- 102'), text);
+  assert.ok(!text.includes('101'), text);
+  assert.ok(compactEditSnippets([{ path: 'a.csv', before: '1,a\n1,b', after: '1,a\n1,c' }], 8000).includes('+ 1,c'));
+  assert.ok(compactEditSnippets([{ path: 'b.tsv', before: 'k\tv1', after: 'k\tv2' }], 8000).includes('~ k: 열 2: v1 → v2'));
+});
+
+test('시스템 지도: 첨부 요약은 Files·Flow 절을 빼고 시작 지점·함정은 남김', () => {
+  const brief = briefMap('---\ndescription: d\n---\n## Entry points\n- a\n## Files\n- f\n## Flow\n1. x\n## Pitfalls\n- p\n');
+  assert.ok(brief.includes('## Entry points') && brief.includes('## Pitfalls') && !brief.includes('- f') && !brief.includes('1. x'), brief);
+  assert.ok(brief.includes('생략한 절: Files·Flow'));
+  assert.equal(briefMap('## Entry points\n- a'), '## Entry points\n- a');
 });
 
 test('시스템 지도: 머리말 읽기·한글 키워드·영문 낱말 경계로 고름', () => {

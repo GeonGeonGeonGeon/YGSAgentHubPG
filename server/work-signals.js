@@ -282,7 +282,7 @@ export function suggestionTask(report, kind, key) {
   }
   if (kind === 'map') {
     const gap = report.mapGaps.find((item) => item.key === key && item.suggested);
-    return gap && { project: gap.project, title: `시스템 지도 초안: ${gap.dir === '.' ? '최상위' : gap.dir}`, prompt: mapTaskPrompt(gap, report.days) };
+    return gap ? { project: gap.project, title: `시스템 지도 초안: ${gap.dir === '.' ? '최상위' : gap.dir}`, prompt: mapTaskPrompt(gap, report.days) } : null;
   }
   return null;
 }

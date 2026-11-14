@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { HStack, VStack } from '@astryxdesign/core/Layout';
 import * as api from './api.js';
 import { useConfirm } from './ConfirmDialog.jsx';
+import { Icon } from './icons.jsx';
 import { formatRelative } from './util.js';
 
 const formatSize = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)}MB` : `${Math.ceil(bytes / 1024)}KB`);
@@ -72,24 +77,40 @@ export function OrphanCleanupSection() {
     <section className="stats-section">
       {confirmDialog}
       <h3>고아 작업 공간 청소</h3>
-      {errorMessage && <p className="error-inline" role="alert">{errorMessage}</p>}
-      <button type="button" disabled={busy} onClick={scan}>{busy ? '확인 중…' : found ? '다시 찾기' : '찾기'}</button>
-      {message && <span className="form-hint"> {message}</span>}
+      {errorMessage && <Banner status="error" role="alert" title={errorMessage} />}
+      <HStack gap={2} vAlign="center">
+        <Button label={busy ? '확인 중…' : found ? '다시 찾기' : '찾기'} isLoading={busy} onClick={scan} />
+        {message && <span className="form-hint">{message}</span>}
+      </HStack>
       {found && !total && <p className="form-hint">정리할 것이 없습니다.</p>}
-      {found?.snapshots.map((item) => (
-        <label key={item.sessionId} className="checkbox-label">
-          <input type="checkbox" checked={selected.has(`s:${item.sessionId}`)} onChange={() => toggle(`s:${item.sessionId}`)} />
-          스냅숏 {item.sessionId.slice(0, 8)} · {formatSize(item.sizeBytes)} · {formatRelative(item.modifiedAt)}
-        </label>
-      ))}
-      {found?.worktrees.map((item) => (
-        <label key={item.path} className="checkbox-label" title={item.path}>
-          <input type="checkbox" checked={selected.has(`w:${item.path}`)} onChange={() => toggle(`w:${item.path}`)} />
-          <span className={hasWork(item) ? 'stats-failure' : ''}>작업 공간 {item.path} · {worktreeNote(item)} · {formatSize(item.sizeBytes)}</span>
-        </label>
-      ))}
-      {total > 0 && <button type="button" className="danger-text" disabled={busy || !selected.size} onClick={clean}>고른 {selected.size}개 지우기</button>}
-      <p className="form-hint">세션이 없는 되돌리기 스냅숏(data/snapshots)과, 어떤 작업도 쓰지 않는 독립 작업 공간(&lt;저장소&gt;.agenthub-worktrees, 기록만 삭제한 작업 등)을 찾습니다. 작업 공간은 폴더와 agenthub/ 브랜치를 함께 지우며, 병합 안 한 변경이 있어 보이는 것은 빨간색으로 표시하고 미리 고르지 않습니다. 10분 안에 만든 폴더는 제외합니다.</p>
+      {/* 고른 뒤 아래 단추로 한꺼번에 지우는 선택이라 CheckboxInput. 병합 안 한 변경이 있어 보이는 작업 공간은 빨간 경고 아이콘
+          (Astryx 체크박스 이름은 글자색을 바꿀 수 없어 예전처럼 줄 전체를 빨갛게 하지 못함) */}
+      {total > 0 && (
+        <VStack gap={1} paddingBlock={2}>
+          {found.snapshots.map((item) => (
+            <CheckboxInput
+              key={item.sessionId}
+              size="sm"
+              label={`스냅숏 ${item.sessionId.slice(0, 8)} · ${formatSize(item.sizeBytes)} · ${formatRelative(item.modifiedAt)}`}
+              value={selected.has(`s:${item.sessionId}`)}
+              onChange={() => toggle(`s:${item.sessionId}`)}
+            />
+          ))}
+          {found.worktrees.map((item) => (
+            <CheckboxInput
+              key={item.path}
+              size="sm"
+              title={item.path}
+              labelIcon={hasWork(item) ? <span className="stats-failure"><Icon name="warning" size={14} /></span> : undefined}
+              label={`작업 공간 ${item.path} · ${worktreeNote(item)} · ${formatSize(item.sizeBytes)}`}
+              value={selected.has(`w:${item.path}`)}
+              onChange={() => toggle(`w:${item.path}`)}
+            />
+          ))}
+        </VStack>
+      )}
+      {total > 0 && <Button variant="destructive" label={`고른 ${selected.size}개 지우기`} isDisabled={busy || !selected.size} onClick={clean} />}
+      <p className="form-hint">세션이 없는 되돌리기 스냅숏(data/snapshots)과, 어떤 작업도 쓰지 않는 독립 작업 공간(&lt;저장소&gt;.agenthub-worktrees, 기록만 삭제한 작업 등)을 찾습니다. 작업 공간은 폴더와 agenthub/ 브랜치를 함께 지우며, 병합 안 한 변경이 있어 보이는 것은 빨간 경고 표시를 붙이고 미리 고르지 않습니다. 10분 안에 만든 폴더는 제외합니다.</p>
     </section>
   );
 }

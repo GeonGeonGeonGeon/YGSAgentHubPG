@@ -14,6 +14,8 @@ import { turnSnapshotDir } from './snapshots.js';
 
 export const SESSIONS_DIR = fileURLToPath(new URL('../data/sessions', import.meta.url));
 const SAVE_DELAY_MS = 500;
+// 파일 저장·삭제는 loadSessions 를 부른 프로세스(서버)만 함. 테스트가 만든 세션이 실제 data/sessions 에 남지 않게 함
+let persistEnabled = false;
 
 const sessionsById = new Map();
 const pendingSaveTimers = new Map();
@@ -47,6 +49,12 @@ export function setChecklistHintsHook(hook) {
   checklistHints = hook;
 }
 
+// 툴 후보 (server/tools-registry.js) 연결: toolCandidateSink(session, 태그 원문 배열) 이 작업 AI 의 <agenthub-tool-candidate> 를 받음. 일반 작업의 작업·수정 턴만
+let toolCandidateSink = null;
+export function setToolCandidateHook(hook) {
+  toolCandidateSink = hook;
+}
+
 // 체크리스트 변경 이력 한 줄 기록 (kind: report·reject·user·review·fallback). 화면의 '변경 이력'
 export function logChecklist(session, kind, lines, at = new Date().toISOString()) {
   if (!lines.length) return;
@@ -54,6 +62,7 @@ export function logChecklist(session, kind, lines, at = new Date().toISOString()
 }
 
 export function loadSessions() {
+  persistEnabled = true;
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
   for (const fileName of fs.readdirSync(SESSIONS_DIR)) {
     if (!fileName.endsWith('.json')) continue;
@@ -170,7 +179,7 @@ export function listSessions() {
 export const allSessions = () => [...sessionsById.values()];
 
 // 최근 days 일(서버 로컬 자정 기준, 오늘 포함) 날짜별 실제 지출. 세션을 만든 날이 아니라 결과 이벤트 시각(at)의 날에 그 턴 비용(turnCostUsd)을 셈
-// AI 구분: Codex 세션 전부와 Claude 작업의 검증 턴(source, reviewCostUsd 와 같은 기준)은 Codex 몫
+// AI 구분: 작업 턴은 그 작업의 AI, 검증 턴(source, reviewCostUsd 와 같은 기준)은 source 의 AI 몫
 export function dailySpend(days) {
   const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const start = new Date();
@@ -186,8 +195,10 @@ export function dailySpend(days) {
       if (!day) continue;
       if (session.kind === 'hub') day.hubTurns += 1;
       if (!event.turnCostUsd) continue;
-      if (session.provider !== 'claude' || event.source) day.codex += event.turnCostUsd;
-      else day.claude += event.turnCostUsd;
+      // 검증 턴은 검증 AI 몫 (source 'Codex 검증'·'Claude 검증'·'… 페어 리뷰')
+      const provider = event.source ? (event.source.startsWith('Codex') ? 'codex' : 'claude') : session.provider;
+      if (provider === 'claude') day.claude += event.turnCostUsd;
+      else day.codex += event.turnCostUsd;
     }
   }
   return [...byDate.values()];
@@ -317,6 +328,17 @@ export function extractNoteBlocks(text) {
   return { text: cleanText, blocks };
 }
 
+// 툴 후보 태그: <agenthub-tool-candidate>{"task","evidence","io"}</agenthub-tool-candidate> (형식 검사는 server/tools-registry.js)
+const TOOL_CANDIDATE_TAG = /<agenthub-tool-candidate>([\s\S]*?)<\/agenthub-tool-candidate>/g;
+export function extractToolCandidateBlocks(text) {
+  const blocks = [];
+  const cleanText = text.replace(TOOL_CANDIDATE_TAG, (block, body) => {
+    blocks.push(body.trim());
+    return '';
+  }).trim();
+  return { text: cleanText, blocks };
+}
+
 
 export function deleteSession(sessionId) {
   const targets = sessionsById.has(sessionId) ? [sessionId] : [];
@@ -325,7 +347,7 @@ export function deleteSession(sessionId) {
     pendingSaveTimers.delete(id);
     subtaskDrafts.delete(id);
     sessionsById.delete(id);
-    fs.rmSync(path.join(SESSIONS_DIR, `${id}.json`), { force: true });
+    if (persistEnabled) fs.rmSync(path.join(SESSIONS_DIR, `${id}.json`), { force: true });
   }
   return targets;
 }
@@ -392,9 +414,6 @@ export function runTurn(session, adapter, prompt, onChange, displayText = prompt
   }).text;
   // 체크리스트 안내문 누적 글자 수 (토큰 비용 실측용, 통계 화면)
   if (checklistText) session.checklistPromptChars = (session.checklistPromptChars ?? 0) + checklistText.length;
-  // 고정 안내문은 대화마다 처음 한 번만, 완료 조건·이어할 일은 지난번과 달라졌을 때만 (이어하는 대화의 기록에 이미 있음)
-  const memoSnapshot = tracksChecklist ? JSON.stringify([checklistTarget.completionCriteria ?? '', checklistTarget.nextAction ?? '']) : '';
-  const memoUnchanged = briefed && session.memoSent === memoSnapshot;
   // 형제 작업·같은 분야 작업이 남긴 메모 중 이 대화가 아직 못 본 것 (보낸 것으로 기록은 notes.js 가 함)
   // 본 것으로 기록(commit)은 실행이 정상으로 끝났을 때만 (시작 못 하거나 실패하면 다음 턴에 다시 보냄)
   const noteTurn = tracksChecklist ? turnContext?.(session, { briefed }) ?? null : null;
@@ -407,7 +426,7 @@ export function runTurn(session, adapter, prompt, onChange, displayText = prompt
   // 분리 실행(설정 detachedRuns, index.js 가 runOptions.detached=true): 서버가 재시작해도 끊기지 않게 중계 밑에서 실행하고,
   // 실행 폴더·넘겨받은 출력 위치를 session.detachedTurn 에 남겨 새 서버가 이어 붙게 함 (reattachTurn). 지원하는 어댑터(Claude)만
   const detachedDir = runOptions.detached === true && typeof adapter.reattach === 'function' ? path.join(RUNS_DIR, `${session.id}-${Date.now()}`) : null;
-  const context = { tracksChecklist, isFresh, review, holdOpen, memoSnapshot, noteTurn, checklistTurn: session.checklistTurn };
+  const context = { tracksChecklist, isFresh, review, holdOpen, noteTurn, checklistTurn: session.checklistTurn };
   const scan = !review && session.kind === 'single' ? turnScan?.(session, new Date().toISOString()) ?? null : null;
   return new Promise((resolve) => {
     const handlers = turnHandlers(session, adapter, onChange, context, resolve);
@@ -423,10 +442,10 @@ export function runTurn(session, adapter, prompt, onChange, displayText = prompt
       })
       : handlers.onExit;
     if (detachedDir) {
-      session.detachedTurn = { dir: detachedDir, provider: adapter.id, live: !isFresh, offset: 0, tracksChecklist, isFresh, review, holdOpen, memoSnapshot, checklistTurn: session.checklistTurn, startedAt: new Date().toISOString() };
+      session.detachedTurn = { dir: detachedDir, provider: adapter.id, live: !isFresh, offset: 0, tracksChecklist, isFresh, review, holdOpen, checklistTurn: session.checklistTurn, startedAt: new Date().toISOString() };
     }
     const child = adapter.run({
-      prompt: [prompt, checklistText, tracksChecklist && (briefed ? WORK_REPORT_REMINDER : WORK_REPORT_GUIDE), tracksChecklist && session.reportLimit && reportLimitGuide(session.reportLimit), tracksChecklist && !briefed && !session.parentId && subtaskGuide(session.options?.autoSubtasks), tracksChecklist && !briefed && NOTE_GUIDE, tracksChecklist && noteContext, tracksChecklist && !memoUnchanged && checklistTarget.completionCriteria && `완료 조건:\n${checklistTarget.completionCriteria}`, tracksChecklist && !memoUnchanged && checklistTarget.nextAction && `이어할 일:\n${checklistTarget.nextAction}`].filter(Boolean).join('\n\n'),
+      prompt: [prompt, checklistText, tracksChecklist && (briefed ? WORK_REPORT_REMINDER : WORK_REPORT_GUIDE), tracksChecklist && session.reportLimit && reportLimitGuide(session.reportLimit), tracksChecklist && !briefed && !session.parentId && subtaskGuide(session.options?.autoSubtasks), tracksChecklist && !briefed && NOTE_GUIDE, tracksChecklist && noteContext].filter(Boolean).join('\n\n'),
       cwd: session.cwd,
       resumeId: isFresh ? null : session.providerSessionId,
       ...defaultRunOptions,
@@ -462,9 +481,9 @@ export function reattachTurn(session, adapter, onChange) {
   });
 }
 
-// 한 턴의 어댑터 onEvent·onExit (runTurn·reattachTurn 공통). context: { tracksChecklist, isFresh, review, holdOpen, memoSnapshot, noteTurn }
+// 한 턴의 어댑터 onEvent·onExit (runTurn·reattachTurn 공통). context: { tracksChecklist, isFresh, review, holdOpen, noteTurn }
 // 다시 붙은 턴은 재시작 전에 받은 결과(resultText·sawErrorResult)를 detachedTurn 에서 이어받음 (그 뒤 새 결과 없이 끝나도 보고가 비지 않게)
-function turnHandlers(session, adapter, onChange, { tracksChecklist, isFresh, review, holdOpen, memoSnapshot, noteTurn, checklistTurn, resultText: previousResult = '', sawErrorResult: previousError = false }, resolve) {
+function turnHandlers(session, adapter, onChange, { tracksChecklist, isFresh, review, holdOpen, noteTurn, checklistTurn, resultText: previousResult = '', sawErrorResult: previousError = false }, resolve) {
   const checklistTarget = session;
   // 빠른 답(quick)도 비용 한도는 지킴 (체크리스트만 안 씀)
   const budgetOwner = session.kind === 'single' && !review ? checklistTarget : null;
@@ -531,7 +550,10 @@ function turnHandlers(session, adapter, onChange, { tracksChecklist, isFresh, re
           // 작업 메모는 턴이 끝나길 기다리지 않고 바로 저장해 동시에 도는 형제 작업의 다음 턴에 전달
           const notes = extractNoteBlocks(lessons.text);
           if (notes.blocks.length) noteSink?.(session, notes.blocks);
-          event = { ...event, text: stripStageReport(notes.text), ...(checklistDone.length && { checklistDone }), ...(checklistIds.length && { checklistIds }) };
+          // 툴 후보: 텍스트·결과 이벤트에 같은 태그가 두 번 올 수 있어 저장 쪽이 같은 후보를 거름
+          const candidates = extractToolCandidateBlocks(notes.text);
+          if (candidates.blocks.length) toolCandidateSink?.(session, candidates.blocks);
+          event = { ...event, text: stripStageReport(candidates.text), ...(checklistDone.length && { checklistDone }), ...(checklistIds.length && { checklistIds }) };
           // 보고 태그만 있던 답변은 남기지 않되, 항목을 시작·완료·막힘으로 바꾼 보고면 로그에 한 줄로 남김
           if (event.kind === 'text' && !event.text) {
             const parts = [moved.done.length && `완료: ${moved.done.join(', ')}`, moved.started.length && `시작: ${moved.started.join(', ')}`, moved.blocked.length && `막힘: ${moved.blocked.join(', ')}`].filter(Boolean);
@@ -582,7 +604,6 @@ function turnHandlers(session, adapter, onChange, { tracksChecklist, isFresh, re
         // 이번 턴이 끝난 시점의 목록을 이 대화가 아는 상태로 기록 (자기 보고는 다음 턴에 다시 보내지 않음)
         if (checklistCurrent && session.providerSessionId) {
           session.checklistBriefed = true;
-          session.memoSent = memoSnapshot;
           session.checklistSent = Object.fromEntries((checklistTarget.checklist ?? []).map((item) => [item.id, JSON.stringify(item)]));
         }
         // 보고 없이 끝난 작업 턴: 결과 보고에 변경 사항이 있으면 다음 턴에 먼저 보고하라고 안내하고,
@@ -681,7 +702,7 @@ export function stopSession(sessionId, onChange) {
 
 function scheduleSave(session) {
   // 삭제 후 늦게 도착한 변경(제목 요약 등)이 파일을 되살리지 않도록 무시
-  if (!sessionsById.has(session.id)) return;
+  if (!persistEnabled || !sessionsById.has(session.id)) return;
   clearTimeout(pendingSaveTimers.get(session.id));
   pendingSaveTimers.set(session.id, setTimeout(() => {
     pendingSaveTimers.delete(session.id);

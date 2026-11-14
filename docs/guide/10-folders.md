@@ -13,12 +13,6 @@ server/
   changes.js          결과 검토용 변경 파일 (작업 기록의 파일 수정 도구 기록에서 추출, git 안 씀), 검토 포인트
   commit.js           변경 파일 중 고른 것만 git 커밋 (파일별 git 상태, Unity .meta 동반, commit.test.js)
   yulgang.js          YulGangS 작업 분야·목적별 서브에이전트·진행 순서 지시문·같은 분야 참고 작업 (yulgang.test.js)
-  unity-bridge.js     YulGangS Unity 에디터 McpBridge(/exec) 호출·연결 상태
-  unity-mcp.js        Claude 용 Unity stdio MCP 서버 (unity_exec·unity_screenshot·unity_run·unity_batch)
-  unity-batch.js      Unity 백그라운드 에디터 (-batchmode 시작·중지·상태·미리보기 화면)
-  unity-batch/        백그라운드 에디터 도우미 C# (AgentHubBatchHost.cs, YulGangS 에 복사)
-  unity-scratch.js    Unity 즉석 실행 (임시 스크립트 생성 → refresh → 결과 파일 읽기 → 삭제)
-  unity-scratch/      즉석 실행 도우미 C# 템플릿 (AgentScratch.template.cs)
   health.js           준비 상태 점검 (CLI 설치 여부)
   updates.js          CLI 새 버전 확인 (서버 시작 때 하루 한 번까지, data/update-check.json)
   office-extract.js   첨부한 xlsx·xlsm·docx·pptx 를 업로드 때 텍스트·그림으로 풀어 둠 (zip 직접 해석, 라이브러리 없음)
@@ -29,22 +23,24 @@ server/
   orphans.js          고아 작업 공간 청소: 세션 없는 스냅숏·쓰는 작업 없는 독립 작업 공간 찾기·지우기
   subagent-models.js  탐색 서브에이전트 가벼운 모델 고정: .claude/agents 의 읽기 전용 정의를 haiku 로 덮어씀
   usage-guard.js      사용량 한도 보류 판단·한도 실패 판별과 재시도 시각 (4장 `대기열과 동시 실행`)
-  auto-checks.js      허브 자동 확인: Unity 컴파일·테스트 명령 실행 (4장 `작업 자동화`)
+  auto-checks.js      허브 자동 확인: 테스트 명령 실행 (4장 `작업 자동화`)
   permissions.js      작업 Claude 의 도구 사용 승인 요청 상태 (메모리)
   permission-mcp.js   승인용 stdio MCP 서버 (--permission-prompt-tool 이 부름)
   snapshots.js        턴 단위 저장점·작업 전으로 되돌리기: 턴·되돌림 구간별 보관 목록·복원 (data/snapshots)
   split-preview.js    실행 전 요청 쪼개기 미리보기: haiku 로 요청을 작업 후보로 나눔
   notify.js           휴대폰 알림 웹훅 (ntfy·Discord)
   schedules.js        예약 작업 (data/schedule-state.json 에 마지막 실행 날짜)
-  unity-tests.js      Unity 회귀 테스트 모음 (data/unity-tests)
   adapters/claude.js  claude -p 실행, 권한 매핑, 승인 MCP·스냅샷 훅 붙이기
   adapters/codex.js   codex exec 실행, 샌드박스 매핑
 web/src/
-  TaskWorkflow.jsx    진행단계 표시(자동, 편집 불가), 완료 조건·이어할 일 편집
+  main.jsx            진입점: CSS 순서(astryx-setup → Astryx reset·astryx·테마 → legacy) + Astryx <Theme mode="dark"> 로 App 감싸기
+  astryx-setup.css    CSS 층 순서 선언(reset, legacy, astryx-base, astryx-theme)·Astryx 부품 한글 글꼴 (가장 먼저 읽힘)
+  legacy.css          기존 styles.css·ui2-*.css 를 legacy 층으로 묶음 (Astryx 로 옮긴 화면의 규칙은 지워 감)
+  TaskWorkflow.jsx    진행단계·체크리스트 점선 표시(자동, 편집 불가)
   App.jsx             레이아웃, 실시간 수신, 알림, 대기열
   HomePage.jsx        홈: 요청 입력·표준 실행, 진행 중 장부, 검토 데스크 (5초 보조 갱신)
   Sidebar.jsx         작업 목록·검색·필터·현재 작업/최근 작업/분야 탐색 전환
-  icons.jsx           선형 SVG 아이콘 (아이콘 레일·Unity 상태)
+  icons.jsx           선형 SVG 아이콘 (아이콘 레일)
   AlertTray.jsx       작업 화면 주의 칸 (권한 요청·실패·비용 상한 등 안내를 입력창 위 한 줄로)
   CommandPalette.jsx  Alt+P 명령 팔레트 (동작 검색)
   customShortcuts.js  기본 단축키(DEFAULT_SHORTCUTS)와 팔레트에서 바꾼 값 합치기·충돌 검사 (서버 settings.shortcuts 에 저장)
@@ -52,15 +48,16 @@ web/src/
   ShortcutHelp.jsx    ? 단축키 도움말 창
   UpdateNotice.jsx    CLI 새 버전 안내 팝업
   shortcutUsage.js    단축키·팔레트 사용 횟수 기록 (통계 화면 표의 원본)
-  NewSessionForm.jsx  새 작업·준비 상태·허브 관리 대화 시작
-  SessionView.jsx     세션 화면, 결과 요약, 대기 안내, 로그
-  HubPanes.jsx        허브 관리 대화 좌우 구역·공통 대화 선택 (Claude ⇄ Codex)
+  NewSessionForm.jsx  새 작업·준비 상태 (허브 관리 작업 = AgentHubPG 프로젝트)
+  SessionView.jsx     세션 화면, 결과 요약, 대기 안내, 로그 (대화형 턴 카드, 지난 허브 대화 보기)
+  HubTurns.jsx        작업 로그 턴 카드·답변 항목·Codex 검증 메시지 표시
+  ChatView.jsx        작업 화면 읽기 설정(결과만 보기·보기 메뉴)·새 대화 권장 기준
+  ServerRestart.jsx   빌드 + 서버 재시작 흐름·`재시작해야 적용` 배너
   ModelSelect.jsx     공용 모델·버전 선택 + 별도 effort 선택창 (허브·새 작업 공통)
   DiffViewer.jsx      전체 화면 변경 파일 검토, 수정 기록 표시(EditList)
-  WorkPanel.jsx       오른쪽 작업 패널(변경 파일·진행 체크리스트·같은 분야 탭), 가운데 파일 변경 보기(변경 의도·코드)
-  UnityStatus.jsx     아이콘 레일의 Unity 에디터 연결 표시
+  WorkPanel.jsx       오른쪽 작업 패널(변경 파일만, 2026-11-13 다른 탭 제거), 가운데 파일 변경 보기(변경 의도·코드)
   StatsPage.jsx       통계(StatsPage, Codex 검증 효과 표 포함), 설정·화면 크기·내 프롬프트 관리(SettingsPage)
-  AutomationSettings.jsx 설정의 실행 자동화·휴대폰 알림·예약 작업·Unity 회귀 테스트 모음
+  AutomationSettings.jsx 설정의 실행 자동화·휴대폰 알림·예약 작업
   OrphanCleanup.jsx   설정의 고아 작업 공간 청소
   TaskAutomationCards.jsx 작업 화면의 도구 승인 요청·계획 승인·한도 재시도 안내 카드
   ProjectSettings.jsx 프로젝트별 설정 창
@@ -71,29 +68,38 @@ web/src/
   reportParts.js      결과 보고 글을 보고 구역(결론·변경·검증·남은 문제)으로 나눔 (결과 요약 카드)
   util.js             공용 상수·포맷·훅
   api.js              서버 API, 공유 WebSocket
-data/                 세션 기록·설정·사용량 캐시·첨부파일·unity-mcp.log (실행 시 생성)
+data/                 세션 기록·설정·사용량 캐시·첨부파일 (실행 시 생성)
+tools/registry.json   허브 툴 등록부 (server/tools-registry.js, 형식은 tools/README.md). tools/<이름>/ 에 툴 실행 파일·테스트·tool.json
+server/tools-registry.js 툴 등록부 읽기·쓰기·지시문·실패 집계·후보·등록 (tools-registry.test.js)
 shared/hub-conversations.js 허브 지난 대화 묶음 구성 (hub-conversations.test.js)
 shared/workflow.js    서버·화면 공통 진행단계·분류 트리·확인할 일·결과 섹션 규칙 (workflow.test.js)
 shared/latest-models.js 저장된 구버전 선택을 계열별 최신 모델로 변환
 shared/claude-models.js Claude 최신 별칭·effort 조합과 CLI 인자 변환 (claude-models.test.js)
 shared/codex-models.js  Codex 기본 모델·추론 강도·선택지·저장값 변환 (codex-models.test.js)
 shared/scope-paths.js   하위 작업 수정 범위 정규화·겹침 판정 (scope-paths.test.js)
-docs/YulGangS-guide.md  YulGangS 작업용 따라하기 (Unity 연동 확인·Codex MCP 등록·분야 코드 출발점)
+docs/backup-restore.md  PC 포맷 백업·복원 안내 (backup-hub.bat 이 백업 폴더에 README.md 로 복사)
+docs/YulGangS-guide.md  YulGangS 작업용 따라하기 (분야 코드 출발점·참고 작업·적용)
 docs/YulGangProjectHub-발표.md  발표용 기능 소개 (슬라이드 12장, `---` 로 구분. 기능이 크게 바뀌면 함께 갱신)
 docs/design/ui-mockups.html  UI 디자인 시안 1차 17개 정적 모형 (외부 파일 없이 브라우저로 열기, docs/ideas.md `UI 디자인 시안`)
 docs/design/ui-mockups-2.html  UI 디자인 시안 2차 50개 정적 모형 (화면 일부 단위, docs/ideas.md `UI 디자인 시안 2차`)
 docs/maps/            AI 작업용 시스템 지도 (영어, 목록·규칙은 CLAUDE.md), .state.json 은 map-check 해시 기록
-CLAUDE.md             이 폴더에서 실행되는 Claude 의 작업 규칙 (시스템 지도·코드그래프 사용·코딩 원칙)
+docs/reference/astryx/  Astryx 디자인 시스템 보존본 (2026-11-11, 원본 astryx-main 에서 문서·디자인 명세·토큰·템플릿·AI 스킬만 원래 상대 경로로 복사, 약 2,700파일·10MB, MIT LICENSE 포함). 입구는 HUB-GUIDE.md (UI 작업 대상별 적용법·원칙·점검표·질문별 파일 지도). 안의 CLAUDE.md 는 원본 기여 규칙(AGENTS.md)을 따르지 않도록 안내문으로 바꿈. 코드그래프·기본 검색 제외
+CLAUDE.md             이 폴더에서 실행되는 Claude 의 작업 규칙 (시스템 지도·코드그래프 사용·UI 작업 참고·코딩 원칙)
+codegraph.json        코드그래프 색인 설정 (exclude: docs/reference/ — 보존본 .mjs·.ts 가 심볼 검색을 어지럽히지 않게)
 .codegraph/           코드그래프 색인 (codegraph init 으로 PC 마다 생성, 검색·git 제외)
-.ignore               ripgrep 검색 제외 목록 (git 저장소가 아니라 .gitignore 가 검색에 안 쓰임)
+.ignore               ripgrep 검색 제외 목록 (git 저장소가 아니라 .gitignore 가 검색에 안 쓰임, docs/reference/ 포함)
 scripts/
   open-browser.ps1    start.bat 용: 열린 탭이 없을 때만 브라우저 열기
   restart-server.js   빌드 후 재시작 도우미: 이전 서버 종료를 기다렸다 새 서버 실행
-  unity.js            셸에서 Unity 에디터 조회·즉석 실행·백그라운드 에디터 (Codex 실행·직접 확인용)
   git-rebase.js       내 커밋을 최신 원격 위로 리베이스하는 CLI 도구 (아래 `Git 리베이스 도구`)
   map-check.js        시스템 지도 paths 의 변경 파일 점검·확인 기록(--stamp) (7장 `코드그래프와 시스템 지도`)
+  doc-index.js        안내서 소제목 줄 범위 색인: docs/guide 의 제목·굵은 항목을 파일:시작-끝 으로, 검색어를 주면 들어 있는 가장 좁은 항목만 (7장 `코드그래프와 시스템 지도`)
+  output-trim-hook.js Claude PreToolUse 훅: 빌드·테스트 명령의 긴 출력을 앞·오류·끝 줄만 남김 (5장 `긴 명령 출력 줄이기`)
   snapshot-hook.js    Claude PreToolUse 훅: 파일을 처음 고치기 직전 원본 보관 (작업 전으로 되돌리기)
   split-readme.js     README 를 목차 + docs/guide 장별 문서로 나눈 일회성 스크립트 (2026-10-22 실행함)
+  backup-yulgang.bat  PC 포맷 대비: YulGangS 의 git 밖 파일(.claude·docs·results·tasks·FieldLogcatViewer·CLAUDE/AGENTS/GEMINI.md·보조 스크립트)을 바탕화면 YulGangFiles 로 복사 (더블클릭)
+  backup-hub.bat      PC 포맷 대비: 허브 git 밖 파일을 바탕화면 YulGangFiles 로 복사 (더블클릭). YGSAgentHubPG\ 아래 data(첨부 data/uploads 약 2.9GB 는 제외)·workspaces → 허브 폴더로, UserHome\ 아래 .claude(projects·hooks·settings.json·history.jsonl)·.claude.json·.codex(config.toml·skills·sessions·기록 색인) → %USERPROFILE% 로 되돌림. node_modules·web/dist·.codegraph·로그인 파일·플러그인은 제외(재설치·재생성)
+  unity.js            (2026-11-13 Unity 연동 제거 뒤 남겨 둔 파일) 지워진 server/unity-*.js 를 불러와 실행되지 않음
   move-hub.js         허브 폴더를 Documents\AgentHubPG → Documents\YGSAgentHubPG 로 옮긴 일회성 스크립트 (서버 중지·복사·data 경로 치환·Claude/Codex 설정·바탕화면 바로가기·색인 갱신, 원본은 남김)
 docs/guide/           안내서 3~11장 (README 는 개요·1·2장·목차)
 ```

@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
-import { taskReports } from '../../shared/workflow.js';
 import { toolCaption } from './util.js';
 
 // 오른쪽 작업 패널 공용 계산 (화면 전용, 서버 데이터는 그대로 사용)
 
 const EDIT_TOOL_PATTERN = /^(Edit|MultiEdit|Write|NotebookEdit|file_change|shell_change)\b/;
-const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
 
 // 일정 간격으로 현재 시각을 갱신해 "n초 전"·경과 시간을 다시 그리게 함. active 가 false 면 멈춤
 export function useNow(intervalMs, active = true) {
@@ -72,25 +70,6 @@ export function lastEditSeq(events) {
   return -1;
 }
 
-// 작업 기록에서 뽑은 실행 통계
-export function runStats(events) {
-  let tools = 0;
-  let subagents = 0;
-  let firstAt = null;
-  let lastResult = null;
-  for (const event of events ?? []) {
-    if (!firstAt && event.at) firstAt = event.at;
-    if (event.kind === 'tool') {
-      tools += 1;
-      if (SUBAGENT_TOOLS.has(String(event.text ?? '').split(' ')[0])) subagents += 1;
-    } else if (event.kind === 'result' && !event.source) lastResult = event;
-  }
-  // reports: 사용자 지시에 대한 보고(main)와 Codex 지적 반영 보고(followUps)
-  return { tools, subagents, firstAt, lastResult, reports: taskReports(events) };
-}
-
-// ── 범위 밖 수정 경고 (서버 sessionChanges 의 flags) ──
-// outOfScope: 하위 작업 수정 범위 밖, unplanned: 체크리스트 어느 항목의 대상 파일에도 없음
 export function outOfScopeLabel(file) {
   if (file.flags?.includes('outOfScope')) return { text: '범위 밖', title: '하위 작업의 수정 범위 밖 파일입니다. 같은 폴더의 다른 하위 작업과 겹쳤을 수 있으니 확인하세요' };
   if (file.flags?.includes('unplanned')) return { text: '계획 밖', title: '체크리스트 어느 항목의 대상 파일에도 없는 파일입니다 (요청 범위 밖 수정일 수 있음)' };
@@ -153,13 +132,13 @@ export function groupByFolder(files) {
   return groups;
 }
 
-// 확장자별 색 (파일 아이콘 점)
+// 확장자별 색 (파일 종류 표식). Astryx 색 토큰 이름이라 CSS 변수로만 씀
 const EXTENSION_COLORS = {
-  cs: '#6aa8f0', js: '#e0c452', jsx: '#4fc1c9', ts: '#4f8fd9', tsx: '#4fc1c9', json: '#c9a94a', md: '#aab3c2',
-  css: '#e07ab8', html: '#e08a52', prefab: '#b48cf0', unity: '#b48cf0', asset: '#b48cf0', meta: '#6b7280', csv: '#57c27a', shader: '#e07ab8',
-  mat: '#e08a52', anim: '#b48cf0', controller: '#b48cf0', asmdef: '#6aa8f0',
+  cs: 'blue', js: 'yellow', jsx: 'cyan', ts: 'blue', tsx: 'cyan', json: 'yellow', md: 'gray',
+  css: 'pink', html: 'orange', prefab: 'purple', unity: 'purple', asset: 'purple', meta: 'gray', csv: 'green', shader: 'pink',
+  mat: 'orange', anim: 'purple', controller: 'purple', asmdef: 'blue',
 };
-export const extensionColor = (filePath) => EXTENSION_COLORS[fileNameOf(filePath).split('.').at(-1)?.toLowerCase()] ?? '#8f98a8';
+export const extensionColor = (filePath) => `var(--color-icon-${EXTENSION_COLORS[fileNameOf(filePath).split('.').at(-1)?.toLowerCase()] ?? 'gray'})`;
 
 // 파일 종류 표식 글자 (변경 파일 목록). 목록에 없는 확장자는 앞 3글자 대문자
 const EXTENSION_KINDS = {
@@ -173,22 +152,4 @@ export function fileKindOf(filePath) {
   const extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
   const [label, title] = EXTENSION_KINDS[extension] ?? [extension ? extension.slice(0, 3).toUpperCase() : '·', extension ? `.${extension} 파일` : '확장자 없음'];
   return { label, title, color: extensionColor(filePath) };
-}
-
-// ── 패널 보고서 (Markdown) ──
-export function buildPanelReport({ session, files, verification, remaining }) {
-  const lines = [`# ${session.title}`, ''];
-  if (session.completionCriteria) lines.push('## 완료 조건', '', session.completionCriteria, '');
-  lines.push('## 검증 결과', '', verification || '별도 검증 보고 없음', '');
-  lines.push('## 남은 문제', '', remaining || '별도 보고 없음', '');
-  if (session.nextAction) lines.push('## 이어할 일', '', session.nextAction, '');
-  if (files.length) {
-    lines.push('## 변경 파일', '');
-    for (const file of files) {
-      const stats = file.added == null ? '' : ` (+${file.added} −${file.removed})`;
-      lines.push(`- \`${file.path}\`${stats}`);
-    }
-    lines.push('');
-  }
-  return lines.join('\n');
 }
