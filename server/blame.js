@@ -15,18 +15,6 @@ const REQUEST_MAX_CHARS = 600;
 const keyOf = (filePath) => path.resolve(filePath).replace(/\\/g, '/').toLowerCase();
 const splitLines = (text) => text.replace(/\r\n/g, '\n').split('\n');
 
-// 기록의 경로 → 지금 원본 폴더 기준 절대 경로 후보. 병합한 독립 작업 공간의 수정은 원래 저장소 경로로도 봄, 폐기한 것은 뺌
-// worktree: 이 작업이 일한 독립 작업 공간 (부모 작업 공간에서 일한 하위 작업은 부모 것, subtasks.js workspaceWorktreeOf)
-function editKeys(session, editPath, worktree) {
-  const absolute = path.resolve(session.cwd ?? '', editPath);
-  if (!worktree?.path) return [keyOf(absolute)];
-  const relative = path.relative(worktree.path, absolute);
-  const inside = relative && !relative.startsWith('..') && !path.isAbsolute(relative);
-  if (!inside) return [keyOf(absolute)];
-  if (worktree.state === 'discarded') return [];
-  return worktree.state === 'merged' && worktree.root ? [keyOf(absolute), keyOf(path.join(worktree.root, relative))] : [keyOf(absolute)];
-}
-
 // 수정 직전의 사용자 요청 (작업이면 지시, 허브 대화면 사용자 메시지. 자동 전달된 피드백이면 그 앞 지시)
 function requestBefore(events, index) {
   let relayed = null;
@@ -40,17 +28,16 @@ function requestBefore(events, index) {
 }
 
 // 이 파일을 고친 기록 [{ session, at, seq, tool, before, after, request }] (시각 오름차순)
-export function editsForFile(allSessions, filePath, { worktreeOf = (session) => session.worktree } = {}) {
+export function editsForFile(allSessions, filePath) {
   const target = keyOf(filePath);
   const found = [];
   for (const session of allSessions) {
     const events = session.events ?? [];
-    const worktree = worktreeOf(session);
     const successful = new Set(successfulToolEvents(events));
     events.forEach((event, index) => {
       if (event.kind !== 'tool' || !successful.has(event)) return;
       for (const edit of editsOfEvent(event)) {
-        if (edit.after === undefined || !editKeys(session, edit.path, worktree).includes(target)) continue;
+        if (edit.after === undefined || keyOf(path.resolve(session.cwd ?? '', edit.path)) !== target) continue;
         found.push({ session, at: event.at ?? '', seq: event.seq ?? index, tool: event.text.slice(0, event.text.indexOf(' ')), before: edit.before ?? '', after: edit.after, request: requestBefore(events, index) });
       }
     });
@@ -101,8 +88,8 @@ function linesOfEdit(edit, content, starts, lines) {
 }
 
 // { path, lines: [글], lineOwners: [owners 번호 또는 -1], owners: [...], edits } 또는 { error, status }
-export function blameFile(allSessions, filePath, options) {
-  const edits = editsForFile(allSessions, filePath, options);
+export function blameFile(allSessions, filePath) {
+  const edits = editsForFile(allSessions, filePath);
   if (!edits.length) return { status: 404, error: '이 파일을 고친 허브 작업 기록이 없습니다' };
   let stat;
   try {

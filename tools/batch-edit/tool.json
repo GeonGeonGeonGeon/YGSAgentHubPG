@@ -1,0 +1,8 @@
+{
+  "name": "batch-edit",
+  "purpose": "여러 파일의 정확한 문자열 치환·구간 삭제를 한 번에 적용 (하나라도 없거나 여러 곳이면 아무 파일도 쓰지 않음)",
+  "command": "node tools/batch-edit/run.js <편집목록.json | -> [--dry-run]",
+  "input": "JSON 배열 [{file, find, replace}] 또는 [{file, find, cutUntil, replace?}] (all:true 면 모든 곳 치환, cutUntil 은 find 부터 그 직전까지 삭제). file 은 현재 폴더 기준. 편집목록은 Write 로 파일에 써서 넘기거나 - 로 stdin",
+  "category": "hub-other",
+  "test": "node tools/batch-edit/test.js"
+}

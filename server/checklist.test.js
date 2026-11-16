@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyUserOps, checklistInstructions, checklistReviewRequest, depsMet, describeChanges, fallbackItems, readChecklistReport, readChecklistReview, splitOpenReport } from './checklist.js';
+import { applyUserOps, checklistInstructions, checklistReviewRequest, describeChanges, fallbackItems, readChecklistReport, readChecklistReview, splitOpenReport } from './checklist.js';
 import * as sessions from './sessions.js';
 import { checklistProgress, checklistStepProgress } from '../web/src/checklist-model.js';
 
@@ -142,10 +142,9 @@ test('제외·선행 관계·재확인·시각·부모 다시 열기', () => {
   // 부모를 직접 다시 열면 거부 사유, 세부를 되돌리면 다시 열림
   assert.match(readChecklistReport(report([{ id: 'p', status: 'in_progress' }]), base.items).rejects[0].reason, /세부 작업을/);
   assert.equal(readChecklistReport(report([{ id: 'p', steps: [{ id: 'p-2', status: 'in_progress' }] }]), base.items).items[4].status, 'in_progress');
-  // 제외: 부모를 제외하면 끝나지 않은 세부도 제외, 선행 조건은 충족
+  // 제외: 부모를 제외하면 끝나지 않은 세부도 제외
   const cancelled = readChecklistReport(report([{ id: 'c', status: 'cancelled', reason: '범위 밖' }, { id: 'p', steps: [{ id: 'p-3', label: '추가', status: 'pending' }] }]), base.items).items;
   assert.equal(cancelled[2].reason, '범위 밖');
-  assert(depsMet({ dependsOn: ['c'] }, cancelled));
   const parentCancelled = readChecklistReport(report([{ id: 'p', status: 'cancelled' }]), cancelled).items[4];
   assert.deepEqual(parentCancelled.steps.map((step) => step.status), ['done', 'done', 'cancelled']);
   assert.equal(parentCancelled.status, 'cancelled');

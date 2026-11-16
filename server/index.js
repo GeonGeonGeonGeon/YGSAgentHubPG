@@ -33,10 +33,8 @@ import * as sessions from './sessions.js';
 import { applyUserOps, checklistReviewRequest, describeChanges } from './checklist.js';
 import { TITLE_MAX_CHARS, classifyCategory, fallbackTitle, needsSummary, summarizeTitle } from './title.js';
 import * as usage from './usage.js';
-import { createWorktree, git as runGit, mergeWorktree, removeWorktree } from './worktree.js';
-import { cleanOrphans, findOrphans } from './orphans.js';
 import { lightModelAgents } from './subagent-models.js';
-import { activeChildrenOf, approveAllProposals, approveProposal, beginWorktreeClose, childrenOf, endWorktreeClose, inheritFromParent, isReadOnlyTask, isWorktreeClosing, rejectProposal, scopeOf, storeSubtaskProposals, validateParent, workspaceWorktreeOf } from './subtasks.js';
+import { approveAllProposals, approveProposal, childrenOf, inheritFromParent, isReadOnlyTask, rejectProposal, scopeOf, storeSubtaskProposals, validateParent } from './subtasks.js';
 import { commitFiles, fileHunks, gitStates } from './commit.js';
 import { SHELL_CHANGE_TOOL, filterDetected, pathKey, trackTurn } from './shell-changes.js';
 import * as yulgang from './yulgang.js';
@@ -45,20 +43,13 @@ import { sanitizeNotify, sendNotification } from './notify.js';
 import { LIMIT_RETRY_MAX, holdText, limitFailure, usageHold } from './usage-guard.js';
 import { runTestCommand } from './auto-checks.js';
 import * as permissions from './permissions.js';
-import { SNAPSHOTS_DIR, SNAPSHOT_HOOK, START_POINT, removeSnapshots, restoreTo, snapshotDirOf, snapshotState } from './snapshots.js';
-import { lastRunDates, sanitizeSchedules, startScheduleLoop } from './schedules.js';
+import { SNAPSHOT_HOOK, START_POINT, removeSnapshots, restoreTo, snapshotDirOf, snapshotState } from './snapshots.js';
 import { askClarifyingQuestions } from './clarify.js';
 import { previewSplit } from './split-preview.js';
 import { createNotesStore } from './notes.js';
 import { DIAGNOSIS_PROMPT, buildDiagnostics, diagnosticsMarkdown, installErrorCapture, readLogTail } from './diagnostics.js';
 import { buildWorkSignals, suggestionTask } from './work-signals.js';
 import { blameFile, editsForFile } from './blame.js';
-import { estimateModels } from './estimates.js';
-import { DEFAULT_RECIPES, recipeContext, sanitizeRecipes, stepPrompt as recipeStepPrompt, stepTitle as recipeStepTitle } from './recipes.js';
-import { AWAY_PROMPT, createAwayMode } from './away-mode.js';
-import { createStepRunner } from './step-runner.js';
-import { createPairReview } from './pair-review.js';
-import { buildCodeMap } from './code-map.js';
 import { createImproveLoop } from './improve-loop.js';
 import { cleanupRuns } from './detached-run.js';
 
@@ -195,6 +186,20 @@ const app = express();
 
 catchAsyncRoutes(app);
 
+// 다른 사이트(가짜 Origin)·DNS 리바인딩(가짜 Host)으로 들어오는 요청 차단. vite dev 프록시(5173)는 Host 를 그대로 넘기므로 허용
+// Origin 이 없는 요청(curl·훅·승인 MCP)은 Host 만 확인
+const ALLOWED_HOSTS = new Set([PORT, 5173].flatMap((port) => [`127.0.0.1:${port}`, `localhost:${port}`]));
+function isAllowedRequest(headers) {
+  if (!ALLOWED_HOSTS.has(String(headers.host ?? '').toLowerCase())) return false;
+  const origin = headers.origin;
+  if (origin === undefined) return true;
+  return [...ALLOWED_HOSTS].some((host) => origin.toLowerCase() === `http://${host}`);
+}
+app.use((req, res, next) => {
+  if (isAllowedRequest(req.headers)) return next();
+  res.status(403).json({ error: '허용되지 않은 Host 또는 Origin' });
+});
+
 const isDirectory = (directoryPath) => Boolean(directoryPath) && fs.existsSync(directoryPath) && fs.statSync(directoryPath).isDirectory();
 
 // ── 첨부파일 업로드 ─────────────────────────────────────────────
@@ -276,9 +281,6 @@ app.use(express.json());
 // stallMinutes: 실행 중인 작업이 이 시간(분) 동안 파일 수정·체크리스트 진척이 없으면 헛돌기로 알림 (0 이면 시간 기준 끔, server/stall.js)
 // permissionPrompts: 작업 Claude 가 사전 허용 안 된 도구(Bash 등)를 쓰려 하면 화면에서 승인받음 (permissions.js). 끄면 예전처럼 거부
 // subtaskAutoReport: 하위 작업이 모두 끝나면 부모 작업에 결과를 모아 보내 종합 보고를 받음
-// schedules: 예약·반복 작업 [{ id, title, cwd, prompt, time 'HH:MM', days [0=일..6], enabled }] (schedules.js)
-// awayMode: 자리 비움 모드. 작업이 질문으로 끝나도 AI 가 안전한 쪽으로 정해 이어가고, 질문 없는 계획은 자동 승인 (away-mode.js)
-// recipes: 레시피(다단계 흐름) [{ id, name, steps: [{ title, prompt }] }] (recipes.js)
 // detachedRuns: 작업 Claude 를 분리된 중계 프로세스로 실행해 서버를 재시작해도 끊기지 않고 새 서버가 다시 붙음 (detached-run.js, 기본 꺼짐)
 // rereadGuard: 이미 읽고 안 바뀐 파일 범위를 다시 Read 하면 "앞서 읽음" 안내로 바꿈 (scripts/reread-hook.js)
 // outputTrim: 승인 없이 모두 사용일 때 작업 Claude 의 빌드·테스트 명령 출력이 길면 앞·오류·끝 줄만 남김 (scripts/output-trim-hook.js)
@@ -288,7 +290,7 @@ app.use(express.json());
 // quickModel: 한 줄 질문 빠른 경로의 모델 (options.quick)
 // lightExploreSubagents: 프로젝트·사용자 .claude/agents 의 읽기 전용·모델 미지정 서브에이전트를 haiku 로 실행 (subagent-models.js)
 const QUICK_MODEL = 'haiku';
-const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: { claude: 'sonnet' }, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, schedules: [], awayMode: false, recipes: DEFAULT_RECIPES, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
+const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: { claude: 'sonnet' }, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
 const CODEX_MODEL_IDS_MAX = 8;
 const SHORTCUTS_MAX = 100;
 const SHORTCUT_COMBO = /^Alt\+(Shift\+)?[A-Z0-9]$/;
@@ -370,8 +372,6 @@ const sanitizeBudget = (value) => Math.min(MAX_BUDGET_USD, Math.max(0, Math.roun
 
 // hubDir: 허브 폴더(AgentHubPG 프로젝트) 경로. 저장값이 아니라 화면이 허브 관리 작업·프로젝트 탭을 알아보는 데 씀 (PUT 은 무시)
 app.get('/api/settings', (req, res) => res.json({ ...readSettings(), hubDir: HUB_DIR }));
-// 예약 작업별 마지막 실행 날짜 { id: 'YYYY-MM-DD' } (설정 화면 표시용)
-app.get('/api/schedules/state', (req, res) => res.json({ lastRun: lastRunDates() }));
 
 // 화면은 불러온 설정 전체에 바꿀 부분만 덮어 보냄. 빠진 항목은 기존 값 유지
 app.put('/api/settings', (req, res) => {
@@ -409,19 +409,12 @@ app.put('/api/settings', (req, res) => {
   settings.stallMinutes = Math.min(120, Math.max(0, Math.round(Number(body.stallMinutes ?? current.stallMinutes)) || 0));
   settings.permissionPrompts = Boolean(body.permissionPrompts ?? current.permissionPrompts);
   settings.subtaskAutoReport = Boolean(body.subtaskAutoReport ?? current.subtaskAutoReport);
-  settings.schedules = sanitizeSchedules(body.schedules ?? current.schedules);
-  const missingSchedulePath = settings.schedules.find((item) => !isDirectory(item.cwd));
-  if (missingSchedulePath) return res.status(400).json({ error: `예약 작업 폴더 없음: ${missingSchedulePath.cwd}` });
-  settings.awayMode = Boolean(body.awayMode ?? current.awayMode);
-  settings.recipes = sanitizeRecipes(body.recipes ?? current.recipes);
   settings.detachedRuns = Boolean(body.detachedRuns ?? current.detachedRuns);
   for (const key of ['rereadGuard', 'outputTrim', 'syntaxCheck', 'reportLimit', 'investigateReadOnly', 'lightExploreSubagents']) settings[key] = Boolean(body[key] ?? current[key]);
   const quickModel = String(body.quickModel ?? current.quickModel ?? QUICK_MODEL).trim();
   settings.quickModel = /^[a-z0-9.\-]{1,40}(:[a-z]{1,10})?$/.test(quickModel) ? quickModel : QUICK_MODEL;
   writeSettings(settings);
   res.json({ ...settings, hubDir: HUB_DIR });
-  // 자리 비움을 켜면 이미 질문·계획 승인을 기다리던 작업도 바로 이어감
-  if (settings.awayMode && !current.awayMode) setImmediate(() => awayMode.sweep());
   // 동시 실행 한도를 올렸으면 대기 작업을 바로 시작
   scheduler.tick();
 });
@@ -491,29 +484,7 @@ function taskRunOptions({ instructions, guideOptions, models, provider, noMcp, n
 }
 
 // 일반 작업에 코드그래프를 붙일 폴더. 독립 작업 공간은 원래 폴더 색인이 잡혀 원본 파일을 고치게 될 수 있어 제외
-const codegraphDirOf = (dir, isolated) => (!isolated && hasCodegraphIndex(dir) ? dir : null);
-
-// 작업 패널의 '같은 분야' 탭: 같은 프로젝트·분야의 다른 작업 (완료 처리 여부와 무관, 최근 20개)
-app.get('/api/sessions/:id/similar', (req, res) => {
-  const session = sessions.getSession(req.params.id);
-  if (!session) return res.status(404).json({ error: '세션 없음' });
-  const project = session.project ?? session.cwd;
-  const category = session.category ?? yulgang.OTHER_CATEGORY;
-  const referenced = new Set(session.guide?.similarIds ?? []);
-  const tasks = sessions.listSessions()
-    .filter((candidate) => candidate.kind === 'single' && candidate.id !== session.id
-      && (candidate.project ?? candidate.cwd) === project && (candidate.category ?? yulgang.OTHER_CATEGORY) === category)
-    .slice(0, 20)
-    .map((candidate) => {
-      const { result, files } = yulgang.taskDigest(sessions.getSession(candidate.id) ?? candidate);
-      return {
-        id: candidate.id, title: candidate.title, status: candidate.status, closed: candidate.closed, purpose: candidate.purpose ?? 'general',
-        updatedAt: candidate.updatedAt, result: result.slice(0, 400), files: files.slice(0, 12), fileCount: files.length,
-        referenced: referenced.has(candidate.id),
-      };
-    });
-  res.json({ category, tasks });
-});
+const codegraphDirOf = (dir) => (hasCodegraphIndex(dir) ? dir : null);
 
 // ── 준비 상태·사용량 ────────────────────────────────────────────
 // 첫 사용 안내용 준비 상태: CLI 설치 여부와 등록 경로 수
@@ -615,18 +586,10 @@ app.get('/api/sessions/:id/blame', (req, res) => {
   if (!session) return res.status(404).json({ error: '세션 없음' });
   const shown = String(req.query.path ?? '').trim();
   if (!shown) return res.status(400).json({ error: '파일 경로 없음' });
-  const result = blameFile(sessions.allSessions(), path.resolve(session.cwd, shown), { worktreeOf: workspaceWorktreeOf });
+  const result = blameFile(sessions.allSessions(), path.resolve(session.cwd, shown));
   if (result.error) return res.status(result.status).json({ error: result.error });
   res.json(result);
 });
-
-// 모델 견적 (server/estimates.js): 프로젝트·분야·목적 기준 Claude 모델별 예상 비용·성공률과 추천
-const estimateFor = ({ project, category, purpose }) => estimateModels(sessions.allSessions(), {
-  project: project ? String(project) : '',
-  category: category && category !== 'auto' ? String(category) : '',
-  purpose: purpose ? String(purpose) : '',
-});
-app.get('/api/estimates', (req, res) => res.json(estimateFor(req.query)));
 
 // 실행 전 되묻기·요청 쪼개기 미리보기가 haiku 에게 줄 요청·맥락 (본문 { prompt, cwd, category, purpose })
 function preflightInput(body) {
@@ -657,17 +620,6 @@ app.post('/api/split-preview', async (req, res) => {
   res.json(await previewSplit(input));
 });
 
-// 작업 메모 (server/notes.js): 이 작업의 묶음 메모·분야 노트, 메모 지우기
-app.get('/api/sessions/:id/notes', (req, res) => {
-  const session = sessions.getSession(req.params.id);
-  if (!session) return res.status(404).json({ error: '세션 없음' });
-  res.json(notesStore.notesOf(session));
-});
-app.delete('/api/notes/:noteId', (req, res) => {
-  if (!notesStore.removeNote(req.params.noteId)) return res.status(404).json({ error: '메모 없음' });
-  res.json({ ok: true });
-});
-
 // 허브 자기 진단 (server/diagnostics.js): 최근 days 일(1~60) 집계 보고서
 const SERVER_LOG_FILE = path.join(DATA_DIR, 'server.log');
 const diagnosticsOf = (daysValue) => {
@@ -676,27 +628,6 @@ const diagnosticsOf = (daysValue) => {
   return { ...report, markdown: diagnosticsMarkdown(report) };
 };
 app.get('/api/diagnostics', (req, res) => res.json(diagnosticsOf(req.query.days)));
-// 고아 작업 공간 청소 (orphans.js): 세션 없는 스냅숏 폴더·쓰는 세션 없는 독립 작업 공간. 등록 프로젝트의 저장소도 살펴 기록이 모두 지워진 작업 공간까지 찾음
-async function orphanContext() {
-  const projectRoots = await Promise.all(readSettings().projectPaths.filter(isDirectory).map((projectPath) => runGit(projectPath, ['rev-parse', '--show-toplevel']).then((out) => out.trim()).catch(() => null)));
-  return { sessions: sessions.allSessions(), projectRoots: projectRoots.filter(Boolean), snapshotsDir: SNAPSHOTS_DIR };
-}
-app.get('/api/orphans', async (req, res) => {
-  try {
-    res.json(await findOrphans(await orphanContext()));
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-// 본문 { snapshots: [세션 id], worktrees: [폴더 경로] }. 지금도 고아인 것만 지움
-app.post('/api/orphans/clean', async (req, res) => {
-  const list = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
-  try {
-    res.json(await cleanOrphans({ ...(await orphanContext()), snapshotIds: list(req.body?.snapshots), worktreePaths: list(req.body?.worktrees) }));
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 // 보고서를 받은 허브 관리 작업을 만들어 원인 분석·개선안(하위 작업 제안)을 받음. 파일은 고치지 않게 지시
 app.post('/api/diagnostics/analyze', async (req, res) => {
   const report = diagnosticsOf(req.body?.days);
@@ -756,61 +687,6 @@ app.post('/api/improve-loop/start', async (req, res) => {
 });
 app.post('/api/improve-loop/stop', (req, res) => res.json(improveLoop.setActive(false)));
 
-// 레시피 실행 (server/recipes.js): 단계마다 작업을 만들고 앞 단계를 선행 작업으로 걸어 차례로 실행. 본문 { cwd, goal, mode, options }
-// 단계 작업은 독립 작업 공간을 쓰지 않음 (단계마다 브랜치가 갈라지면 앞 단계 변경을 이어받지 못함)
-app.post('/api/recipes/:id/run', async (req, res) => {
-  const recipe = sanitizeRecipes(readSettings().recipes).find((candidate) => candidate.id === req.params.id);
-  if (!recipe) return res.status(404).json({ error: '레시피 없음' });
-  const goal = String(req.body?.goal ?? '').trim();
-  if (!goal) return res.status(400).json({ error: '목표 비어 있음' });
-  const { isolate, dependsOn, parentId, ...baseOptions } = req.body?.options ?? {};
-  const created = [];
-  let previousId = null;
-  for (const [index, step] of recipe.steps.entries()) {
-    // eslint-disable-next-line no-await-in-loop
-    const result = await createTaskSession({
-      mode: req.body?.mode,
-      cwd: req.body?.cwd,
-      title: recipeStepTitle(recipe, index),
-      prompt: recipeStepPrompt(step, goal),
-      options: { ...baseOptions, dependsOn: previousId ?? (index === 0 ? dependsOn : undefined) },
-      recipe: { id: recipe.id, name: recipe.name, step: index + 1, total: recipe.steps.length, goal: goal.slice(0, 500), previousId },
-    });
-    if (result.error) {
-      // 앞 단계는 이미 대기열에 들어갔으므로 그대로 두고 어디서 멈췄는지 알림
-      return res.status(created.length ? 207 : result.status).json({ error: `${index + 1}단계를 만들지 못했습니다: ${result.error}`, sessions: created.map((session) => sessions.summarize(session)) });
-    }
-    created.push(result.session);
-    previousId = result.session.id;
-  }
-  res.status(201).json({ sessions: created.map((session) => sessions.summarize(session)) });
-});
-
-// 자리 비움 모드 (server/away-mode.js): 확인 안 한 대신 정한 결정 목록, 확인 처리 (decisionId 없으면 그 작업 전부)
-app.get('/api/away/decisions', (req, res) => res.json(awayMode.pendingList()));
-app.post('/api/away/decisions/:sessionId/ack', (req, res) => {
-  const session = sessions.getSession(req.params.sessionId);
-  if (!session) return res.status(404).json({ error: '세션 없음' });
-  awayMode.acknowledge(session, req.body?.decisionId);
-  res.json(awayMode.pendingList());
-  // 결정 한도에 걸려 질문에서 멈춰 있던 작업은 자리 비움이 켜져 있으면 다시 이어감
-  setImmediate(() => awayMode.handleTurnEnd(session));
-});
-
-// 실시간 코드그래프 지도 (server/code-map.js): 이 작업이 읽은·고친 심볼과 고친 심볼의 호출자. scope=turn 이면 이번 지시만
-app.get('/api/sessions/:id/code-map', async (req, res) => {
-  const session = sessions.getSession(req.params.id);
-  if (!session) return res.status(404).json({ error: '세션 없음' });
-  try {
-    const events = req.query.scope === 'turn' ? eventsOfLastTurn(session, { task: true }) : session.events;
-    const map = await buildCodeMap(session, { events });
-    if (map.error) return res.status(409).json(map);
-    res.json(map);
-  } catch (error) {
-    res.status(502).json({ error: `코드그래프 조회 실패: ${error.message}` });
-  }
-});
-
 app.get('/api/sessions/:id', (req, res) => {
   const session = sessions.getSession(req.params.id);
   if (!session) return res.status(404).json({ error: '세션 없음' });
@@ -819,19 +695,18 @@ app.get('/api/sessions/:id', (req, res) => {
 });
 
 // 새 작업은 항상 대기열(queued)에 넣고 스케줄러가 한도·선행 작업 조건을 보고 시작
-// options: { isolate, timeLimitMinutes, dependsOn, startNow, parentId }
+// options: { timeLimitMinutes, dependsOn, startNow, parentId }
 app.post('/api/sessions', async (req, res) => {
-  const result = await createTaskSession({ ...req.body, recipe: null });
+  const result = await createTaskSession(req.body ?? {});
   if (result.error) return res.status(result.status).json({ error: result.error });
   res.status(201).json(sessions.summarize(result.session));
 });
 
 // 새 작업 만들기 (POST /api/sessions 본문과 같은 입력). 성공하면 { session }, 실패하면 { status, error }
-// options.parentId: 하위 작업. 부모의 작업 폴더(worktree 면 그 경로)·분야·목적·모델·MCP·서브에이전트 설정만 물려받고
-// 부모가 hub 모드여도 일반 작업으로 만듦. 독립 작업 공간(isolate)은 만들지 않음 (병합·폐기는 부모 몫, subtasks.js)
+// options.parentId: 하위 작업. 부모의 작업 폴더·분야·목적·모델·MCP·서브에이전트 설정만 물려받고
+// 부모가 hub 모드여도 일반 작업으로 만듦 (subtasks.js)
 // title: 주면 그 제목을 쓰고 자동 제목 요약을 하지 않음 (승인한 하위 작업 제안)
-// recipe: 레시피 단계 정보 { id, name, step, total, goal, previousId } (서버 안에서만, /api/recipes/:id/run)
-async function createTaskSession({ mode, prompt, title: requestTitle, options: requestOptions = {}, cwd: requestCwd, recipe = null }) {
+async function createTaskSession({ mode, prompt, title: requestTitle, options: requestOptions = {}, cwd: requestCwd }) {
   const fail = (status, error) => ({ status, error });
   let options = requestOptions;
   let parent = null;
@@ -844,16 +719,15 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   // readOnly: 읽기 전용 하위 작업 (하위 작업만). 파일을 고치지 않아 작업 공간 없이 형제·부모와 병렬 실행 (scheduler.js)
   const readOnly = Boolean(inherited && options.readOnly);
   if (inherited) {
-    // isolate: 하위 작업도 자기 독립 작업 공간(부모 작업 폴더에서 만든 브랜치)을 가질 수 있음. 그러면 형제와 병렬로 돌고 병합은 부모 브랜치로
-    options = { ...options, category: inherited.category, purpose: inherited.purpose, models: inherited.models, noSubagents: inherited.noSubagents, isolate: Boolean(options.isolate) && !readOnly };
+    options = { ...options, category: inherited.category, purpose: inherited.purpose, models: inherited.models, noSubagents: inherited.noSubagents };
   }
   // paths: 하위 작업이 부모 폴더에서 고칠 범위(작업 폴더 기준 하위 폴더·파일). 겹치지 않는 형제와 병렬 실행 (subtasks.js workspaceConflict)
-  // 독립 작업 공간·읽기 전용이면 필요 없어 버림. 일반 작업은 무시
-  const scope = inherited && !readOnly && !options.isolate ? normalizeScopePaths(options.paths) : { paths: [] };
+  // 읽기 전용이면 필요 없어 버림. 일반 작업은 무시
+  const scope = inherited && !readOnly ? normalizeScopePaths(options.paths) : { paths: [] };
   if (scope.error) return fail(400, `수정 범위 오류: ${scope.error}`);
   // 부모의 '하위 작업 계획은 동시에, 구현은 차례로'(기본 켬, 옛 부모도 켬): 부모 폴더를 함께 쓰는 하위 작업은 계획 턴 먼저(자동 승인)
   // 계획 턴은 읽기 전용이라 형제와 동시에 돌고(subtasks.js isPlanningTask), 승인된 구현만 작업 공간 잠금을 지켜 하나씩 실행
-  const planInParallel = Boolean(parent) && !readOnly && !options.isolate && parent.options?.subtaskPlanParallel !== false;
+  const planInParallel = Boolean(parent) && !readOnly && parent.options?.subtaskPlanParallel !== false;
   // 메인 모델의 AI 가 작업하고 검증 모델의 AI 가 검증 (options.models = { main, review }, 같은 AI 끼리도 됨). 하위 작업은 부모 값
   // 한 줄 질문 빠른 경로(options.quick): 가벼운 모델·도구 없음·검증 없음으로 바로 답 (하위 작업은 제외). 도구 없는 Claude 실행이라 메인을 설정의 빠른 답 모델로 고정
   const quick = Boolean(options.quick) && !parent;
@@ -892,12 +766,6 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   // 조사 작업 읽기 전용 기본: 목적이 조사·파악인 작업은 모든 턴을 수정 도구·Bash 없이 실행 (폼의 options.writable 또는 설정 investigateReadOnly 로 끔)
   const investigateReadOnly = !parent && !quick && guide.purpose === 'investigate' && !options.writable && settings.investigateReadOnly !== false;
   const readOnlyRun = readOnly || investigateReadOnly;
-  // 모델 견적 자동 배정(options.modelAuction): 작업 모델을 고르지 않은 일반 작업이면 지난 기록으로 추천한 모델을 씀 (server/estimates.js)
-  // 하위 작업은 부모 모델을 물려받아 하지 않음. 추천이 없으면(표본 부족) 아래 기본 effort
-  const auction = options.modelAuction && provider === claudeAdapter.id && !models.main.model && !isHubTask && !parent && !quick
-    ? estimateFor({ project: cwd, category: guide.category, purpose: guide.purpose })
-    : null;
-  if (auction?.recommended?.value) models.main.model = auction.recommended.value;
   // 모델·effort 를 고르지 않았으면 작업 목적별 기본 effort (조사는 low, 그 외 medium). 작업 AI·검증 AI 모두
   const chosenWorkerModel = models.main.model;
   // 변경 위험도별 검증 effort: 검증 모델의 effort 를 고르지 않았으면 검증 때마다 변경 위험도로 정함 (review-effort.js). 하위 작업은 부모를 따름
@@ -905,7 +773,7 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   for (const role of ROLES) {
     if (!models[role].model) models[role].model = yulgang.defaultEffortForPurpose(guide.purpose);
   }
-  const codegraphDir = codegraphDirOf(cwd, (Boolean(options.isolate) && !isHubTask) || Boolean(inherited?.isolated));
+  const codegraphDir = codegraphDirOf(cwd);
   // 프로젝트에 시스템 지도(docs/maps)가 있으면 요청·분야·목적과 맞는 지도만 내용째, 나머지는 이름만 (고른 이름은 guide.mapNames 로 남김)
   const categoryInfo = yulgang.sanitizeCategories(settings.categories).find((candidate) => candidate.id === guide.category);
   const maps = mapsGuide(cwd, { text: [prompt, guide.purpose, categoryInfo?.group, categoryInfo?.label, categoryInfo?.keywords].filter(Boolean).join('\n') });
@@ -921,7 +789,7 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
     provider,
     cwd: workDir,
     title: givenTitle || fallbackTitle(prompt),
-    // 독립 작업 공간을 만드는 동안 스케줄러가 원래 폴더에서 먼저 시작하지 않도록 준비 상태로 생성
+    // 설정을 다 붙이기 전에 스케줄러가 먼저 시작하지 않도록 준비 상태로 생성
     status: 'preparing',
     // 프로젝트 지침·작업 안내를 시스템 지시문으로
     // 빠른 경로는 지침·지도·MCP·서브에이전트 없이 도구도 싣지 않음 (CLI 가 스스로 읽는 CLAUDE.md 만 남음)
@@ -947,7 +815,6 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   session.startNow = Boolean(options.startNow);
   session.options = {
     timeLimitMinutes: Math.min(MAX_TIME_LIMIT_MINUTES, Math.max(0, Math.round(Number(options.timeLimitMinutes)) || 0)),
-    isolate: Boolean(options.isolate) && !isHubTask,
     models,
     // 메인 AI 가 끝내면 검증 AI 가 검증 (models.main·models.review 가 각각의 AI·모델). 빠른 경로는 검증 없음. 이름은 예전 그대로
     codexReview: !quick,
@@ -960,14 +827,8 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
     // 작업 AI 의 하위 작업 제안을 사용자 승인 없이 바로 대기열 자식으로 만듦 (하위 작업 자신은 제안할 수 없어 끔)
     autoSubtasks: Boolean(options.autoSubtasks) && !parent,
     // 계획 턴 먼저: 읽기 전용 턴으로 계획(체크리스트)만 세운 뒤 질문이 없으면 자동 승인해 구현 (runPlanTurn)
-    // 사용자가 고르는 '계획 먼저 → 승인 후 구현' 옵션은 2026-10-23 제거 (options.planFirst 무시). 하위 작업 병렬 계획·단계 실행기만 씀
-    planFirst: !quick && (planInParallel || (Boolean(options.stepRunner) && !readOnlyRun)),
-    // 체크리스트 단계 실행기: 계획(자동 승인) 뒤 체크리스트 항목마다 턴을 나눠 실행하고 항목별 자동 확인을 통과해야 다음으로 (step-runner.js)
-    stepRunner: Boolean(options.stepRunner) && !readOnlyRun && !quick,
-    // 동시 페어 리뷰: 작업 중 파일 수정이 쌓이면 Codex 가 바뀐 조각을 바로 리뷰해 실행 중인 턴에 코멘트를 넣음 (pair-review.js)
-    pairReview: Boolean(options.pairReview) && !readOnlyRun && !quick,
-    // 이 작업의 AI 제안으로 만드는 하위 작업을 각자 독립 작업 공간에서 실행 (subtasks.js approveProposal)
-    subtaskIsolate: Boolean(options.subtaskIsolate) && !parent,
+    // 사용자가 고르는 '계획 먼저 → 승인 후 구현' 옵션은 2026-10-23 제거 (options.planFirst 무시). 하위 작업 병렬 계획만 씀
+    planFirst: !quick && planInParallel,
     // 이 작업의 하위 작업(부모 폴더 공유)은 계획을 동시에 세우고 구현만 차례로 (planInParallel). 끌 때만 false
     subtaskPlanParallel: !parent && options.subtaskPlanParallel !== false,
     // 읽기 전용: 모든 턴을 수정 도구·Bash 없이 실행 (workerTurnOptions). 하위 작업이면 같은 작업 공간 잠금 없이 병렬 실행 (scheduler.js, isReadOnlyTask)
@@ -977,24 +838,6 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
     ...(scope.paths.length && { paths: scope.paths }),
   };
   if (session.options.planFirst) session.planPending = true;
-  // 레시피로 만든 단계 작업: 시작할 때 앞 단계 작업의 보고를 요청 앞에 붙임 (startQueuedSession, recipes.js)
-  if (recipe) session.recipe = recipe;
-  if (auction) {
-    session.modelAuction = auction.recommended ? { value: auction.recommended.value, label: auction.recommended.label, reason: auction.recommended.reason } : { value: null, reason: `표본이 부족해 추천하지 못함 (${auction.scope.label} ${auction.samples}건)` };
-    sessions.appendEvent(session, { kind: 'stage', text: auction.recommended ? `모델 견적 자동 배정: ${auction.recommended.label} (${auction.recommended.reason})` : `모델 견적 자동 배정: ${session.modelAuction.reason} · 목적별 기본 effort 로 실행` }, () => {});
-  }
-
-  if (options.isolate && !isHubTask) {
-    try {
-      // 하위 작업은 부모가 실제로 작업하는 폴더(부모 worktree 면 그 폴더·브랜치)에서 만듦
-      session.worktree = await createWorktree(workDir, session.id);
-      session.cwd = session.worktree.cwd;
-    } catch (error) {
-      sessions.deleteSession(session.id);
-      return fail(400, error.message);
-    }
-  }
-
   session.status = 'queued';
   sessions.publish(session, handleSessionChange);
   if (!givenTitle && settings.autoTitle !== false && needsSummary(prompt)) applySummarizedTitle(session, prompt);
@@ -1026,9 +869,7 @@ function startQueuedSession(session) {
     return runTaskTurn(session, prompt, { displayText, keepChecklist });
   }
   startTimeLimit(session);
-  // 레시피 단계 작업은 첫 시작 때 앞 단계 작업의 보고를 요청 앞에 붙임 (recipes.js)
-  const context = !resume && session.recipe ? recipeContext(session, sessions.getSession) : '';
-  runTaskTurn(session, context ? `${context}\n\n${prompt}` : prompt, resume ? { keepChecklist: true, displayText } : {});
+  runTaskTurn(session, prompt, resume ? { keepChecklist: true, displayText } : {});
 }
 
 // 일반 작업의 한 턴. 새 작업(options.codexReview)은 메인 AI 가 끝낸 뒤 허브 자동 확인(컴파일·테스트) → 검증 AI 검증, 지적이 있으면 메인 AI 가 반영해 다시 검증받음
@@ -1042,18 +883,16 @@ function runTaskTurn(session, prompt, { displayText = prompt, keepChecklist = fa
   const adapter = adaptersById[session.provider];
   const turnStart = session.events.length;
   const rereadBefore = rereadReplacedCount(session.id);
-  const finish = (result, { autoApproved = false } = {}) => {
+  const finish = (result) => {
     scheduleLimitRetry(session, { prompt, displayText, keepChecklist, turnStart, attempt: autoRetryAttempt });
     warnOutOfScope(session);
     runTaskEndChecks(session, { turnStart, rereadBefore });
     const proposals = collectSubtaskProposals(session, result);
-    // 자리 비움 모드: 질문으로 끝났거나 계획 승인을 기다리면 AI 가 정해 이어감 (away-mode.js). 이번 호출이 끝난 뒤에
-    setImmediate(() => awayMode.handleTurnEnd(session, { prompt, autoApproved }));
     return proposals;
   };
   if (session.planPending) {
     return runPlanTurn(session, prompt, { displayText, keepChecklist }).then((result) => {
-      const done = finish(result, { autoApproved: Boolean(result.autoApprove) });
+      const done = finish(result);
       // 계획 자동 승인(질문 없이 끝난 계획): 사용자가 승인한 것처럼 구현으로 넘김. 막히면 대기열에서 차례를 기다림
       if (result.autoApprove && session.status === 'completed' && session.planPending && session.planReady) approvePlan(session);
       return done;
@@ -1065,11 +904,6 @@ function runTaskTurn(session, prompt, { displayText = prompt, keepChecklist = fa
     sessions.settleTurn(session, handleSessionChange);
   };
   const reviewed = session.options?.codexReview && session.kind === 'single';
-  // 체크리스트 단계 실행기: 계획 승인 지시를 항목별 턴으로 나눠 실행 (남은 항목이 없으면 평소 구현 턴)
-  if (reviewed && session.options?.stepRunner && prompt === PLAN_APPROVED_PROMPT) {
-    const steps = stepRunner.run(session);
-    if (steps) return steps.catch(chainFailed).then(finish);
-  }
   const runOptions = workerTurnOptions(session);
   if (!reviewed) {
     return sessions.runTurn(session, adapter, prompt, handleSessionChange, displayText, {}, { keepChecklist, runOptions }).then(finish);
@@ -1571,7 +1405,6 @@ async function continueAfterReattach(session, info, result) {
   // 턴 끝 기록 점검도 이어서 (재시작 전 시작 위치·재읽기 횟수는 몰라 이번 지시 시작부터 보고 재읽기 안내는 생략)
   runTaskEndChecks(session, { turnStart: Math.max(0, turnStartIndex(session, { task: true })), rereadBefore: rereadReplacedCount(session.id) });
   collectSubtaskProposals(session, result);
-  setImmediate(() => awayMode.handleTurnEnd(session));
 }
 
 // 서버가 켜질 때 남아 있던 자동 재시도 예약을 다시 걺
@@ -1832,41 +1665,7 @@ function blockQueuedSession(session) {
 
 const scheduler = createScheduler({ readSettings, start: startQueuedSession, block: blockQueuedSession, isPaused: () => Boolean(restartJob), isHeld: isQueueHeld });
 
-// ── 자리 비움 · 단계 실행 · 페어 리뷰 · 자율 개선 루프 (away-mode.js, step-runner.js, pair-review.js, improve-loop.js) ──
-const awayMode = createAwayMode({
-  readSettings,
-  listSessions: () => sessions.allSessions(),
-  approvePlan: (session) => approvePlan(session),
-  // 질문에 대한 자동 답은 체크리스트를 이어 쓰는 추가 지시. 막히면 대기열에서 차례를 기다림
-  sendPrompt: (session, prompt, displayText) => {
-    if (queueIfCannotRun(session, null, prompt, { displayText, keepChecklist: true })) return;
-    runTaskTurn(session, prompt, { displayText, keepChecklist: true });
-  },
-  publish: (session) => sessions.publish(session, handleSessionChange, { touch: false }),
-  stage: (session, text) => sessions.appendEvent(session, { kind: 'stage', text }, handleSessionChange),
-});
-const stepRunner = createStepRunner({
-  sessions,
-  adapterOf: (session) => adaptersById[session.provider],
-  workerTurnOptions,
-  runAutoChecks,
-  verifyWithCodex,
-  onChange: handleSessionChange,
-});
-const pairReview = createPairReview({
-  // 페어 리뷰도 검증 모델의 AI 가 함
-  adapterOf: (session) => adaptersById[roleModelsOf(session).review.provider] ?? codexAdapter,
-  getSession: (id) => sessions.getSession(id),
-  appendEvent: (session, event) => sessions.appendEvent(session, event, handleSessionChange),
-  publish: (session) => sessions.publish(session, handleSessionChange, { touch: false }),
-  injectMessage: (sessionId, text, extra) => sessions.injectMessage(sessionId, text, handleSessionChange, extra),
-  requestOf: (session) => lastUserRequest(session),
-  // 짧은 리뷰라 작업에 고른 검증 모델을 쓰되 추론 강도는 low
-  runOptionsOf: (session) => {
-    const { provider, model } = roleModelsOf(session).review;
-    return { model: withEffort(provider, model, 'low'), ...(session.options?.noMcp && (provider === codexAdapter.id ? { codexNoMcp: true } : { noMcp: true })) };
-  },
-});
+// ── 자율 개선 루프 (improve-loop.js) ──
 const improveLoop = createImproveLoop({ dataDir: DATA_DIR, hubDir: HUB_DIR });
 
 // 실행 시간 한도: 처음 시작한 실행에만 적용. 넘기면 중단
@@ -1951,7 +1750,7 @@ app.patch('/api/sessions/:id', (req, res) => {
   res.json(sessions.summarize(session));
 });
 
-// 기록만 삭제. 독립 작업 공간(worktree)이 남아 있으면 폴더·브랜치는 지우지 않음
+// 기록만 삭제
 app.delete('/api/sessions/:id', (req, res) => {
   const session = sessions.getSession(req.params.id);
   if (!session) return res.status(404).json({ error: '세션 없음' });
@@ -2054,17 +1853,12 @@ app.post('/api/sessions/:id/start-now', (req, res) => {
 
 // 이미 만들어진 작업을 다시 실행하기 전에 동시 실행 한도·같은 프로젝트·같은 작업 공간 실행 여부 확인
 // 막히면 지시를 launch(followUp)로 담아 대기열에 넣고 응답한 뒤 true. 조건이 풀리면 스케줄러가 startQueuedSession 으로 보냄
-// 대기 취소하면 지시만 버리고 이전 상태로 돌아감 (sessions.stopSession). 작업 공간 정리 중이면 정리 뒤 실행할 폴더가 없을 수 있어 409
+// 대기 취소하면 지시만 버리고 이전 상태로 돌아감 (sessions.stopSession)
 // res 없음: 서버가 스스로 보내는 지시(계획 자동 승인). 응답 대신 막힌 사유를 작업 기록에 남김
 // approvePlan: 계획 승인으로 구현을 시작하므로 계획 단계(잠금 없음)가 아니라 구현으로 검사
 function queueIfCannotRun(session, res, prompt, { displayText = prompt, keepChecklist = false, approvePlan = false } = {}) {
   const reason = runBlocker(session, readSettings(), { implementing: approvePlan });
   if (!reason) return false;
-  if (isWorktreeClosing(session)) {
-    if (res) res.status(409).json({ error: reason });
-    else sessions.appendEvent(session, { kind: 'stage', text: `구현을 자동으로 시작하지 못했습니다: ${reason}` }, handleSessionChange);
-    return true;
-  }
   session.launch = { prompt, displayText, keepChecklist, approvePlan, followUp: true, previousStatus: session.status };
   session.status = 'queued';
   sessions.appendEvent(session, { kind: 'stage', text: `지금은 바로 실행할 수 없어 지시를 대기열에 넣었습니다. 막은 조건이 풀리면 자동으로 보냅니다 (${reason.split('. ')[0]})` }, handleSessionChange);
@@ -2223,55 +2017,17 @@ app.post('/api/sessions/:id/unhold', (req, res) => {
   res.json(sessions.summarize(session));
 });
 
-// 독립 작업 공간 정리: merge(원래 브랜치에 병합) | discard(버리기)
-app.post('/api/sessions/:id/worktree', async (req, res) => {
-  const session = sessions.getSession(req.params.id);
-  if (!session) return res.status(404).json({ error: '세션 없음' });
-  if (session.worktree?.state !== 'active') return res.status(409).json({ error: '정리할 독립 작업 공간이 없음' });
-  if (session.status === 'running') return res.status(409).json({ error: '실행 중에는 정리할 수 없음' });
-  // 하위 작업은 부모의 작업 공간 폴더를 그대로 쓰므로, 대기·실행 중인 하위 작업이 있으면 폴더를 없애지 않음
-  const activeChildren = activeChildrenOf(session.id);
-  if (activeChildren.length) return res.status(409).json({ error: `대기·실행 중인 하위 작업 ${activeChildren.length}개가 이 작업 공간을 쓰고 있어 정리할 수 없음. 끝나거나 중단한 뒤 정리하세요` });
-  // 이 작업 공간에서 갈라진 하위 작업 작업 공간이 남아 있으면 먼저 정리 (부모 폴더가 없어지면 자식을 병합할 곳이 사라짐)
-  const branchedChildren = childrenOf(session.id).filter((child) => child.worktree?.state === 'active');
-  if (branchedChildren.length) return res.status(409).json({ error: `하위 작업 ${branchedChildren.length}개의 독립 작업 공간이 남아 있음 ("${branchedChildren[0].title}" 등). 하위 작업 쪽에서 먼저 병합하거나 버리세요` });
-  const { action } = req.body;
-  if (!['merge', 'discard'].includes(action)) return res.status(400).json({ error: `알 수 없는 동작: ${action}` });
-  // 병합·폐기를 기다리는 동안 새 하위 작업 생성·이 묶음의 실행·같은 정리 요청을 막음 (subtasks.js)
-  if (!beginWorktreeClose(session.id)) return res.status(409).json({ error: '이미 작업 공간을 정리하는 중' });
-  try {
-    if (action === 'merge') {
-      await mergeWorktree(session.worktree, session.title);
-      session.worktree = { ...session.worktree, state: 'merged' };
-      sessions.appendEvent(session, { kind: 'stage', text: `작업 공간을 ${session.worktree.baseBranch} 에 병합하고 정리했습니다` }, handleSessionChange);
-    } else if (action === 'discard') {
-      await removeWorktree(session.worktree);
-      session.worktree = { ...session.worktree, state: 'discarded' };
-      sessions.appendEvent(session, { kind: 'stage', text: '작업 공간의 변경을 버리고 정리했습니다' }, handleSessionChange);
-    }
-  } catch (error) {
-    return res.status(409).json({ error: error.message });
-  } finally {
-    endWorktreeClose(session.id);
-    // 정리 중이라 미뤄진 대기 작업(실패 시 같은 묶음)을 다시 살핌
-    scheduler.tick();
-  }
-  sessions.publish(session, handleSessionChange);
-  res.json(sessions.summarize(session));
-});
-
-// 프로젝트 설정은 원래 폴더 기준(독립 작업 공간이면 원래 저장소의 같은 하위 폴더. 부모 worktree 에서 일하는 하위 작업 포함)
+// 이 작업 폴더의 프로젝트 설정
 function projectOfSession(session) {
-  const owner = workspaceWorktreeOf(session);
-  const projectCwd = owner?.root && owner.path ? path.join(owner.root, path.relative(owner.path, owner.cwd)) : session.cwd;
+  const projectCwd = session.cwd;
   const projects = readSettings().projects ?? {};
   const projectKey = Object.keys(projects).find((key) => path.resolve(key).toLowerCase() === path.resolve(projectCwd).toLowerCase());
   return projectKey ? projects[projectKey] : null;
 }
 
-// 커밋할 git 저장소 위치: 프로젝트의 'Git 커밋 경로'(상대 경로는 작업 폴더 기준). 없거나 독립 작업 공간이면 작업 폴더
+// 커밋할 git 저장소 위치: 프로젝트의 'Git 커밋 경로'(상대 경로는 작업 폴더 기준). 없으면 작업 폴더
 function gitDirOf(session) {
-  const gitPath = workspaceWorktreeOf(session) ? '' : projectOfSession(session)?.gitPath?.trim();
+  const gitPath = projectOfSession(session)?.gitPath?.trim();
   return gitPath ? path.resolve(session.cwd, gitPath) : session.cwd;
 }
 
@@ -2325,8 +2081,7 @@ app.get('/api/sessions/:id/changes', async (req, res) => {
 // 줄 고르기의 '이 작업' 추정: 추가 줄은 작업 기준 blame 에서 이 작업이 주인인 줄, 지운 줄은 이 작업 수정 전(before)에만 있던 줄과 같은 글
 function mineMatcher(session, shownPath) {
   const absolute = path.resolve(session.cwd, shownPath);
-  const options = { worktreeOf: workspaceWorktreeOf };
-  const blame = blameFile(sessions.allSessions(), absolute, options);
+  const blame = blameFile(sessions.allSessions(), absolute);
   const owned = new Set();
   if (!blame.error) blame.lineOwners.forEach((owner, line) => { if (owner >= 0 && blame.owners[owner].sessionId === session.id) owned.add(line); });
   const removed = new Set();
@@ -2466,7 +2221,6 @@ function checkStalls() {
 
 app.post('/api/sessions/:id/stop', (req, res) => {
   const stopped = sessions.stopSession(req.params.id, handleSessionChange);
-  pairReview.cancel(req.params.id);
   res.json({ stopped });
 });
 
@@ -2727,12 +2481,16 @@ async function restartServer() {
   }, RESTART_EXIT_DELAY_MS);
 }
 
-if (fs.existsSync(WEB_DIST_DIR)) app.use(express.static(WEB_DIST_DIR));
+// assets/ 는 파일 이름에 내용 해시가 붙어 바뀌면 이름도 바뀌므로 1년 캐시 (index.html 은 매번 확인)
+if (fs.existsSync(WEB_DIST_DIR)) {
+  app.use('/assets', express.static(path.join(WEB_DIST_DIR, 'assets'), { immutable: true, maxAge: '365d' }));
+  app.use(express.static(WEB_DIST_DIR));
+}
 
 app.use(apiErrorHandler);
 
 const server = http.createServer(app);
-const webSocketServer = new WebSocketServer({ server, path: '/ws' });
+const webSocketServer = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }) => isAllowedRequest(req.headers) });
 
 function handleSessionChange(payload) {
   if (payload.type === 'usage') {
@@ -2747,11 +2505,6 @@ function handleSessionChange(payload) {
     }
     afterStatusChange(payload.session);
     scheduler.tick();
-  }
-  // 동시 페어 리뷰: 작업 기록의 파일 수정을 지켜봄 (pair-review.js)
-  if (payload.type === 'event' && payload.event?.kind === 'tool') {
-    const session = sessions.getSession(payload.sessionId);
-    if (session?.options?.pairReview) pairReview.onEvent(session, payload.event);
   }
   broadcast(payload);
 }
@@ -2808,7 +2561,6 @@ server.listen(PORT, HOST, () => {
   resumeInterruptedTasks();
   restoreAutoRetries();
   scheduler.tick();
-  startScheduleLoop({ readSchedules: () => sanitizeSchedules(readSettings().schedules), run: runSchedule });
   setInterval(() => {
     try {
       checkStalls();
@@ -2823,10 +2575,3 @@ server.listen(PORT, HOST, () => {
     })
     .catch((error) => console.error('CLI 버전 확인 실패:', error.message));
 });
-
-// 예약 작업 실행: 일반 새 작업과 같은 규칙(대기열·검증)으로 만듦
-async function runSchedule(item) {
-  const result = await createTaskSession({ mode: 'single', cwd: item.cwd, prompt: item.prompt, ...(item.title && { title: item.title }), options: { category: 'auto' } });
-  if (result.error) throw new Error(result.error);
-  sessions.appendEvent(result.session, { kind: 'stage', text: `예약 작업${item.title ? ` "${item.title}"` : ''} 으로 자동 생성 (${item.time})` }, handleSessionChange);
-}

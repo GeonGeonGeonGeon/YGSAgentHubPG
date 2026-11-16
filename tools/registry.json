@@ -1,3 +1,37 @@
 {
-  "tools": []
+  "tools": [
+    {
+      "name": "batch-edit",
+      "purpose": "여러 파일의 정확한 문자열 치환·구간 삭제를 한 번에 적용 (하나라도 없거나 여러 곳이면 아무 파일도 쓰지 않음)",
+      "command": "node tools/batch-edit/run.js <편집목록.json | -> [--dry-run]",
+      "input": "JSON 배열 [{file, find, replace}] 또는 [{file, find, cutUntil, replace?}] (all:true 면 모든 곳 치환, cutUntil 은 find 부터 그 직전까지 삭제). file 은 현재 폴더 기준. 편집목록은 Write 로 파일에 써서 넘기거나 - 로 stdin",
+      "category": "hub-other",
+      "status": "active",
+      "verifiedAt": "2026-11-16",
+      "failCount": 0,
+      "test": "node tools/batch-edit/test.js"
+    },
+    {
+      "name": "ygs-classgen-apply",
+      "purpose": "YGSTable ClassGenerator(client <표> unity)를 임시 사본에서 돌려 대상 표 .cs·CSV·지정 enum 의 diff 를 보이고, --apply 면 그 파일만 YGSTable/Output·Unity 로 복사 (무관 Unity 파일 덮어쓰기 방지)",
+      "command": "node tools/ygs-classgen-apply/run.js <YulGangS 경로> <표> [표...] [--enum 이름,...] [--apply] [--keep] [--diff-lines N]",
+      "input": "YulGangS 경로는 YGSTable·Assets 가 있는 Unity 프로젝트 폴더(예: C:/Users/Admin/Documents/YulGangS/YulGangS, 바깥 폴더나 YGSTable 도 됨). 표는 Excel/03_Data/<표>.csv 와 Excel/Config/<표>.yaml 이 있어야 함. --enum 은 Output/CS/Enum/<이름>.cs(+Marshaler) 를 함께 복사. 기본은 미리보기, 출력의 '그 밖에 바뀐 파일' 을 보고 필요한 enum 을 붙여 --apply 로 다시 실행. 종료 0 완료·1",
+      "category": "c-pd4vj0",
+      "status": "active",
+      "verifiedAt": "2026-11-16",
+      "failCount": 0,
+      "test": "node tools/ygs-classgen-apply/test.js"
+    },
+    {
+      "name": "unity-offline-compile",
+      "purpose": "Unity 에디터 없이 Unity 가 만든 csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn(dotnet exec csc.dll)으로 컴파일해 에러 수·파일별 에러를 요약 (소스 제외·새 파일 추가, 여러 csproj 는 앞에서 만든 dll 을 참조)",
+      "command": "node tools/unity-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 를 Assembly-CSharp Assembly-CSharp-Editor 순서로 주면 Editor 가 새 런타임 dll 참조. --exclude 는 경로 부분 일치(* 한 단계, ** 여러 단계, 예 Collection/Editor/). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더. 지운 파일은 건너뜀. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
+      "category": "c-uvrieg",
+      "status": "active",
+      "verifiedAt": "2026-11-16",
+      "failCount": 0,
+      "test": "node tools/unity-offline-compile/test.js"
+    }
+  ]
 }

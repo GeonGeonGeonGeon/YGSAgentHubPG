@@ -19,8 +19,7 @@ server/
   codegraph.js        허브 Claude 에 코드그래프 MCP·지도 점검 명령 허용 붙이기 (7장 `코드그래프와 시스템 지도`)
   scheduler.js        대기열·동시 실행 한도·선행 작업·부모/하위 작업 같은 작업 공간 잠금
   subtasks.js         하위 작업: 부모 검증·상속 허용 목록·자식 역산·작업 공간 잠금 키
-  worktree.js         독립 작업 공간 생성·병합·폐기
-  orphans.js          고아 작업 공간 청소: 세션 없는 스냅숏·쓰는 작업 없는 독립 작업 공간 찾기·지우기
+  worktree.js         git 실행 도우미 (선택 커밋·셸 변경 감지가 씀. 독립 작업 공간은 2026-11-14 삭제)
   subagent-models.js  탐색 서브에이전트 가벼운 모델 고정: .claude/agents 의 읽기 전용 정의를 haiku 로 덮어씀
   usage-guard.js      사용량 한도 보류 판단·한도 실패 판별과 재시도 시각 (4장 `대기열과 동시 실행`)
   auto-checks.js      허브 자동 확인: 테스트 명령 실행 (4장 `작업 자동화`)
@@ -29,7 +28,6 @@ server/
   snapshots.js        턴 단위 저장점·작업 전으로 되돌리기: 턴·되돌림 구간별 보관 목록·복원 (data/snapshots)
   split-preview.js    실행 전 요청 쪼개기 미리보기: haiku 로 요청을 작업 후보로 나눔
   notify.js           휴대폰 알림 웹훅 (ntfy·Discord)
-  schedules.js        예약 작업 (data/schedule-state.json 에 마지막 실행 날짜)
   adapters/claude.js  claude -p 실행, 권한 매핑, 승인 MCP·스냅샷 훅 붙이기
   adapters/codex.js   codex exec 실행, 샌드박스 매핑
 web/src/
@@ -57,8 +55,7 @@ web/src/
   DiffViewer.jsx      전체 화면 변경 파일 검토, 수정 기록 표시(EditList)
   WorkPanel.jsx       오른쪽 작업 패널(변경 파일만, 2026-11-13 다른 탭 제거), 가운데 파일 변경 보기(변경 의도·코드)
   StatsPage.jsx       통계(StatsPage, Codex 검증 효과 표 포함), 설정·화면 크기·내 프롬프트 관리(SettingsPage)
-  AutomationSettings.jsx 설정의 실행 자동화·휴대폰 알림·예약 작업
-  OrphanCleanup.jsx   설정의 고아 작업 공간 청소
+  AutomationSettings.jsx 설정의 실행 자동화·휴대폰 알림
   TaskAutomationCards.jsx 작업 화면의 도구 승인 요청·계획 승인·한도 재시도 안내 카드
   ProjectSettings.jsx 프로젝트별 설정 창
   attachments.jsx     첨부파일 업로드

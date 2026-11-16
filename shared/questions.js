@@ -14,13 +14,6 @@ export function endsWithQuestion(text) {
   return /[?？]$/.test(lastLine.replace(/[\s*_`"'」)\]]+$/, ''));
 }
 
-// 질문이 든 마지막 문단 (빈 줄로 나눈 마지막 덩어리). 너무 길면 끝부분만
-export function questionOf(text, maxChars = 800) {
-  const blocks = cleanAnswerText(text).split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
-  const last = blocks.at(-1) ?? '';
-  return last.length <= maxChars ? last : `…${last.slice(-maxChars)}`;
-}
-
 // 작업 AI(검증 AI 제외)의 마지막 응답
 export const lastWorkerResult = (events) => (events ?? []).findLast((event) => event.kind === 'result' && !event.source) ?? null;
 

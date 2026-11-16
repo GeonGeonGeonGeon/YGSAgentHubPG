@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sessionSegments } from './insights.js';
-import { endsWithQuestion, isAwaitingAnswer, questionOf } from '../shared/questions.js';
+import { endsWithQuestion, isAwaitingAnswer } from '../shared/questions.js';
 import { contextSpikes, tokenBreakdown, toolNameOf } from '../shared/token-breakdown.js';
 
 test('contextSpikes: 직전 응답 대비 급증·원인 도구 출력·자동 요약, 검증 AI 기록 제외', () => {
@@ -25,10 +25,9 @@ test('contextSpikes: 직전 응답 대비 급증·원인 도구 출력·자동 �
 
 const at = (minute) => new Date(Date.UTC(2026, 9, 23, 0, minute)).toISOString();
 
-test('질문 판별: 태그·WORK_STAGE 줄 제외, 마지막 문단 추출', () => {
+test('질문 판별: 태그·WORK_STAGE 줄 제외', () => {
   assert.equal(endsWithQuestion('확인했습니다.\n\n어느 쪽으로 할까요?\nWORK_STAGE: done\n<agenthub-lessons>["x"]</agenthub-lessons>'), true);
   assert.equal(endsWithQuestion('완료했습니다.'), false);
-  assert.equal(questionOf('앞 내용\n\nA 와 B 중 무엇으로 할까요?'), 'A 와 B 중 무엇으로 할까요?');
 });
 
 test('isAwaitingAnswer: 작업 AI 의 마지막 응답 기준, 완료 처리·보관 제외', () => {

@@ -41,7 +41,9 @@ The two-pane hub management conversation (HubPanes.jsx, `/api/hub*`, Claude<->Co
 
 ## Pitfalls
 - API errors (2026-11-13): hub task routes in server/index.js are registered through `catchAsyncRoutes(app)` (server/async-routes.js), so an async throw answers 500 `{error:"서버 오류: …"}` and is logged as `[API 오류]` by `apiErrorHandler` instead of killing the server mid hub task; details in server-core map Pitfalls.
+- Static cache (2026-11-14): `/assets` (hashed build files) is served `immutable, maxAge 365d`, index.html revalidates, so a rebuild + restart shows the new UI on reload without cache busting (server-core map Pitfalls).
 - Restarting the server stops running tasks (including the hub task that asked for it) unless detached runs are on.
+- Host/Origin guard (2026-11-16): every request, hub screens included, must come via Host `127.0.0.1`/`localhost` on PORT or 5173 (vite dev); a foreign Origin gets 403 and its WebSocket is refused, so opening the hub by LAN IP / PC name shows nothing (server-core Pitfalls).
 - `hubDir` exists only after server restart; before that the form falls back to the stored mode (`newTask:mode`).
 - Saved custom shortcuts for removed actions (`hub`, `unseen-hub`, `hub-conversation-picker`, `hub-restart`) are ignored; `sidebar` lost its default Alt+B.
 - Legacy hub sessions are `closed` only in the client copy; server data is unchanged. Relay state code is gone, so `session.relay` is never set.

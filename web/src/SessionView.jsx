@@ -289,13 +289,6 @@ export function SessionView({ session, allSessions, categories = [], maxConcurre
       : { title: '대기 취소', message: '아직 시작하지 않은 이 작업을 취소합니다. 나중에 `다시 시도` 로 다시 대기열에 넣을 수 있습니다.', confirmLabel: '취소하기', danger: true });
     if (ok) runAction(() => api.stopSession(session.id));
   };
-  const closeWorktree = async (action) => {
-    const { branch, baseBranch } = session.worktree;
-    const ok = await confirm(action === 'merge'
-      ? { title: '원래 브랜치에 병합', message: `작업 공간의 변경을 커밋해 ${baseBranch} 에 병합하고, 작업 공간 폴더와 브랜치 ${branch} 를 정리합니다. 원래 폴더에 커밋 안 된 변경이 겹치면 병합이 취소됩니다.`, confirmLabel: '병합' }
-      : { title: '변경 버리기', message: `작업 공간 폴더와 브랜치 ${branch} 를 삭제합니다. 이 작업이 만든 변경은 모두 사라지며 되돌릴 수 없습니다.`, confirmLabel: '버리기', danger: true });
-    if (ok) runAction(() => api.worktreeAction(session.id, action));
-  };
   const exportMarkdown = () => runAction(async () => {
     let changedFiles = null;
     try {
@@ -314,7 +307,7 @@ export function SessionView({ session, allSessions, categories = [], maxConcurre
     cwd: projectOf(session),
     prompt,
     category: session.category,
-    options: session.options && { isolate: session.options.isolate, timeLimitMinutes: session.options.timeLimitMinutes ?? 0, models: session.options.models ?? {},
+    options: session.options && { timeLimitMinutes: session.options.timeLimitMinutes ?? 0, models: session.options.models ?? {},
       noSubagents: Boolean(session.options.noSubagents), budgetUsd: session.options.budgetUsd ?? 0, purpose: session.purpose ?? 'general',
       autoSubtasks: Boolean(session.options.autoSubtasks) },
   });
@@ -445,24 +438,6 @@ export function SessionView({ session, allSessions, categories = [], maxConcurre
       key: `budget:${session.budgetHit.at}`, level: 'warn', label: '비용 상한',
       node: <BudgetBanner key={session.budgetHit.at} session={session} />,
     },
-    session.worktree?.state === 'active' && !isRunning && !isPending && {
-      key: 'worktree', level: 'warn', label: '작업 공간 병합 선택',
-      node: (
-        <Banner
-          status="info"
-          role="status"
-          title={`독립 작업 공간(브랜치 ${session.worktree.branch})에서 작업했습니다.`}
-          description="원래 폴더는 그대로입니다. `변경 파일` 로 확인한 뒤 반영 여부를 고르세요."
-          collapsible={false}
-        >
-          <div className="banner-actions">
-            <Button size="sm" variant="primary" label={`${session.worktree.baseBranch} 에 병합`} onClick={() => closeWorktree('merge')} />
-            <Button size="sm" label="변경 파일 보기" onClick={() => setDiffViewer({ path: null })} />
-            <Button size="sm" variant="destructive" label="변경 버리기" onClick={() => closeWorktree('discard')} />
-          </div>
-        </Banner>
-      ),
-    },
     session.autoRetry && session.status === 'failed' && {
       key: 'auto-retry', level: 'info', label: '자동 재시도',
       node: <AutoRetryNotice autoRetry={session.autoRetry} />,
@@ -565,13 +540,6 @@ export function SessionView({ session, allSessions, categories = [], maxConcurre
                   >
                     비용 보정
                   </Link>
-                </>
-              )}
-              {session.worktree && (
-                <>
-                  {' · '}
-                  <Badge variant={session.worktree.state === 'active' ? 'info' : 'neutral'} title={session.worktree.path}
-                    label={`⑂ ${session.worktree.branch}${session.worktree.state === 'merged' ? ' (병합됨)' : session.worktree.state === 'discarded' ? ' (버림)' : ''}`} />
                 </>
               )}
             </span>
@@ -1208,7 +1176,7 @@ function buildReport(session, logEvents, changedFiles) {
     '',
     `- 상태: ${STATUS_LABELS[session.status]}`,
     `- 방식: 단일 실행 · AI: ${session.provider}`,
-    `- 프로젝트: ${projectOf(session)}${session.worktree ? ` · 브랜치 ${session.worktree.branch}` : ''}`,
+    `- 프로젝트: ${projectOf(session)}`,
     `- 생성: ${new Date(session.createdAt).toLocaleString()} · 마지막 기록: ${new Date(session.updatedAt).toLocaleString()}`,
     `- 비용: $${cost.toFixed(4)}`,
     '',

@@ -129,23 +129,5 @@ export function createNotesStore(file = DEFAULT_FILE) {
     };
   }
 
-  // 메모 지우기 (묶음·분야 양쪽에서). 지웠으면 true
-  function removeNote(noteId) {
-    const store = load();
-    let removed = false;
-    for (const lists of [store.families, store.categories]) {
-      for (const [key, notes] of Object.entries(lists)) {
-        const kept = notes.filter((note) => note.id !== noteId);
-        if (kept.length !== notes.length) {
-          removed = true;
-          if (kept.length) lists[key] = kept;
-          else delete lists[key];
-        }
-      }
-    }
-    if (removed) save();
-    return removed;
-  }
-
-  return { addNotes, contextFor, notesOf, removeNote, flush };
+  return { addNotes, contextFor, notesOf, flush };
 }

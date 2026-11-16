@@ -10,11 +10,6 @@ export const CODEX_EFFORTS = [
   { id: 'medium', label: 'medium' },
   { id: 'high', label: 'high' },
 ];
-export function splitCodexModel(value = '') {
-  if (CODEX_EFFORTS.some(({ id }) => id === value)) return { modelId: '', effort: value };
-  const [modelId, effort = ''] = value.split(':');
-  return { modelId, effort };
-}
 export function joinCodexModel(modelId, effort) {
   return modelId ? `${modelId}${effort ? `:${effort}` : ''}` : effort;
 }

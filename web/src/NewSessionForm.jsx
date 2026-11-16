@@ -28,7 +28,7 @@ const INSTALL_HINTS = {
 };
 
 // noSubagents: 서브에이전트 사용 안 함. budgetUsd: 비용 한도 (0 이면 없음)
-const DEFAULT_OPTIONS = { isolate: false, timeLimitMinutes: 0, noSubagents: false, budgetUsd: 0, autoSubtasks: false, stepRunner: false, pairReview: false, subtaskIsolate: false, subtaskPlanParallel: true, readOnly: false, modelAuction: false };
+const DEFAULT_OPTIONS = { timeLimitMinutes: 0, noSubagents: false, budgetUsd: 0, autoSubtasks: false, subtaskPlanParallel: true, readOnly: false };
 const TIME_LIMIT_CHOICES = [0, 10, 30, 60, 120];
 const BUDGET_CHOICES = [0, 0.5, 1, 2, 5, 10];
 // Astryx Selector 선택지 (값은 문자열이라 숫자 한도는 바꿀 때 Number 로 되돌림)
@@ -224,7 +224,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
     }
   };
 
-  const taskOptions = () => ({ ...options, models, dependsOn: dependsOn || null, startNow, category: quickStart ? 'auto' : category, modelAuction: false,
+  const taskOptions = () => ({ ...options, models, dependsOn: dependsOn || null, startNow, category: quickStart ? 'auto' : category,
     ...(subtaskParentId && { parentId: subtaskParentId }), paths: scopePaths, quick, writable: investigateReadOnly && Boolean(options.writable) });
   const resetForm = () => {
     // 빠른 답·조사 읽기 전용 끄기는 그 작업에만
@@ -278,7 +278,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
           prompt: attachments.withAttachments(`${task.prompt}\n\n[원래 요청 — 실행 전에 여러 작업으로 나눈 것 중 "${task.title}" 만 맡습니다. 나머지는 다른 작업이 합니다]\n${original.length > 3000 ? `${original.slice(0, 3000)}…` : original}`),
           cwd: projectPath.trim(),
           // 빠른 답(quick: 도구 없음·검증 없음)은 원래 요청 글로 정한 것이라 쪼갠 작업에는 넘기지 않음
-          options: { ...base, isolate: false, quick: false, dependsOn: task.dependsOnKey ? idOf.get(task.dependsOnKey) : base.dependsOn },
+          options: { ...base, quick: false, dependsOn: task.dependsOnKey ? idOf.get(task.dependsOnKey) : base.dependsOn },
         });
         created.push(session);
         idOf.set(task.key, session.id);
@@ -367,8 +367,8 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
   const quick = quickEligible && quickChoice;
   // 조사 작업 읽기 전용 기본: 목적이 조사·파악인 일반 작업은 읽기 전용 (끄면 options.writable, 서버 investigateReadOnly)
   const investigateReadOnly = !subtaskParentId && !quick && purpose.id === 'investigate' && settings.investigateReadOnly !== false;
-  // 수정 범위는 부모 폴더에서 같이 고치는 하위 작업에만 (읽기 전용·독립 작업 공간이면 서버도 버림)
-  const scopeEditable = Boolean(subtaskParentId) && !subtaskReadOnly && !options.isolate;
+  // 수정 범위는 부모 폴더에서 같이 고치는 하위 작업에만 (읽기 전용이면 서버도 버림)
+  const scopeEditable = Boolean(subtaskParentId) && !subtaskReadOnly;
   const scopePaths = scopeEditable ? [...new Set(scopeText.split('\n').map((line) => line.trim()).filter(Boolean))] : [];
   const runSummary = [
     subtaskParentId ? `하위 작업: ${parentSession?.title ?? subtaskParentId}` : null,
@@ -376,11 +376,8 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
     `${category === 'auto' ? '분야 자동(AI 판단)' : `분야 ${categoryLabel(categories, category)}`} · ${purpose.label}`,
     quick ? `⚡ 빠른 답 · 가벼운 모델·도구 없음·검증 없음` : `${mode === 'hub' && !subtaskParentId ? '허브 관리' : '단일 실행'} · ${providerLabel(models.main.provider)} 작업 → ${providerLabel(models.review.provider)} 검증`,
     investigateReadOnly && !options.writable ? '조사 작업 · 읽기 전용(파일 수정·Bash 없음)' : null,
-    subtaskParentId ? (subtaskReadOnly ? '읽기 전용 · 다른 작업과 동시 실행' : options.isolate ? '부모 폴더에서 갈라진 독립 작업 공간'
-      : scopePaths.length ? `부모 작업과 같은 폴더 · 범위 ${scopePaths.length}곳(겹치지 않으면 병렬)` : '부모 작업과 같은 폴더 · 범위 없음(하나씩)') : options.isolate ? '독립 작업 공간(브랜치)' : '원본 폴더에서 직접',
-    options.stepRunner ? '계획 후 체크리스트 항목별 단계 실행' : null,
-    options.pairReview ? `작업 중 ${providerLabel(models.review.provider)} 동시 페어 리뷰` : null,
-    options.subtaskIsolate && !subtaskParentId ? 'AI 제안 하위 작업은 각자 작업 공간' : null,
+    subtaskParentId ? (subtaskReadOnly ? '읽기 전용 · 다른 작업과 동시 실행'
+      : scopePaths.length ? `부모 작업과 같은 폴더 · 범위 ${scopePaths.length}곳(겹치지 않으면 병렬)` : '부모 작업과 같은 폴더 · 범위 없음(하나씩)') : null,
     options.subtaskPlanParallel === false && !subtaskParentId ? '하위 작업은 계획부터 차례로' : null,
     ...ROLES.map((role) => {
       const choice = modelChoiceOf(role);
@@ -395,8 +392,8 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
     attachments.attachments.length ? `첨부 ${attachments.attachments.length}개` : null,
   ].filter(Boolean);
   // 고급 옵션이 접혀 있을 때 '사용 중' 표시: 기본값과 다른 고급 옵션이 하나라도 있으면
-  const advancedInUse = Boolean(options.isolate || subtaskReadOnly || scopePaths.length > 0 || options.timeLimitMinutes > 0 || options.budgetUsd > 0 || options.noSubagents || options.stepRunner || options.pairReview
-    || ((options.autoSubtasks || options.subtaskIsolate || options.subtaskPlanParallel === false) && !subtaskParentId) || dependsOn || startNow);
+  const advancedInUse = Boolean(subtaskReadOnly || scopePaths.length > 0 || options.timeLimitMinutes > 0 || options.budgetUsd > 0 || options.noSubagents
+    || ((options.autoSubtasks || options.subtaskPlanParallel === false) && !subtaskParentId) || dependsOn || startNow);
   // 경로 선택지: 지금 경로가 등록 목록에 없으면 맨 앞에 그대로 보이게
   const pathOptions = [
     ...(!projectPaths.includes(shownPath) ? [{ value: shownPath, label: shownPath || '경로 선택' }] : []),
@@ -646,32 +643,6 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
             )}
             <CheckboxInput
               size="sm"
-              label="독립 작업 공간(브랜치)에서 실행"
-              description={subtaskParentId
-                ? '부모 작업 폴더에서 갈라진 자기 브랜치에서 실행해 다른 하위 작업과 동시에 돌 수 있음. 끝나면 이 작업 화면에서 부모 브랜치로 병합하거나 버림 (git 저장소만)'
-                : '원래 폴더를 건드리지 않고, 끝난 뒤 병합하거나 버릴 수 있음. git 저장소만 가능하며 커밋 안 된 변경은 따라가지 않음'}
-              value={Boolean(options.isolate) && !subtaskReadOnly}
-              isDisabled={subtaskReadOnly}
-              onChange={(checked) => updateOption('isolate', checked)}
-            />
-            <CheckboxInput
-              size="sm"
-              label="체크리스트 단계 실행"
-              description="먼저 읽기 전용으로 계획·체크리스트를 세우고(질문이 없으면 바로 진행) 체크리스트 항목마다 짧은 턴을 따로 돌리고, 항목마다 허브 자동 확인(테스트 명령)을 통과해야 다음 항목으로 넘어감. 확인이 없으면 AI 의 완료 보고로 판단. 진행도 = 통과한 항목 수"
-              value={Boolean(options.stepRunner) && !subtaskReadOnly}
-              isDisabled={subtaskReadOnly}
-              onChange={(checked) => updateOption('stepRunner', checked)}
-            />
-            <CheckboxInput
-              size="sm"
-              label="동시 페어 리뷰"
-              description="Claude 메인이 고치는 동안 수정이 잠시 멈출 때마다 검증 모델의 AI(낮은 effort)가 방금 바뀐 조각을 리뷰해, 지적이 있으면 실행 중인 턴에 바로 넣음(못 넣으면 다음 턴에). 작업당 최대 8번, 검증 AI 사용량이 더 듦"
-              value={Boolean(options.pairReview) && !subtaskReadOnly}
-              isDisabled={subtaskReadOnly}
-              onChange={(checked) => updateOption('pairReview', checked)}
-            />
-            <CheckboxInput
-              size="sm"
               label="서브에이전트 사용 안 함"
               description="서브에이전트는 호출마다 별도 맥락이라 사용량이 큼. Claude 는 도구 자체를 막고, Codex 는 지시문으로만 안내"
               value={Boolean(options.noSubagents)}
@@ -684,14 +655,6 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
               value={Boolean(options.autoSubtasks) && !subtaskParentId}
               isDisabled={Boolean(subtaskParentId)}
               onChange={(checked) => updateOption('autoSubtasks', checked)}
-            />
-            <CheckboxInput
-              size="sm"
-              label="AI 제안 하위 작업은 각자 독립 작업 공간에서"
-              description="제안을 승인하면 하위 작업마다 이 작업 폴더에서 갈라진 브랜치를 만들어 동시에 실행. 각자 끝난 뒤 병합 (git 저장소만)"
-              value={Boolean(options.subtaskIsolate) && !subtaskParentId}
-              isDisabled={Boolean(subtaskParentId)}
-              onChange={(checked) => updateOption('subtaskIsolate', checked)}
             />
             {/* 저장된 옛 옵션에는 값이 없어 undefined 도 켬으로 봄 (서버도 false 일 때만 끔) */}
             <CheckboxInput
@@ -780,7 +743,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
           <Button
             type="submit"
             variant="primary"
-            label={clarifying ? '모호한 점 확인 중…' : splitting ? '요청 나누는 중…' : submitting ? (options.isolate ? '작업 공간 만드는 중…' : '준비 중…') : quickStart ? '표준규칙으로 새 작업 실행' : dependsOn ? '대기열에 등록' : '실행'}
+            label={clarifying ? '모호한 점 확인 중…' : splitting ? '요청 나누는 중…' : submitting ? '준비 중…' : quickStart ? '표준규칙으로 새 작업 실행' : dependsOn ? '대기열에 등록' : '실행'}
             isDisabled={submitting || Boolean(blockReason)}
           />
         )}

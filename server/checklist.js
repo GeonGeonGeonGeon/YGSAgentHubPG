@@ -220,11 +220,6 @@ function checkDependencies(items) {
   return rejects;
 }
 
-// 선행 항목이 모두 끝났는지 (제외한 선행 항목은 끝난 것으로 봄)
-export function depsMet(item, items) {
-  return (item.dependsOn ?? []).every((dep) => ['done', 'cancelled'].includes(items.find((candidate) => candidate.id === dep)?.status));
-}
-
 // 남은 일로 셀 항목: 완료·제외가 아니고, 허브가 결과 보고에서 추정한 항목도 아님
 export const isOpenItem = (item) => !['done', 'cancelled'].includes(item.status) && item.source !== 'report';
 

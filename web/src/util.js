@@ -77,7 +77,6 @@ export function subtaskBlockReason(session, sessions) {
   if (session.kind !== 'single') return '일반 작업에만 하위 작업을 만들 수 있음';
   if (session.parentId) return '하위 작업에는 하위 작업을 만들 수 없음';
   if (session.status === 'preparing') return '작업을 준비하는 중';
-  if (session.worktree && session.worktree.state !== 'active') return '독립 작업 공간이 이미 정리됨';
   return '';
 }
 // 부모 설정을 채운 새 작업 폼 초안. 폴더·분야·목적·모델·서브에이전트는 서버가 부모에서 다시 물려받으므로 표시용
@@ -101,9 +100,9 @@ export function buildQueueInfo(sessions) {
     const dependencyDone = dependency && dependency.status === 'completed' && !dependency.planPending;
     // 읽기 전용·계획 단계 하위 작업은 같은 폴더 규칙에 걸리지도, 다른 작업을 막지도 않음. 같은 묶음에서 수정 범위가 안 겹치면 함께 실행 (server/scheduler.js)
     const family = (item) => item.parentId || item.id;
-    const blocks = (candidate) => candidate.status === 'running' && !candidate.worktree && !holdsNoWorkspace(candidate) && projectOf(candidate) === projectOf(session)
+    const blocks = (candidate) => candidate.status === 'running' && !holdsNoWorkspace(candidate) && projectOf(candidate) === projectOf(session)
       && !(family(candidate) === family(session) && !scopesOverlap(scopeOf(candidate), scopeOf(session)));
-    const sameProjectRunning = !session.worktree && !holdsNoWorkspace(session) && sessions.some(blocks);
+    const sameProjectRunning = !holdsNoWorkspace(session) && sessions.some(blocks);
     const reason = dependency && !dependencyDone
       ? `선행 대기: ${dependency.title}`
       : sameProjectRunning ? '같은 프로젝트 진행 중' : '실행 한도 대기';

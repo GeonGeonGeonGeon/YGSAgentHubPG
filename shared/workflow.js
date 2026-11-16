@@ -103,15 +103,6 @@ export function reportSection(text, names) {
   }
   return result.join('\n').trim().slice(0, 1600);
 }
-// 결과 보고의 결론 한 줄: 첫 소제목 앞의 첫 문장 줄 (없으면 빈 문자열)
-export function reportHeadline(text) {
-  for (const line of text.split('\n')) {
-    if (/^\s*(?:#{1,6}\s+|\*\*.+\*\*\s*$)/.test(line)) return '';
-    const plain = line.replace(/^\s*(?:[-*>]\s+|\d+\.\s+)?/, '').replace(/\*\*/g, '').trim();
-    if (plain) return plain.length > 200 ? `${plain.slice(0, 200)}…` : plain;
-  }
-  return '';
-}
 // 작업 보고: 마지막 사용자 지시 턴의 보고(main)와 그 뒤 Codex 지적을 반영한 턴의 보고(followUps).
 // 반영 요청에 reportRewrite 가 붙은 턴(2026-11-14~)은 처음 보고를 고쳐 다시 쓴 전체 보고라 그 보고가 main 을 대신함
 // (질문·오류로 끝난 답은 제외). 그 전 기록의 반영 보고는 반영분만 담아, 결과 요약은 처음 보고를 앞세우고 덧붙임

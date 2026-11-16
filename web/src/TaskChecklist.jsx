@@ -23,33 +23,6 @@ const STATUS_OPTIONS = EDIT_STATUSES.map((status) => ({ value: status, label: ST
 // 확인 수준 꼬리표(verificationOf 의 tone) → Astryx Badge 색
 const CHECK_BADGE_VARIANTS = { passed: 'success', failed: 'error' };
 
-const STEP_STATES = { passed: ['✓', '통과'], failed: ['✗', '확인 실패'], unconfirmed: ['△', '완료 보고 없음'] };
-
-// 체크리스트 단계 실행기(server/step-runner.js)의 진행: 통과한 항목 수 / 전체, 지금 단계, 단계별 확인 결과
-function StepRunStatus({ session }) {
-  const run = session.stepRun;
-  if (!run) return null;
-  const current = run.currentId && (session.checklist ?? []).find((item) => item.id === run.currentId);
-  const failed = run.failedId && (run.results.find((result) => result.id === run.failedId) ?? (session.checklist ?? []).find((item) => item.id === run.failedId));
-  const description = [
-    current && session.status === 'running' && `지금: ${current.label}`,
-    failed && `멈춤: ${failed.label}${failed.checks ? ` (${failed.checks})` : ''}`,
-    run.finishedAt && !failed && '모든 단계 마침',
-  ].filter(Boolean).join(' · ');
-  return (
-    <Banner className="step-run-status" status={failed ? 'error' : 'info'} role="status" title={`단계 실행 ${run.passed}/${run.total} 통과`}
-      description={description || undefined} collapsible={false}>
-      {run.results.length > 0 ? (
-        <ol className="step-run-results">
-          {run.results.map((result) => (
-            <li key={result.id} title={result.checks}>{STEP_STATES[result.state]?.[0]} {result.label} <span className="form-hint">{STEP_STATES[result.state]?.[1]} · {result.checks}</span></li>
-          ))}
-        </ol>
-      ) : null}
-    </Banner>
-  );
-}
-
 // 기존 기록에 진행도를 추정해서 채워 넣지 않는다. 항목이 없으면 실행 전·중이거나, 보고가 거부·누락됐을 때만 안내를 표시
 export const hasChecklist = (session) => session?.kind === 'single' && !session.options?.quick
   && (session.checklist?.length > 0 || ['running', 'queued', 'preparing', 'blocked'].includes(session.status)
@@ -153,7 +126,6 @@ export function TaskChecklist({ session, expandAll = false, onlyOpen = false, de
           )}
         <span className="checklist-count" role="status" aria-live="polite" title={`큰 항목 ${top.done}/${top.total} · 세부 작업 ${steps.done}/${steps.total} (제외·추정 항목은 세지 않음)`}>{top.total ? `${progressText(allItems)} 완료` : '준비 중'}</span>
       </div>
-      <StepRunStatus session={session} />
       {rejects.length > 0 && (
         <details className="checklist-rejects">
           <summary>⚠ 반영되지 않은 보고 {rejects.length}건</summary>
@@ -227,7 +199,7 @@ function ChecklistItem({ id, index, item, allItems, open, onToggle, actions }) {
   const doneSteps = activeSteps.filter((step) => step.status === 'done').length;
   const detailsId = `${id}-details`;
   const stale = staleMinutes(item, session);
-  const check = verificationOf(item, session);
+  const check = verificationOf(item);
   return (
     <li id={id} className={`checklist-item checklist-${item.status}${interrupted ? ' checklist-interrupted' : ''}${item.source === 'report' ? ' checklist-guess' : ''}`}>
       <button type="button" className="checklist-item-head" onClick={onToggle} aria-expanded={open} aria-controls={detailsId}>
@@ -270,7 +242,7 @@ function ChecklistItem({ id, index, item, allItems, open, onToggle, actions }) {
 function ChecklistStep({ step, parent, actions }) {
   const { interrupted, activeLabel } = actions;
   const [symbol] = STATES[step.status] ?? STATES.pending;
-  const check = verificationOf(step, actions.session);
+  const check = verificationOf(step);
   return (
     <li className={`checklist-step checklist-${step.status}${interrupted ? ' checklist-interrupted' : ''}`}>
       <span className="checklist-symbol" aria-hidden="true">{symbol}</span>
@@ -289,7 +261,7 @@ function ChecklistStep({ step, parent, actions }) {
 // 대상 파일·설명·확인 근거·선행 항목·시각·확인 수준·품질 경고
 function ChecklistBody({ item, allItems = [], actions, step = false }) {
   const { fileLinks, session } = actions;
-  const check = verificationOf(item, session);
+  const check = verificationOf(item);
   const warnings = lintItem(item, { step });
   const deps = (item.dependsOn ?? []).map((dep) => allItems.find((candidate) => candidate.id === dep)).filter(Boolean);
   const times = [

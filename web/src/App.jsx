@@ -626,7 +626,7 @@ export default function App() {
       );
     }
     if (page === 'stats') return <StatsPage sessions={sessionSummaries} categories={settings.categories} shortcuts={shortcuts} onCreated={(session) => { setPage(null); handleCreated(session); }} />;
-    if (page === 'settings') return <SettingsPage settings={settings} saveSettings={saveSettings} onSelect={selectSession} uiZoom={uiZoom} onUiZoomChange={setUiZoom} uiDensity={uiDensity} onUiDensityChange={setUiDensity} uiTheme={uiTheme} onUiThemeChange={setUiTheme} uiSpacing={uiSpacing} onUiSpacingChange={setUiSpacing} />;
+    if (page === 'settings') return <SettingsPage settings={settings} saveSettings={saveSettings} uiZoom={uiZoom} onUiZoomChange={setUiZoom} uiDensity={uiDensity} onUiDensityChange={setUiDensity} uiTheme={uiTheme} onUiThemeChange={setUiTheme} uiSpacing={uiSpacing} onUiSpacingChange={setUiSpacing} />;
     return (
       <NewSessionForm
         providers={providers}

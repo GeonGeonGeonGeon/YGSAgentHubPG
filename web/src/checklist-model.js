@@ -53,13 +53,11 @@ export function lintItem(item, { step = false } = {}) {
   ].filter(Boolean);
 }
 
-// 확인 수준: Codex 판정 > 단계 실행 자동 확인 > AI 자기 보고
-export function verificationOf(item, session) {
+// 확인 수준: Codex 판정 > AI 자기 보고
+export function verificationOf(item) {
   if (item.verified?.state === 'passed') return { tone: 'passed', label: `${ownerLabel(item.verified.by)} 확인 통과`, note: item.verified.note };
   if (item.verified?.state === 'failed') return { tone: 'failed', label: `${ownerLabel(item.verified.by)} 지적`, note: item.verified.note };
   if (item.status !== 'done') return null;
-  const step = session?.stepRun?.results?.find((result) => result.id === item.id);
-  if (step?.state === 'passed' && step.checks?.startsWith('자동 확인 통과')) return { tone: 'passed', label: '자동 확인 통과' };
   return { tone: 'self', label: 'AI 자기 보고 · 미검증' };
 }
 

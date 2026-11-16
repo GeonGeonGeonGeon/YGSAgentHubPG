@@ -71,20 +71,6 @@
 }
 .diff-file .file-kind { margin-right: 2px; }
 
-/* 37 세로 탭 패널: 탭은 패널 오른쪽 바깥 세로 아이콘 줄(아이콘·짧은 이름·배지), 패널 폭 전체는 내용 */
-.work-panel-vtabs { flex-direction: row; }
-.work-panel-vtabs > .wp-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.wp-vtab-rail { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-left: 1px solid var(--border-soft); background: var(--surface-side); }
-.wp-vtab-rail .work-panel-toggle { margin: 0 0 6px; }
-.wp-vtab-list { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
-.wp-vtab {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 44px; padding: 6px 0 5px;
-  border: 0; border-radius: var(--radius); background: transparent; color: var(--text-dim); font-size: var(--fs-2xs); line-height: 1.2;
-}
-.wp-vtab:hover { background: var(--surface-hover); color: var(--text); }
-.wp-vtab.selected { background: var(--surface-3); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
-.wp-vtab:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
-.wp-vtab-label { white-space: nowrap; }
 /* 탭 배지 = Astryx Badge (결과 있음 점은 StatusDot). 44px 탭 폭을 넘지 않게만 */
 .wp-tab-badge { max-width: 42px; overflow: hidden; }
 

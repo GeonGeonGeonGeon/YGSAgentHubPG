@@ -1,5 +1,5 @@
 import * as sessions from './sessions.js';
-import { holdsNoWorkspace, isWorktreeClosing, workspaceConflict, workspaceKey } from './subtasks.js';
+import { holdsNoWorkspace, workspaceConflict, workspaceKey } from './subtasks.js';
 
 // 동시 실행 한도에 포함되는 작업 종류. 허브 대화는 제외
 const COUNTED_KINDS = new Set(['single']);
@@ -30,7 +30,6 @@ export function dependencyState(session) {
 // implementing: 계획 승인으로 구현을 시작하려는 검사. 아직 planPending 이라도 계획 단계로 보지 않음
 export function runBlocker(rawSession, { maxConcurrent, oneTaskPerProject }, { implementing = false } = {}) {
   const session = implementing ? { ...rawSession, planPending: false } : rawSession;
-  if (isWorktreeClosing(session)) return '이 작업(또는 부모 작업)의 독립 작업 공간을 정리하는 중입니다. 정리가 끝난 뒤 다시 시도하세요';
   const readOnly = holdsNoWorkspace(session);
   // 부모·하위 작업이 같은 작업 공간에서 범위가 겹치면 허브 관리 작업·설정과 무관하게 하나씩
   const sameWorkspace = sessions.listSessions()
@@ -89,7 +88,7 @@ export function createScheduler({ readSettings, start, block, isPaused = () => f
       if (dependency === 'waiting') continue;
       const readOnly = holdsNoWorkspace(session);
       const waiting = (held && !session.startNow)
-        || holders.some((holder) => workspaceConflict(holder, session)) || isWorktreeClosing(session)
+        || holders.some((holder) => workspaceConflict(holder, session))
         || (!session.startNow && !session.hubTask && (runningCount >= maxConcurrent || (oneTaskPerProject && !readOnly && otherTaskInFolder(session))));
       if (waiting) {
         if (!readOnly) holders.push(session);

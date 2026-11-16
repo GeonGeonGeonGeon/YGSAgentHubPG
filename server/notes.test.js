@@ -36,8 +36,6 @@ test('작업 메모: 형제에게 한 번만, 자기 메모는 안 받음, 분�
   const stranger = { id: 's', title: 'S', project: 'C:/proj', category: 'ui' };
   assert.match(store.contextFor(stranger).text, /같은 분야/);
   assert.equal(store.contextFor({ id: 'o', project: 'C:/proj', category: 'net' }).text, '', '다른 분야에는 안 감');
-  assert.equal(store.removeNote(note.id), true);
-  assert.deepEqual(store.notesOf(childB), { family: [], category: [] });
 });
 
 test('parseClarifyOutput: 형식 검사, 선택지 2~4개, 질문 최대 3개', () => {

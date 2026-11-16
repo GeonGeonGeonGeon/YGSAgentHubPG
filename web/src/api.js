@@ -55,7 +55,6 @@ export const rejectSubtask =(sessionId, key) => request('POST', `/api/sessions/$
 // 작업 AI 가 제안한 툴 후보(session.toolCandidates) 승인(툴 제작 허브 작업 생성, { build, session })·거절(작업 요약)
 export const approveToolCandidate = (sessionId, id) => request('POST', `/api/sessions/${sessionId}/tool-candidates/${encodeURIComponent(id)}/approve`);
 export const rejectToolCandidate = (sessionId, id) => request('POST', `/api/sessions/${sessionId}/tool-candidates/${encodeURIComponent(id)}/reject`);
-export const worktreeAction = (sessionId, action) => request('POST', `/api/sessions/${sessionId}/worktree`, { action });
 // 파일(Blob) 원본을 그대로 보냄. base64 로 바꾸지 않아 큰 파일도 메모리에 다 올리지 않음
 export async function uploadFile(name, blob) {
   const response = await fetch(`/api/uploads?name=${encodeURIComponent(name)}`, {
@@ -88,9 +87,6 @@ export const previewSplit = (input) => request('POST', '/api/split-preview', inp
 // 허브 자기 진단 보고서·개선안 받기 작업 만들기
 export const fetchDiagnostics = (days) => request('GET', `/api/diagnostics?days=${days}`);
 export const analyzeDiagnostics = (days) => request('POST', '/api/diagnostics/analyze', { days });
-// 고아 작업 공간 청소: { snapshots: [{ sessionId, sizeBytes }], worktrees: [{ path, branch, registered, changedFiles, uniqueCommits, sizeBytes }] }
-export const fetchOrphans = () => request('GET', '/api/orphans');
-export const cleanOrphans = (snapshots, worktrees) => request('POST', '/api/orphans/clean', { snapshots, worktrees });
 // 작업 신호(코드그래프 활용도·반복 지적·지도 빈틈)와 제안 작업 만들기 (kind: lint | map)
 export const fetchWorkSignals = (days) => request('GET', `/api/work-signals?days=${days}`);
 // 날짜별 실제 지출 [{ date: 'YYYY-MM-DD', claude, codex, hubTurns }] (오래된 날부터, 오늘이 마지막)
@@ -101,11 +97,6 @@ export const fetchSnapshots = (sessionId) => request('GET', `/api/sessions/${ses
 export const restoreSnapshots = (sessionId, { keys, point } = {}) => request('POST', `/api/sessions/${sessionId}/snapshots/restore`, { keys, point });
 // 프로젝트 지침 교훈 제안 처리. action: accept | dismiss
 export const testNotify = (notify) => request('POST', '/api/notify/test', { notify });
-export const fetchScheduleState = () => request('GET', '/api/schedules/state');
-// 레시피 실행: { cwd, goal, mode, options } → { sessions } (단계마다 작업, 앞 단계가 선행 작업)
-// 자리 비움 모드: 확인 안 한 대신 정한 결정 [{ sessionId, title, status, decisions }] · 확인 처리(decisionId 생략하면 그 작업 전부)
-export const fetchAwayDecisions = () => request('GET', '/api/away/decisions');
-export const ackAwayDecision = (sessionId, decisionId) => request('POST', `/api/away/decisions/${sessionId}/ack`, { decisionId });
 // 허브 자율 개선 루프: 상태 · 한 바퀴 시작(루프 켬) · 멈춤
 export const fetchImproveLoop = () => request('GET', '/api/improve-loop');
 export const startImproveLoop = (days) => request('POST', '/api/improve-loop/start', { days });

@@ -14,11 +14,15 @@ import { turnSnapshotDir } from './snapshots.js';
 
 export const SESSIONS_DIR = fileURLToPath(new URL('../data/sessions', import.meta.url));
 const SAVE_DELAY_MS = 500;
+// 변경이 계속 와서 저장이 미뤄져도 첫 요청 뒤 이 시간 안에는 저장함
+const MAX_SAVE_WAIT_MS = 5000;
 // 파일 저장·삭제는 loadSessions 를 부른 프로세스(서버)만 함. 테스트가 만든 세션이 실제 data/sessions 에 남지 않게 함
 let persistEnabled = false;
 
 const sessionsById = new Map();
 const pendingSaveTimers = new Map();
+// 세션 id → 아직 저장되지 않은 첫 저장 요청 시각
+const pendingSaveSince = new Map();
 const runningProcesses = new Map();
 // 모든 실행에 공통으로 넘길 어댑터 옵션 (예: 첨부파일 폴더 읽기 허용)
 let defaultRunOptions = {};
@@ -66,7 +70,16 @@ export function loadSessions() {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
   for (const fileName of fs.readdirSync(SESSIONS_DIR)) {
     if (!fileName.endsWith('.json')) continue;
-    const session = JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, fileName), 'utf8'));
+    let session;
+    try {
+      session = JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, fileName), 'utf8'));
+      // {}·null 처럼 JSON 은 맞지만 세션이 아닌 파일도 아래 events 접근에서 시작을 막으므로 같이 격리
+      if (typeof session?.id !== 'string' || !Array.isArray(session.events)) throw new Error('세션 형식이 아님 (id·events 없음)');
+    } catch (error) {
+      // 깨진 파일 하나 때문에 서버가 시작되지 않게 corrupt/ 로 옮기고 나머지는 계속 읽음
+      quarantineCorrupt(fileName, error);
+      continue;
+    }
     // 지원이 끝난 team·member 기록은 메모리에 올리지 않음 (파일은 그대로 둠)
     if (session.kind === 'team' || session.kind === 'member') continue;
     // 분리 실행 중이던 턴(session.detachedTurn)은 중계가 살아 있으면 running 그대로 두고 index.js 가 다시 붙음 (reattachTurn)
@@ -96,6 +109,20 @@ export function loadSessions() {
       recalculateCost(session);
       scheduleSave(session);
     }
+  }
+}
+
+// 옮기기마저 실패하면 파일은 그 자리에 두고 경고만 남김 (서버 시작은 계속)
+function quarantineCorrupt(fileName, error) {
+  const corruptDir = path.join(SESSIONS_DIR, 'corrupt');
+  try {
+    fs.mkdirSync(corruptDir, { recursive: true });
+    let target = path.join(corruptDir, fileName);
+    if (fs.existsSync(target)) target = path.join(corruptDir, `${path.basename(fileName, '.json')}-${Date.now()}.json`);
+    fs.renameSync(path.join(SESSIONS_DIR, fileName), target);
+    console.warn(`[세션 손상] ${fileName} 을 읽지 못해 ${path.relative(SESSIONS_DIR, target)} 로 옮김: ${error.message}`);
+  } catch (moveError) {
+    console.warn(`[세션 손상] ${fileName} 을 읽지 못해 건너뜀 (corrupt/ 로 옮기지 못함: ${moveError.message}): ${error.message}`);
   }
 }
 
@@ -142,8 +169,9 @@ export function recalculateCumulativeCost(session) {
 }
 
 // baseline: 예전 git 변경 추적이 남긴 값. 지금은 쓰지 않지만 옛 기록에 남아 있어 화면에 보내지 않음
+// runOptions·checklistSent·notesSeen·guide 는 서버 안에서만 쓰는 큰 값이라 목록·WS 요약에서 뺌 (목록 응답의 약 45%)
 export function summarize(session) {
-  const { events, baseline, ...summary } = session;
+  const { events, baseline, runOptions, checklistSent, notesSeen, guide, ...summary } = session;
   // 화면은 갱신 내용을 기존 상태에 덮어 합치므로, 주고받기가 끝나 지운 relay 는 null 로 보내야 표시가 사라짐
   // launch(대기 중 실행할 요청)도 시작하며 지우므로 null 로 보냄
   // parentId 는 하위 작업으로 만든 세션에만 있음 (생성 후 바뀌지 않아 null 로 지울 일 없음. 자식 목록은 이 값으로 역산, subtasks.js)
@@ -211,7 +239,7 @@ export function getSession(sessionId) {
 // kind: single(단독 실행) | hub(AgentHubSetting 대화) | overview(이전 종합 질의 기록)
 // runOptions: 어댑터에 넘길 access·appendSystemPrompt. 후속 지시에도 같은 권한 유지
 // status: 바로 실행하면 running, 스케줄러 대기열에 넣으면 queued
-export function createSession({ kind = 'single', provider, cwd, title, runOptions = {}, worktree = null, status = 'running' }) {
+export function createSession({ kind = 'single', provider, cwd, title, runOptions = {}, status = 'running' }) {
   const now = new Date().toISOString();
   const session = {
     id: randomUUID(),
@@ -220,7 +248,6 @@ export function createSession({ kind = 'single', provider, cwd, title, runOption
     provider,
     cwd,
     runOptions,
-    worktree,
     status,
     // closed: 사용자가 결과를 확인하고 완료 처리함 → 목록의 '과거 기록'. 다시 실행하면 풀림
     closed: false,
@@ -345,6 +372,7 @@ export function deleteSession(sessionId) {
   for (const id of targets) {
     clearTimeout(pendingSaveTimers.get(id));
     pendingSaveTimers.delete(id);
+    pendingSaveSince.delete(id);
     subtaskDrafts.delete(id);
     sessionsById.delete(id);
     if (persistEnabled) fs.rmSync(path.join(SESSIONS_DIR, `${id}.json`), { force: true });
@@ -418,11 +446,6 @@ export function runTurn(session, adapter, prompt, onChange, displayText = prompt
   // 본 것으로 기록(commit)은 실행이 정상으로 끝났을 때만 (시작 못 하거나 실패하면 다음 턴에 다시 보냄)
   const noteTurn = tracksChecklist ? turnContext?.(session, { briefed }) ?? null : null;
   const noteContext = noteTurn?.text ?? '';
-  // 실행 중에 끼워 넣지 못한 Codex 페어 리뷰 코멘트는 다음 작업 턴 요청 앞에 붙이고 비움 (server/pair-review.js)
-  if (tracksChecklist && session.pairPending) {
-    prompt = `${session.pairPending}\n\n${prompt}`;
-    delete session.pairPending;
-  }
   // 분리 실행(설정 detachedRuns, index.js 가 runOptions.detached=true): 서버가 재시작해도 끊기지 않게 중계 밑에서 실행하고,
   // 실행 폴더·넘겨받은 출력 위치를 session.detachedTurn 에 남겨 새 서버가 이어 붙게 함 (reattachTurn). 지원하는 어댑터(Claude)만
   const detachedDir = runOptions.detached === true && typeof adapter.reattach === 'function' ? path.join(RUNS_DIR, `${session.id}-${Date.now()}`) : null;
@@ -639,7 +662,7 @@ function turnHandlers(session, adapter, onChange, { tracksChecklist, isFresh, re
 
 // 실행 중인 턴에 사용자 메시지를 바로 전달 (대기열 대신). 어댑터가 지원하고(child.inject) 입력이 아직 열려 있을 때만 true
 // 기록은 injected 표시를 붙인 user 이벤트. 턴 경계(변경 파일·검토 요청·다시 보내기)를 찾을 때는 제외됨
-// extra: 기록에 더할 표시 (허브가 넣은 Codex 페어 리뷰 코멘트는 relay 표시로 사용자 지시와 구분, server/pair-review.js)
+// extra: 기록에 더할 표시 (허브가 넣은 메시지는 relay 표시로 사용자 지시와 구분)
 export function injectMessage(sessionId, text, onChange, extra = {}) {
   const session = sessionsById.get(sessionId);
   const child = runningProcesses.get(sessionId);
@@ -704,10 +727,28 @@ function scheduleSave(session) {
   // 삭제 후 늦게 도착한 변경(제목 요약 등)이 파일을 되살리지 않도록 무시
   if (!persistEnabled || !sessionsById.has(session.id)) return;
   clearTimeout(pendingSaveTimers.get(session.id));
+  const now = Date.now();
+  if (!pendingSaveSince.has(session.id)) pendingSaveSince.set(session.id, now);
+  const delay = Math.max(0, Math.min(SAVE_DELAY_MS, pendingSaveSince.get(session.id) + MAX_SAVE_WAIT_MS - now));
   pendingSaveTimers.set(session.id, setTimeout(() => {
     pendingSaveTimers.delete(session.id);
-    fs.writeFileSync(path.join(SESSIONS_DIR, `${session.id}.json`), JSON.stringify(session, null, 2));
-  }, SAVE_DELAY_MS));
+    pendingSaveSince.delete(session.id);
+    writeSessionFile(session);
+  }, delay));
+}
+
+// 임시 파일에 다 쓴 뒤 rename 으로 바꿔 끼움 (쓰는 도중 꺼져도 원래 파일은 온전함)
+// 실패하면 기록만 남김 (다음 변경 때 다시 저장). 타이머 안에서 던지면 서버가 꺼지므로 던지지 않음
+function writeSessionFile(session) {
+  const filePath = path.join(SESSIONS_DIR, `${session.id}.json`);
+  const tempPath = `${filePath}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(session, null, 2));
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    console.error(`[세션 저장 실패] ${session.id}: ${error.message}`);
+    try { fs.rmSync(tempPath, { force: true }); } catch { /* 지우지 못한 임시 파일은 다음 저장 때 덮어씀 */ }
+  }
 }
 
 // 서버 종료 직전에 미뤄 둔 저장을 바로 기록
@@ -715,7 +756,8 @@ export function flushSaves() {
   for (const [sessionId, timer] of pendingSaveTimers) {
     clearTimeout(timer);
     const session = sessionsById.get(sessionId);
-    if (session) fs.writeFileSync(path.join(SESSIONS_DIR, `${session.id}.json`), JSON.stringify(session, null, 2));
+    if (session) writeSessionFile(session);
   }
   pendingSaveTimers.clear();
+  pendingSaveSince.clear();
 }

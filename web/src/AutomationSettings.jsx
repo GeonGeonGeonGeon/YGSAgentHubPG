@@ -1,23 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
-import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
-import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { TimeInput } from '@astryxdesign/core/TimeInput';
 import * as api from './api.js';
-import { useConfirm } from './ConfirmDialog.jsx';
-import { Icon } from './icons.jsx';
-import { Markdown } from './markdown.jsx';
-import { folderName, formatRelative } from './util.js';
 
-// 🛠 설정 화면의 자동화 묶음: 실행 자동화(한도 보류·자동 재시도·이어하기·자동 확인·승인·종합 보고·자리 비움 결정 확인) · 휴대폰 알림 · 예약 작업
+// 🛠 설정 화면의 자동화 묶음: 실행 자동화(한도 보류·자동 재시도·이어하기·자동 확인·승인·종합 보고) · 휴대폰 알림
 // save(patch): SettingsPage 의 저장 (불러온 설정 전체에 덮어 PUT)
-
-const AWAY_REFRESH_DEBOUNCE_MS = 800;
 
 // 설정 한 줄: 왼쪽 이름·설명, 오른쪽 조작 (좁은 폭이면 위아래). 조작은 Astryx 부품이라 제 label 이 있어(이름은 isLabelHidden 으로 넘김)
 // 줄을 label 로 감싸지 않고, 이름을 누르면 예전 label 처럼 오른쪽 첫 조작으로 보냄 (켬/끔 스위치는 바꾸고 나머지는 포커스)
@@ -55,56 +44,7 @@ export function SettingToggle({ label, title, checked, onChange }) {
   );
 }
 
-// 자리 비움 모드(server/away-mode.js)로 AI 가 대신 정한 결정 중 확인 안 한 것. 확인하면 목록에서 빠지고,
-// 그 작업이 결정 한도(3개)에 걸려 멈춰 있었으면 다음 질문부터 다시 대신 정할 수 있음
-function AwayDecisions({ onSelect }) {
-  const [groups, setGroups] = useState(null);
-  const [errorMessage, setErrorMessage] = useState('');
-  const load = () => api.fetchAwayDecisions().then(setGroups).catch((error) => setErrorMessage(error.message));
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  useEffect(() => {
-    loadRef.current();
-    let timer = null;
-    const unsubscribe = api.subscribe((message) => {
-      if (message.type !== 'session') return;
-      clearTimeout(timer);
-      timer = setTimeout(() => loadRef.current(), AWAY_REFRESH_DEBOUNCE_MS);
-    });
-    return () => { unsubscribe(); clearTimeout(timer); };
-  }, []);
-  const ack = (sessionId, decisionId) => api.ackAwayDecision(sessionId, decisionId).then(setGroups).catch((error) => setErrorMessage(error.message));
-  const count = (groups ?? []).reduce((sum, group) => sum + group.decisions.length, 0);
-  if (!errorMessage && count === 0) return null;
-  return (
-    <div className="away-section" aria-label="자리 비움 결정">
-      {errorMessage && <Banner status="error" role="alert" title={errorMessage} />}
-      {count > 0 && (
-        <>
-          <h4>자리 비움 중 AI 가 대신 정한 결정 {count}개 <Button size="sm" variant="ghost" label="모두 확인" onClick={() => Promise.all(groups.map((group) => api.ackAwayDecision(group.sessionId))).then(load)} /></h4>
-          {groups.map((group) => (
-            <article key={group.sessionId} className="question-card away-card">
-              <header className="question-head">
-                <Button size="sm" variant="ghost" label={group.title} tooltip="작업 화면 열기 (다르게 하려면 그 작업에 지시를 보내세요)" onClick={() => onSelect?.(group.sessionId)} />
-                <Button size="sm" variant="ghost" label="이 작업 결정 모두 확인" onClick={() => ack(group.sessionId)} />
-              </header>
-              {group.decisions.map((decision) => (
-                <div key={decision.id} className="away-decision">
-                  <p className="form-hint">{decision.kind === 'plan' ? '계획 자동 승인' : '질문'} · {formatRelative(decision.at)}</p>
-                  {decision.kind !== 'plan' && <div className="question-body"><Markdown text={decision.question || '(질문 없음)'} /></div>}
-                  <div className="away-answer"><strong>AI 가 정한 것:</strong> {decision.answer === null ? '진행 중…' : <Markdown text={decision.answer} />}</div>
-                  <Button size="sm" label="확인" onClick={() => ack(group.sessionId, decision.id)} />
-                </div>
-              ))}
-            </article>
-          ))}
-        </>
-      )}
-    </div>
-  );
-}
-
-export function AutomationSection({ settings, save, onSelect }) {
+export function AutomationSection({ settings, save }) {
   const checkbox = (key, label, title) => (
     <SettingToggle label={label} title={title} checked={settings[key] !== false} onChange={(checked) => save({ [key]: checked })} />
   );
@@ -153,13 +93,6 @@ export function AutomationSection({ settings, save, onSelect }) {
       </SettingRow>
       {checkbox('subtaskAutoReport','하위 작업이 모두 끝나면 부모 작업에 결과를 모아 보내 종합 보고를 받음 (Claude·Codex 호출이 한 번 더 듦)')}
       <SettingToggle
-        label="자리 비움 모드 — 질문은 AI 가 안전한 쪽으로 정해 이어가고, 돌아오면 쌓인 결정을 아래에서 확인 (작업마다 확인 안 한 결정 3개까지)"
-        title="작업이 질문으로 끝나면 사람을 기다리지 않고 '되돌리기 쉬운 쪽으로 정해 진행' 지시를 자동으로 보내고, 질문 없이 끝난 계획은 자동 승인합니다. 대신 정한 결정은 바로 아래 목록에서 한 번에 확인합니다"
-        checked={Boolean(settings.awayMode)}
-        onChange={(checked) => save({ awayMode: checked })}
-      />
-      <AwayDecisions onSelect={onSelect} />
-      <SettingToggle
         label="서버를 재시작해도 실행 중인 작업 살리기 (실험적) — 작업 Claude·허브 대화 Claude 를 분리 실행해 새 서버가 다시 붙음. Codex 검증 턴은 지금처럼 중단 후 이어하기"
         title="작업 Claude 를 분리된 중계 프로세스(scripts/run-detached.js)로 실행하고 출력을 data/runs 에 남겨, 서버를 재시작해도 실행이 끊기지 않고 새 서버가 이어 붙습니다. 켠 뒤 새로 시작하는 실행부터 적용됩니다"
         checked={Boolean(settings.detachedRuns)}
@@ -206,150 +139,3 @@ export function NotifySection({ settings, save }) {
     </section>
   );
 }
-
-const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
-const emptySchedule = (cwd) => ({ title: '', cwd: cwd ?? '', prompt: '', time: '09:00', days: [], enabled: true });
-
-// 예약 작업: 요일·시각이 되면 새 작업을 대기열에 넣음 (서버가 30초마다 확인, 예약 시각 뒤 60분 안에 서버가 켜져 있어야 함)
-export function ScheduleEditor({ settings, save }) {
-  const schedules = settings.schedules ?? [];
-  const [draft, setDraft] = useState(null);
-  const [lastRun, setLastRun] = useState({});
-  const [confirmDialog, confirm] = useConfirm();
-  const remove = async (item) => {
-    const ok = await confirm({ title: '이 예약 작업을 지울까요?', target: item.title || item.prompt.split('\n')[0].slice(0, 60), impact: '정해 둔 시각에 더 이상 새 작업을 만들지 않음', confirmLabel: '삭제', danger: true });
-    if (ok) commit(schedules.filter((candidate) => candidate.id !== item.id));
-  };
-  useEffect(() => {
-    api.fetchScheduleState().then((state) => setLastRun(state.lastRun ?? {})).catch(() => {});
-  }, [schedules.length]);
-  const projectPaths = settings.projectPaths ?? [];
-  const commit = (list) => save({ schedules: list });
-  const saveDraft = () => {
-    const item = { ...draft, title: draft.title.trim(), prompt: draft.prompt.trim() };
-    commit(draft.id ? schedules.map((candidate) => (candidate.id === draft.id ? item : candidate)) : [...schedules, item]);
-    setDraft(null);
-  };
-  const dayText = (days) => (days.length === 0 || days.length === 7 ? '매일' : days.map((day) => DAY_LABELS[day]).join('·'));
-  return (
-    <section className="stats-section">
-      {confirmDialog}
-      <h3>예약 작업 ({schedules.length})</h3>
-      {schedules.length === 0 && !draft && <p className="form-hint">정해 둔 요일·시각에 새 작업을 자동으로 만듭니다 (예: 매일 아침 빌드 오류 점검).</p>}
-      {schedules.map((item) => (
-        <div key={item.id} className="saved-prompt-row">
-          {/* 켜기·끄기는 바로 저장되어 Switch */}
-          <Switch
-            size="sm"
-            title="켜기·끄기"
-            label={item.title || item.prompt.split('\n')[0].slice(0, 30)}
-            value={Boolean(item.enabled)}
-            onChange={(enabled) => commit(schedules.map((candidate) => (candidate.id === item.id ? { ...candidate, enabled } : candidate)))}
-          />
-          <span className="saved-prompt-preview" title={`${item.cwd}\n\n${item.prompt}`}>
-            {dayText(item.days)} {item.time} · {folderName(item.cwd)}{lastRun[item.id] ? ` · 마지막 ${lastRun[item.id]}` : ''}
-          </span>
-          <Button size="sm" variant="ghost" label="수정" onClick={() => setDraft({ ...item })} />
-          <Button size="sm" variant="ghost" icon={<Icon name="trash" size={14} />} label="삭제" onClick={() => remove(item)} />
-        </div>
-      ))}
-      {draft ? (
-        <div className="schedule-form">
-          <HStack gap={3} wrap="wrap" vAlign="end">
-            <TextInput label="이름" width={200} value={draft.title} onChange={(title) => setDraft({ ...draft, title })} placeholder="예: 아침 콘솔 점검" />
-            {/* 저장 값은 그대로 HH:MM. 허브에 언어 설정(InternationalizationProvider)이 없어 기본 en-US 12시간 표시가 되므로 24시간으로 고정 */}
-            <TimeInput label="시각" hourFormat="24h" value={draft.time || undefined} onChange={(time) => setDraft({ ...draft, time: time ?? '' })} />
-            <Selector
-              label="프로젝트"
-              placeholder="선택"
-              width={220}
-              options={projectPaths.map((projectPath) => ({ value: projectPath, label: folderName(projectPath), description: projectPath }))}
-              value={draft.cwd}
-              onChange={(cwd) => setDraft({ ...draft, cwd })}
-            />
-          </HStack>
-          {/* 저장 단추로 한꺼번에 저장하는 양식 안이라 CheckboxInput */}
-          <HStack gap={3} wrap="wrap" vAlign="center" role="group" aria-label="요일 (비우면 매일)">
-            {DAY_LABELS.map((label, day) => (
-              <CheckboxInput
-                key={label}
-                size="sm"
-                label={label}
-                value={draft.days.includes(day)}
-                onChange={(checked) => setDraft({ ...draft, days: checked ? [...draft.days, day] : draft.days.filter((value) => value !== day) })}
-              />
-            ))}
-            <span className="form-hint">비우면 매일</span>
-          </HStack>
-          <TextArea label="예약 작업 내용" isLabelHidden rows={4} value={draft.prompt} onChange={(prompt) => setDraft({ ...draft, prompt })} placeholder="작업 내용 (새 작업과 같은 규칙으로 실행되고 Codex 가 검증합니다)" />
-          <HStack gap={2}>
-            <Button label="저장" isDisabled={!draft.prompt.trim() || !draft.cwd} onClick={saveDraft} />
-            <Button variant="ghost" label="취소" onClick={() => setDraft(null)} />
-          </HStack>
-        </div>
-      ) : (
-        <Button size="sm" variant="ghost" icon={<Icon name="plus" size={14} />} label="예약 작업 추가" isDisabled={!projectPaths.length} onClick={() => setDraft(emptySchedule(settings.defaultProjectPath ?? projectPaths[0]))} />
-      )}
-      <p className="form-hint">서버가 켜져 있어야 실행됩니다. 예약 시각 뒤 60분 안에 서버가 켜지면 그때 실행하고, 그보다 늦으면 다음 날로 넘어갑니다.</p>
-    </section>
-  );
-}
-
-// 레시피(다단계 흐름): 새 작업 화면에서 고르면 요청 글을 목표로 단계마다 작업을 만들어 앞 단계가 끝난 뒤 차례로 실행 (server/recipes.js)
-const RECIPE_STEPS_MAX = 8;
-const emptyRecipe = () => ({ name: '', steps: [{ title: '', prompt: '목표: {goal}\n\n' }] });
-export function RecipesEditor({ settings, save }) {
-  const recipes = settings.recipes ?? [];
-  const [draft, setDraft] = useState(null);
-  const [confirmDialog, confirm] = useConfirm();
-  const commit = (list) => save({ recipes: list });
-  const remove = async (recipe) => {
-    const ok = await confirm({ title: '이 레시피를 지울까요?', target: recipe.name, impact: `${recipe.steps.length}단계 흐름이 새 작업 화면의 레시피 목록에서 빠짐`, confirmLabel: '삭제', danger: true });
-    if (ok) commit(recipes.filter((candidate) => candidate.id !== recipe.id));
-  };
-  const saveDraft = () => {
-    const item = { ...draft, name: draft.name.trim(), steps: draft.steps.map((step) => ({ title: step.title.trim(), prompt: step.prompt.trim() })).filter((step) => step.prompt) };
-    commit(draft.id ? recipes.map((candidate) => (candidate.id === draft.id ? item : candidate)) : [...recipes, item]);
-    setDraft(null);
-  };
-  const updateStep = (index, patch) => setDraft({ ...draft, steps: draft.steps.map((step, stepIndex) => (stepIndex === index ? { ...step, ...patch } : step)) });
-  return (
-    <section className="stats-section">
-      {confirmDialog}
-      <h3>레시피 ({recipes.length})</h3>
-      <p className="form-hint">조사 → 수정 → 회귀 테스트 → 커밋 같은 흐름을 저장해 둡니다. 새 작업 화면에서 📋 레시피를 고르면 요청 글을 목표로 단계마다 작업을 만들고, 앞 단계가 끝나면 그 보고를 붙여 다음 단계를 시작합니다. 단계 요청의 <code>{'{goal}'}</code> 자리에 목표가 들어갑니다.</p>
-      {recipes.map((recipe) => (
-        <div key={recipe.id} className="saved-prompt-row">
-          <strong>{recipe.name}</strong>
-          <span className="saved-prompt-preview" title={recipe.steps.map((step, index) => `${index + 1}. ${step.title}\n${step.prompt}`).join('\n\n')}>{recipe.steps.map((step) => step.title || '단계').join(' → ')}</span>
-          <Button size="sm" variant="ghost" label="수정" onClick={() => setDraft({ ...recipe, steps: recipe.steps.map((step) => ({ ...step })) })} />
-          <Button size="sm" variant="ghost" icon={<Icon name="trash" size={14} />} label="삭제" onClick={() => remove(recipe)} />
-        </div>
-      ))}
-      {draft ? (
-        <div className="schedule-form">
-          <TextInput label="이름" value={draft.name} onChange={(name) => setDraft({ ...draft, name })} placeholder="예: 버그 수정 흐름" />
-          {draft.steps.map((step, index) => (
-            // eslint-disable-next-line react/no-array-index-key
-            <VStack key={index} gap={1.5} className="recipe-step">
-              <HStack gap={2} wrap="wrap" vAlign="end">
-                <TextInput label={`${index + 1}단계 이름`} value={step.title} onChange={(title) => updateStep(index, { title })} placeholder="예: 조사" />
-                <Button size="sm" variant="ghost" icon={<Icon name="arrowUp" size={14} />} label="위로" isDisabled={index === 0} onClick={() => setDraft({ ...draft, steps: [...draft.steps.slice(0, index - 1), step, draft.steps[index - 1], ...draft.steps.slice(index + 1)] })} />
-                <Button size="sm" variant="ghost" icon={<Icon name="trash" size={14} />} label="단계 삭제" isDisabled={draft.steps.length === 1} onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, stepIndex) => stepIndex !== index) })} />
-              </HStack>
-              <TextArea label={`${index + 1}단계 요청`} isLabelHidden rows={3} value={step.prompt} onChange={(prompt) => updateStep(index, { prompt })} />
-            </VStack>
-          ))}
-          <HStack gap={2} wrap="wrap">
-            <Button variant="ghost" icon={<Icon name="plus" size={14} />} label="단계 추가" isDisabled={draft.steps.length >= RECIPE_STEPS_MAX} onClick={() => setDraft({ ...draft, steps: [...draft.steps, { title: '', prompt: '목표: {goal}\n\n' }] })} />
-            <Button label="저장" isDisabled={!draft.name.trim() || !draft.steps.some((step) => step.prompt.trim())} onClick={saveDraft} />
-            <Button variant="ghost" label="취소" onClick={() => setDraft(null)} />
-          </HStack>
-        </div>
-      ) : (
-        <Button size="sm" variant="ghost" icon={<Icon name="plus" size={14} />} label="레시피 추가" onClick={() => setDraft(emptyRecipe())} />
-      )}
-    </section>
-  );
-}
-

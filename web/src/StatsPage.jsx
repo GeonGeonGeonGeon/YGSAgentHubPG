@@ -7,13 +7,12 @@ import { Table, proportional } from '@astryxdesign/core/Table';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import * as api from './api.js';
-import { AutomationSection, NotifySection, RecipesEditor, ScheduleEditor, SettingRow, SettingToggle } from './AutomationSettings.jsx';
+import { AutomationSection, NotifySection, SettingRow, SettingToggle } from './AutomationSettings.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
 import { CategoriesEditor } from './CategoriesEditor.jsx';
 import { checklistStats } from './checklist-model.js';
 import { DiagnosticsSection } from './DiagnosticsSection.jsx';
 import { Icon } from './icons.jsx';
-import { OrphanCleanupSection } from './OrphanCleanup.jsx';
 import { WorkSignalsSection } from './WorkSignalsSection.jsx';
 import { TitleRow, UsageDetail, useUsage } from './Usage.jsx';
 import { USAGE_ITEMS, readUsage, resetUsage } from './shortcutUsage.js';
@@ -599,7 +598,7 @@ export const UI_ZOOM_CHOICES = [0.9, 1, 1.1, 1.25];
 // 실행 설정(동시 실행 한도 등)·화면 설정·내 프롬프트 관리
 // uiZoom·onUiZoomChange: 화면 배율, uiDensity·onUiDensityChange: 글 양(간결/자세히),
 // uiTheme·onUiThemeChange: 화면 테마(Astryx/미드나이트/클래식), uiSpacing·onUiSpacingChange: 화면 밀도(촘촘/보통/편안) (App 이 보관·적용)
-export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoomChange: setUiZoom, uiDensity, onUiDensityChange: setUiDensity, uiTheme, onUiThemeChange: setUiTheme, uiSpacing, onUiSpacingChange: setUiSpacing }) {
+export function SettingsPage({ settings, saveSettings, uiZoom, onUiZoomChange: setUiZoom, uiDensity, onUiDensityChange: setUiDensity, uiTheme, onUiThemeChange: setUiTheme, uiSpacing, onUiSpacingChange: setUiSpacing }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [notifySound, setNotifySound] = useStoredState('notifySound', false);
   const [autoOpenResult, setAutoOpenResult] = useStoredState('autoOpenResult', 'off');
@@ -697,11 +696,8 @@ export function SettingsPage({ settings, saveSettings, onSelect, uiZoom, onUiZoo
         <CodexModelIdsField modelIds={settings.codexModelIds ?? []} onSave={(codexModelIds) => save({ codexModelIds })} />
       </section>
 
-      <AutomationSection settings={settings} save={save} onSelect={onSelect} />
+      <AutomationSection settings={settings} save={save} />
       <NotifySection settings={settings} save={save} />
-      <ScheduleEditor settings={settings} save={save} />
-      <RecipesEditor settings={settings} save={save} />
-      <OrphanCleanupSection />
 
       {/* 저장하면 서버가 새 분야에 id 를 붙여 돌려주므로 key 로 편집 상태를 새로 시작 */}
       <CategoriesEditor key={JSON.stringify(settings.categories ?? [])} categories={settings.categories ?? []} onSave={(categories) => save({ categories })} />

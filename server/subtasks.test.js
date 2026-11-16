@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as sessions from './sessions.js';
-import { activeChildrenOf, approveAllProposals, approveProposal, beginWorktreeClose, childrenOf, endWorktreeClose, inheritFromParent, isReadOnlyTask, parseProposalBatch, rejectProposal, storeSubtaskProposals, validateParent, workspaceKey, workspaceWorktreeOf } from './subtasks.js';
+import { approveAllProposals, approveProposal, childrenOf, inheritFromParent, isReadOnlyTask, parseProposalBatch, rejectProposal, storeSubtaskProposals, validateParent, workspaceKey } from './subtasks.js';
 import { createScheduler, dependencyState, runBlocker } from './scheduler.js';
 
 // 테스트가 만든 세션은 끝날 때 모두 지움 (deleteSession 이 대기 중인 저장도 취소). 동기 assert 실패도 then 안에서 잡아야 지워짐
@@ -33,54 +33,31 @@ test('부모 검증: 없음·kind·깊이·준비 중·정리된 작업 공간·
   const child = make({ parentId: parent.id });
   assert.match(validateParent(child.id).error, /하위 작업에는/);
   assert.equal(validateParent(make({ status: 'preparing' }).id).status, 409);
-  assert.equal(validateParent(make({ worktree: { state: 'merged', cwd: 'C:/wt' } }).id).status, 409);
   // 부모당 개수 제한 없음
   for (let index = 1; index < 12; index += 1) make({ parentId: parent.id });
   assert.equal(childrenOf(parent.id).length, 12);
   assert.equal(validateParent(parent.id).parent, parent);
 }));
 
-test('worktree 정리 중에는 자식 생성·묶음 실행·중복 정리를 막고, 끝나면 풀림', () => withSessions((make) => {
-  const parent = make({ worktree: { state: 'active', cwd: 'C:/wt/close' }, cwd: 'C:/wt/close' });
-  const child = make({ parentId: parent.id, cwd: 'C:/wt/close' });
-  assert.equal(beginWorktreeClose(parent.id), true);
-  try {
-    assert.equal(beginWorktreeClose(parent.id), false, '같은 정리 요청 중복 거부');
-    assert.match(validateParent(parent.id).error, /정리하는 중/);
-    assert.match(runBlocker(child, settings), /정리하는 중/);
-    assert.match(runBlocker(parent, settings), /정리하는 중/);
-  } finally { endWorktreeClose(parent.id); }
-  assert.equal(validateParent(parent.id).parent, parent);
-  assert.equal(runBlocker(child, settings), null);
-}));
-
-test('상속은 허용 목록만: startNow·dependsOn·worktree·budgetUsd 제외', () => withSessions((make) => {
+test('상속은 허용 목록만: startNow·dependsOn·budgetUsd 제외', () => withSessions((make) => {
   const parent = make({
     cwd: 'C:/wt/abc', project: 'C:/project', category: 'ui', purpose: 'fix', startNow: true, dependsOn: 'x',
-    worktree: { state: 'active', cwd: 'C:/wt/abc' },
-    options: { models: { claude: 'opus' }, noMcp: true, noSubagents: true, budgetUsd: 3, isolate: true, timeLimitMinutes: 10 },
+    options: { models: { claude: 'opus' }, noMcp: true, noSubagents: true, budgetUsd: 3, timeLimitMinutes: 10 },
   });
   const inherited = inheritFromParent(parent);
   assert.deepEqual(inherited, {
-    cwd: 'C:/wt/abc', project: 'C:/project', isolated: true, category: 'ui', purpose: 'fix',
+    cwd: 'C:/wt/abc', project: 'C:/project', category: 'ui', purpose: 'fix',
     models: { main: { provider: 'claude', model: 'opus' }, review: { provider: 'codex', model: '' } }, noMcp: true, noSubagents: true,
   });
   inherited.models.main.model = 'haiku';
   assert.equal(parent.options.models.claude, 'opus', '부모 모델 객체를 공유하지 않음');
-  // 부모 worktree 폴더에서 일하는 자식은 worktree 를 소유하지 않고 부모 것을 참조만 함
-  const child = make({ parentId: parent.id, cwd: 'C:/wt/abc' });
-  assert.equal(child.worktree, null);
-  assert.equal(workspaceWorktreeOf(child), parent.worktree);
-  assert.equal(workspaceWorktreeOf(make({ parentId: parent.id, cwd: 'C:/other' })), null);
 }));
 
-test('요약에 parentId 포함, 대기·실행 중 자식만 활성 자식', () => withSessions((make) => {
+test('요약에 parentId 포함', () => withSessions((make) => {
   const parent = make();
   assert.equal('parentId' in sessions.summarize(parent), false, '하위 작업이 아니면 parentId 를 붙이지 않음');
   const queued = make({ parentId: parent.id, status: 'queued' });
-  make({ parentId: parent.id, status: 'stopped' });
   assert.equal(sessions.summarize(queued).parentId, parent.id);
-  assert.deepEqual(activeChildrenOf(parent.id).map((child) => child.id), [queued.id]);
 }));
 
 test('runBlocker: 같은 작업 공간의 부모·자식은 설정·허브 작업과 무관하게 하나씩', () => withSessions((make) => {
@@ -318,13 +295,13 @@ test('제안 묶음 검증: 형식·key 중복·없는 의존성·자기참조·
   assert.match(parseProposalBatch(batch(proposal('a', { paths: 'Assets' }))).error, /배열/);
 });
 
-test('읽기 전용 제안 승인: readOnly 를 넘기고 subtaskIsolate 여도 작업 공간은 만들지 않음', () => withSessions(async (make) => {
+test('읽기 전용 제안 승인: readOnly 를 넘기고 수정 범위는 쓰기 제안에만', () => withSessions(async (make) => {
   const plain = make();
   storeSubtaskProposals(plain, batch(proposal('s', { paths: ['Assets/UI'] })));
   const scopedRequests = [];
   await approveProposal(plain, 's', async (body) => { scopedRequests.push(body); return { session: make({ parentId: plain.id }) }; });
   assert.deepEqual(scopedRequests[0].options.paths, ['Assets/UI'], '같은 폴더 자식에는 수정 범위를 넘김');
-  const parent = make({ options: { subtaskIsolate: true } });
+  const parent = make();
   storeSubtaskProposals(parent, batch(proposal('r', { readOnly: true }), proposal('w', { paths: ['Assets/UI'] })));
   const requests = [];
   const create = async (body) => {
@@ -335,7 +312,7 @@ test('읽기 전용 제안 승인: readOnly 를 넘기고 subtaskIsolate 여도 
   await approveProposal(parent, 'w', create);
   assert.deepEqual(requests.map((body) => body.options), [
     { parentId: parent.id, dependsOn: null, readOnly: true },
-    { parentId: parent.id, dependsOn: null, isolate: true },
+    { parentId: parent.id, dependsOn: null, paths: ['Assets/UI'] },
   ]);
 }));
 

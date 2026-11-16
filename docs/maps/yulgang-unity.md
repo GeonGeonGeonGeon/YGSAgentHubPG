@@ -2,20 +2,19 @@
 description: YulGangS-specific task guide (categories, purposes, per-purpose subagents, same-category reference tasks) and codegraph MCP attachment for tasks
 keywords: 율강, YulGangS, 작업 분야, 분야, 목적, 서브에이전트, 참고 작업, 코드그래프
 verified: 2026-11-14
-paths: server/yulgang.js, server/codegraph.js, web/src/CategoriesEditor.jsx, docs/YulGangS-guide.md, server/codegraph-client.js, server/tools-registry.js, tools/registry.json
+paths: server/yulgang.js, server/codegraph.js, web/src/CategoriesEditor.jsx, docs/YulGangS-guide.md, server/tools-registry.js, tools/registry.json
 ---
 ## 2026-11-13: Unity editor integration removed
 - Deleted: McpBridge client (server/unity-bridge.js), stdio MCP (server/unity-mcp.js), scratch C# runs (server/unity-scratch*), headless batch editor (server/unity-batch*), saved Unity tests (server/unity-tests.js, `/api/unity/*`), scripts/unity.js, web/src/UnityStatus.jsx, the `unity` task/project option, the `unity-tester` agent, `autoCompileCheck`.
 - Backup: ../YGSAgentHubPG-backups/unity-mcp-2026-11-13. Unity file-format handling (.meta commits, asset extensions in review-changes) remains.
 ## 2026-10-23: real play path removed
-- The play-trace feature (template `StartTrace`/`StopTrace`/`TracePlay`, server/play-trace.js, `/api/play-traces`, PlayTracePage) was removed the same day it was added. server/codegraph-client.js stays (`codegraphRootOf`, `callCodegraphTool`: one long-lived `codegraph serve --mcp` per root over line JSON-RPC, closed after 60 s idle by ending stdin) and is used by server/code-map.js.
+- The play-trace feature (template `StartTrace`/`StopTrace`/`TracePlay`, server/play-trace.js, `/api/play-traces`, PlayTracePage) was removed the same day it was added. server/codegraph-client.js and server/code-map.js were deleted 2026-11-14 (code map view/route unused).
 ## Entry points
 - server/index.js imports `* as yulgang`. Hook points:
   - `DEFAULT_SETTINGS.categories = yulgang.DEFAULT_CATEGORIES`. Settings save runs `sanitizeCategories`.
   - `workGuide({cwd,prompt,options,settings})` builds `session.guide` at task creation.
-  - `taskRunOptions(...)` merges `guideOptions.text` (+ codegraph guide text) into `appendSystemPrompt` and passes `agents`; the codegraph `mcpServers` become `mcpConfig` with `mcpTools` (`mcpParts` is codegraph only). `codegraphDirOf(cwd, isolated)` returns the task cwd only when it has `.codegraph/` and the task is not isolated (worktree would hit the original folder's index).
+  - `taskRunOptions(...)` merges `guideOptions.text` (+ codegraph guide text) into `appendSystemPrompt` and passes `agents`; the codegraph `mcpServers` become `mcpConfig` with `mcpTools` (`mcpParts` is codegraph only). `codegraphDirOf(cwd)` returns the task cwd only when it has `.codegraph/`.
   - Task creation (`createTaskSession`): guide -> `defaultEffortForPurpose` for unset models -> `guideRunOptions` -> sets `session.category/purpose/guide`.
-  - `GET /api/sessions/:id/similar`.
   - `PATCH /api/sessions/:id`: `category` (validated against sanitized settings), `purpose`.
 - server/sessions.js has no yulgang references. It runs whatever `session.runOptions` holds (session-runner).
 - server/adapters/claude.js: `--agents JSON`, `--mcp-config JSON` (codegraph). `mcpTools` are added to `--allowedTools`. `noMcp` -> `--strict-mcp-config`, but the codegraph config is still loaded.
@@ -54,7 +53,7 @@ paths: server/yulgang.js, server/codegraph.js, web/src/CategoriesEditor.jsx, doc
 4. session-runner: the Claude adapter adds `--agents`, `--mcp-config`, `--allowedTools`. Codex gets only the text.
 5. Later changes:
    - PATCH category/purpose only re-labels (list, stats and similar lookup); the prompt and agents stay frozen.
-   - Work panel "같은 분야" tab -> `/api/sessions/:id/similar` (20 most recent, closed not required, `referenced` from `guide.similarIds`).
+   - The work panel "같은 분야" tab (2026-11-13) and its `/api/sessions/:id/similar` route (2026-11-14) were deleted; `guide.similarIds` is kept but not read by any route.
 6. Tools (index.js): sessions.js strips `<agenthub-tool-candidate>` in work turns and calls `setToolCandidateHook` -> `storeToolCandidates` + stage. `POST /api/sessions/:id/tool-candidates/:cid/approve` creates a hub task (category hub-scripts, purpose feature) with `session.toolBuild {sourceId,candidateId,category,registered}`; `/reject` marks rejected. `runTaskEndChecks` -> `trackToolRuns` (events since `session.toolRunsSeen`, stage on deactivation) and, for an unregistered toolBuild after a non-question turn, `registerToolBuild` (tool.json edited in this task -> `runTestCommand` in HUB_DIR, 5 min -> `registerTool` only on pass, candidate gets `toolName`). UI: SessionView `ToolCandidateCard`.
 7. Reference accumulation depends on the user's "완료 처리" (`session.closed`) (checklist-workflow / hub-chat close flows).
 

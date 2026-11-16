@@ -15,12 +15,13 @@
 - 지시문: 프로젝트 지침 대신 허브 지시문(`hubInstructions`: README 목차 먼저 읽기·`doc-index` 로 장 문서 범위만 읽기·기능을 바꾸면 장 문서 갱신·재시작 안내·토큰 절약·답변 형식 `바꾼 점`·`확인한 내용`·`남은 문제`)에 시스템 지도 첨부가 붙는다. 일반 작업처럼 체크리스트·진행 단계 보고 지시도 붙는다
 - 실행 옵션(`hubRunOptions`): 사용자 전역 MCP 를 싣지 않고(`noMcp`) 코드그래프 MCP 와 지도 점검·안내서 색인 명령만 더하며, 등록한 다른 프로젝트 폴더(YulGangS 등)와 첨부 폴더를 `--add-dir` 로 받아 읽고 고칠 수 있다. 권한·셸 사용·위험 명령 확인·재읽기 대체·문법 검사 훅은 일반 작업과 같다(5장, 설정 `승인 없이 모두 사용` 이면 `npm run build` 같은 셸 명령도 직접 실행)
 - 검증: 일반 작업과 같은 메인 모델 작업 → 검증 모델 검증(4장, 작업당 최대 3회). 허브 폴더 작업이라 검증 요청에 `안내서·지도 점검` 이 붙고 턴 끝에 문서 갱신 누락을 알린다(4장)
-- 동시 실행 한도·같은 폴더 하나씩 규칙에서 빠져 대기 없이 바로, 여러 개를 병렬로 시작한다 (`scheduler.js`). 독립 작업 공간은 쓰지 않는다. 같은 파일을 동시에 고치지 않게 주의
+- 동시 실행 한도·같은 폴더 하나씩 규칙에서 빠져 대기 없이 바로, 여러 개를 병렬로 시작한다 (`scheduler.js`). 같은 파일을 동시에 고치지 않게 주의
 - 목록: 사이드바 AgentHubPG 탭 안에 제목 앞 진행단계 배지(분석·구현·완료 대기 등, 2026-11-13 `허브` 배지를 대신함, `Sidebar.jsx`)와 함께 보이고, `검토 필요`·`완료 처리`·`과거 기록`·`다음 검토 필요 작업(Alt+U)` 흐름도 일반 작업과 같다
 
 ### 빌드 + 서버 재시작 (2026-11-13 옮김)
 - 왼쪽 아이콘 줄의 새로고침 모양 단추 `빌드 + 서버 재시작`(기본 `Alt+B`, 팔레트 `빌드 + 서버 재시작`). 흐름은 2장 `화면에서 빌드 후 재시작` 과 같다: 확인 창 → 진행 중인 작업이 있으면 목록 경고 → `npm run build` → 성공하면 재시작, 실패하면 빌드 출력 끝부분을 배너로 (`web/src/ServerRestart.jsx` 의 `useServerRestart`). 빌드·재시작 상태 배너는 가운데 화면 맨 위에 나온다
 - **`재시작해야 적용` 배너** (2026-11-12): 서버가 뜬 뒤 수정 시각이 바뀐 서버 코드(`server/`·`shared/` 의 `.js`·`.mjs`, `*.test.js` 제외)가 있으면 모든 화면 맨 위에 노란 배너 `서버 코드 N개가 바뀌었습니다 · 서버를 재시작해야 적용됩니다` 와 파일 이름(5개까지)·`빌드 + 서버 재시작` 버튼이 나오고, 아이콘 줄 재시작 단추에 노란 숫자가 붙는다. 화면을 열 때와 실행 중인 작업이 시작하거나 끝날 때마다 `GET /api/system/stale`(`serverCodeChangedSinceStart`)로 다시 확인한다(`useStaleServerCode`). 닫으면 목록이 바뀔 때까지 숨긴다. 서버 시작 때의 파일 목록과 비교해 지워지거나 옮긴 파일도 `경로 (삭제)` 로 알리며, 재시작하면 기준 시각이 새로 잡혀 사라진다
+- 빌드 결과 캐시 (2026-11-14): 서버는 빌드 파일 중 이름에 내용 해시가 붙은 `web/dist/assets/*` 를 1년 캐시(`immutable`)로, `index.html` 은 매번 새로 확인하게 보낸다 (`server/index.js` 의 `express.static`). 빌드하면 파일 이름이 바뀌므로 재시작 뒤 새로고침에 새 화면이 바로 반영된다
 - 서버(`server/`)를 고친 작업은 재시작해야 적용된다. 재시작하면 실행 중인 작업(허브 관리 작업 포함)이 중단되니, 허브 지시문이 이를 사용자에게 알리게 한다
 
 ### 작업 화면 모양 (대화형, 2026-11-13 모든 작업에 적용)
@@ -49,7 +50,7 @@ AI 가 코드를 찾느라 Grep·Read 를 반복하지 않도록 두 가지를 �
 - 코드그래프: npm 전역 `@colbymchenry/codegraph` 의 심볼 색인. 루트에서 `codegraph init` 으로 만든 `.codegraph/` 는 PC 마다 따로 만드는 데이터라 `.gitignore`·`.ignore` 에서 뺐다. 상태 확인 `codegraph status`
   - 터미널 Claude Code 용: local 범위 MCP 로 등록 (`claude mcp add codegraph -s local -e CODEGRAPH_MCP_TOOLS=explore,node,search,callers,callees,impact -- cmd /c codegraph serve --mcp`, 확인 `claude mcp list`)
   - 허브 관리 작업용: `--strict-mcp-config` 라 위 등록이 안 쓰이므로, `server/codegraph.js` 의 `hubCodeToolOptions` 가 같은 설정을 `--mcp-config` 로 붙이고 `mcp__codegraph` 를 사전 허용한다 (`hubRunOptions`). `.codegraph/` 가 없으면 붙이지 않는다
-  - 다른 프로젝트 작업용(2026-10-22 추가): 작업 폴더(예: `C:\Users\Admin\Documents\YulGangS`, 거기서 `codegraph init`)에 `.codegraph/` 가 있으면 새 Claude 작업에 같은 MCP 를 붙인다 (`index.js` 의 `codegraphDirOf`·`taskRunOptions` → `codegraph.js` 의 `taskCodegraphOptions`). `--mcp-config` 로 넘기고, 프로젝트의 `MCP 서버를 불러오지 않음` 과 무관하게 붙는다. 지시문에 `## 코드그래프` 사용 안내가 붙고, 목적별 서브에이전트의 tools 에도 codegraph 도구 6개가 더해진다 (`yulgang.js` 의 `purposeAgents` `codegraph` 옵션). 독립 작업 공간 작업은 원래 폴더 색인을 잡아 원본 파일을 고칠 위험이 있어 붙이지 않는다. Codex(검증)에는 붙이지 않는다
+  - 다른 프로젝트 작업용(2026-10-22 추가): 작업 폴더(예: `C:\Users\Admin\Documents\YulGangS`, 거기서 `codegraph init`)에 `.codegraph/` 가 있으면 새 Claude 작업에 같은 MCP 를 붙인다 (`index.js` 의 `codegraphDirOf`·`taskRunOptions` → `codegraph.js` 의 `taskCodegraphOptions`). `--mcp-config` 로 넘기고, 프로젝트의 `MCP 서버를 불러오지 않음` 과 무관하게 붙는다. 지시문에 `## 코드그래프` 사용 안내가 붙고, 목적별 서브에이전트의 tools 에도 codegraph 도구 6개가 더해진다 (`yulgang.js` 의 `purposeAgents` `codegraph` 옵션). Codex(검증)에는 붙이지 않는다
   - 색인은 폴더별로 따로 만든다 (AgentHubPG·YulGangS 각각 `codegraph init`)
 - 시스템 지도: `docs/maps/<시스템>.md` (영어). 머리말 `description`·`verified`(확인 날짜)·`paths`, 본문 `Entry points`·`Files`·`Flow`·`Pitfalls`. 지도 목록은 `CLAUDE.md`. 현재 server-core·session-runner·hub-chat·review-changes·checklist-workflow·yulgang-unity·usage-cost·web-shell
   - `.claude/maps/` 가 아니라 `docs/maps/` 인 이유: `.claude/` 는 Claude 비대화 실행에서 쓰기가 막혀 지도를 고칠 수 없다

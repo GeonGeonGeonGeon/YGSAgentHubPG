@@ -5,32 +5,8 @@ import { normalizeRoleModels } from '../shared/role-models.js';
 // 하위 작업: 자식 세션에 parentId 만 저장하고 부모의 자식 목록은 역산
 // 깊이 1(자식은 자식을 못 만듦), 부모당 개수 제한 없음
 
-// worktree 병합·폐기(await) 중인 부모 id. 그 사이 새 자식이 사라질 폴더를 받지 않도록 생성을 막음 (메모리에만 둠)
-const closingWorktrees = new Set();
-
-// 정리를 시작할 수 있으면 표시하고 true, 이미 정리 중이면 false. 끝나면 반드시 endWorktreeClose
-export function beginWorktreeClose(sessionId) {
-  if (closingWorktrees.has(sessionId)) return false;
-  closingWorktrees.add(sessionId);
-  return true;
-}
-
-export function endWorktreeClose(sessionId) {
-  closingWorktrees.delete(sessionId);
-}
-
-// 이 작업이 속한 부모·하위 작업 묶음의 worktree 를 정리하는 중인지 (정리 중에는 묶음 전체 실행 보류)
-export function isWorktreeClosing(session) {
-  return closingWorktrees.has(session.parentId || session.id);
-}
-
 export function childrenOf(parentId) {
   return sessions.listSessions().filter((candidate) => candidate.parentId === parentId);
-}
-
-// 부모 작업 공간을 쓰고 있거나 쓸 예정인 자식 (부모 worktree 병합·폐기를 막는 대상)
-export function activeChildrenOf(parentId) {
-  return childrenOf(parentId).filter((child) => ['queued', 'running'].includes(child.status));
 }
 
 // 자식을 만들 수 있는 부모인지 검사. 막히면 { status, error }, 괜찮으면 { parent }
@@ -39,34 +15,23 @@ export function validateParent(parentId) {
   if (!parent) return { status: 400, error: '부모 작업을 찾을 수 없음' };
   if (parent.kind !== 'single') return { status: 400, error: '일반 작업에만 하위 작업을 만들 수 있음' };
   if (parent.parentId) return { status: 400, error: '하위 작업에는 하위 작업을 만들 수 없음' };
-  if (parent.status === 'preparing') return { status: 409, error: '부모 작업이 작업 공간을 준비 중입니다. 준비가 끝난 뒤 만드세요' };
-  if (closingWorktrees.has(parent.id)) return { status: 409, error: '부모 작업의 독립 작업 공간을 정리하는 중이라 하위 작업을 만들 수 없음' };
-  if (parent.worktree && parent.worktree.state !== 'active') return { status: 409, error: '부모 작업의 독립 작업 공간이 이미 정리되어 하위 작업을 만들 수 없음' };
+  if (parent.status === 'preparing') return { status: 409, error: '부모 작업을 준비 중입니다. 준비가 끝난 뒤 만드세요' };
   return { parent };
 }
 
-// 부모에서 물려받는 값 (허용 목록). startNow·dependsOn·worktree 소유권·budgetUsd 는 물려받지 않음
-// cwd: 부모가 실제로 작업하는 폴더(worktree 면 그 경로), project: 설정·지침·참고 작업을 찾는 원래 프로젝트 폴더
+// 부모에서 물려받는 값 (허용 목록). startNow·dependsOn·budgetUsd 는 물려받지 않음
+// cwd: 부모가 작업하는 폴더, project: 설정·지침·참고 작업을 찾는 원래 프로젝트 폴더
 export function inheritFromParent(parent) {
   const options = parent.options ?? {};
   return {
     cwd: parent.cwd,
     project: parent.project ?? parent.cwd,
-    isolated: Boolean(parent.worktree),
     category: parent.category,
     purpose: parent.purpose,
     models: normalizeRoleModels(options.models, parent.provider),
     noMcp: Boolean(options.noMcp),
     noSubagents: Boolean(options.noSubagents),
   };
-}
-
-// 이 작업이 쓰는 독립 작업 공간 정보: 직접 소유한 worktree, 없으면 부모 worktree 폴더에서 작업하는 하위 작업의 부모 것
-// 원래 프로젝트 설정 찾기처럼 "어느 폴더인가" 판단용. 병합·폐기 권한과는 별개 (부모만 가능)
-export function workspaceWorktreeOf(session) {
-  if (session.worktree) return session.worktree;
-  const parentWorktree = session.parentId ? sessions.getSession(session.parentId)?.worktree : null;
-  return parentWorktree && parentWorktree.cwd === session.cwd ? parentWorktree : null;
 }
 
 // 같은 작업 공간을 쓰는 부모·자식 묶음의 잠금 키. 부모 포함 한 번에 하나만 실행
@@ -184,12 +149,10 @@ export async function approveProposal(parent, key, create) {
   if (approving.has(lock)) return { status: 409, error: '승인 처리 중' };
   approving.add(lock);
   try {
-    // 부모의 '하위 작업마다 독립 작업 공간' 옵션이면 제안으로 만드는 자식도 각자 작업 공간에서 (읽기 전용 제안은 작업 공간 없이 병렬)
+    // 읽기 전용 제안은 작업 공간 잠금 없이 병렬. 수정 범위는 쓰기 제안에만
     const readOnly = Boolean(proposal.readOnly);
-    const isolate = Boolean(parent.options?.subtaskIsolate) && !readOnly;
-    // 수정 범위는 같은 폴더에서 일할 때만 의미 있음 (독립 작업 공간이면 폴더가 따로라 범위 없이 병렬)
-    const paths = !isolate && !readOnly && proposal.paths?.length ? proposal.paths : null;
-    const result = await create({ prompt: proposal.prompt, title: proposal.title, options: { parentId: parent.id, dependsOn, ...(isolate && { isolate }), ...(readOnly && { readOnly }), ...(paths && { paths }) } });
+    const paths = !readOnly && proposal.paths?.length ? proposal.paths : null;
+    const result = await create({ prompt: proposal.prompt, title: proposal.title, options: { parentId: parent.id, dependsOn, ...(readOnly && { readOnly }), ...(paths && { paths }) } });
     if (result.error) return result;
     // 기다리는 사이 삭제됐으면 기록할 곳이 없음 (자식은 이미 만들어짐)
     if (!sessions.getSession(parent.id)) return { child: result.session };
