@@ -35,3 +35,14 @@ YulGangS 작업에 필요한 설정·확인 절차를 순서대로 적은 문서
 
 - 서버(server/)나 화면(web/src/)을 고친 뒤에는 허브 관리 대화 제목 줄 `⋯ → 빌드 + 서버 재시작` 한 번으로 적용한다. 따로 빌드할 필요는 없다 (빌드가 실패하면 재시작하지 않고 오류를 보여줌)
 - 재시작하면 응답 중인 허브 대화도 중단된다
+
+## 4. 완료 전 클론 인게임 테스트 (2026-11-16)
+작업 AI 가 파일을 고친 턴이 끝나면 허브 자동 확인이 ParrelSync 클론 에디터로 컴파일·EditMode·PlayMode(인게임) 테스트를 돌리고, 실패하면 Claude 가 고친 뒤 다시 확인한 다음 Codex 검증·완료로 넘어갑니다.
+- 설정: 프로젝트 설정(YulGangS)의 테스트 명령 `node C:/Users/Admin/Documents/YGSAgentHubPG/scripts/unity-clone-test/run.js --edit !FunctionObjectPlayTests` + `autoTest` 켬(맵 플레이 테스트 FunctionObjectPlayTests 는 1186초라 10분 한도를 넘어 제외). 직접 돌릴 때도 같은 명령
+- 준비: 원본 에디터의 ParrelSync > Clones Manager 로 클론(`YulGangS_clone_<n>`)을 한 번 만듦. 클론 에디터가 꺼져 있으면 run.js 가 켜고 브리지가 응답할 때까지 기다림. 처음 설치할 때 클론 에디터가 이미 켜져 있으면 클론 창을 한 번 눌러야 컴파일됨
+- YulGangS git 은 바뀌지 않음: 브리지·인게임 테스트 원본은 허브의 `scripts/unity-clone-test/unity/AgentHubCloneTest` 이고, run.js 가 `YulGangS/Assets/AgentHubCloneTest` 로 복사한 뒤 `.git/info/exclude`(이 PC 전용 무시 목록)에 등록. 원본 에디터도 이 폴더를 컴파일하지만 브리지는 `.clone` 이 있는 클론에서만 동작
+- 인자: `--edit <필터>`(EditMode, 그룹 정규식·전체 테스트 이름) · `--no-edit` · `--play <필터>` · `--no-play` · `--no-launch` · `--timeout-min 9`(허브 자동 확인 한도 10분 안) · `--save-baseline`(지금 실패하는 테스트 이름을 EditMode·PlayMode 별로 `<클론>/CloneTest/baseline.json` 에 저장, 컴파일 오류면 그 단계는 저장 안 함)
+- 종료 코드: 0 통과(기준선에 있는 실패만 났을 때도 0 — 기준선 밖의 새 실패가 있거나, 실패인데 실패 이름이 없을 때만 1. 기준선 실패가 통과하면 `--save-baseline 으로 갱신` 안내만 출력), 1 컴파일 오류·새 테스트 실패(Claude 가 고침), 77 실행 못 함(클론·Unity 없음, 응답 없음, 시간 초과, 맞는 테스트 없음 → 허브가 `건너뜀` 표시)
+- 인게임 테스트(`InGameSmokeTests`): 빌드 설정 0번 장면(Launcher)을 Play 로 띄워 20초 동안 예외·Debug.LogError 가 없는지 확인. 게임 코드는 Assembly-CSharp 라 장면 단위로만 봄. 게임 코드를 쓰는 Play 검증은 YulGangS Editor 폴더 EditMode 테스트에서 `yield return new EnterPlayMode()`
+- 주의: PlayMode 동안 브리지가 그 클론 에디터에서만 ParrelSync 저장 차단 창을 끄고 저장을 직접 막음. 테스트 러너 임시 씬 `Assets/InitTestScene<guid>.unity` 는 원본 Assets 에 잠깐 생겼다 지워짐. 클론 에디터에서 사람이 Play 중이면 실행 못 함(77)
+- 테스트: `node --test scripts/unity-clone-test/run.test.js` (가짜 브리지, Unity 불필요)

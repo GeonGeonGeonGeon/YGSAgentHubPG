@@ -1,14 +1,17 @@
 ---
 description: YulGangS-specific task guide (categories, purposes, per-purpose subagents, same-category reference tasks) and codegraph MCP attachment for tasks
 keywords: 율강, YulGangS, 작업 분야, 분야, 목적, 서브에이전트, 참고 작업, 코드그래프
-verified: 2026-11-14
-paths: server/yulgang.js, server/codegraph.js, web/src/CategoriesEditor.jsx, docs/YulGangS-guide.md, server/tools-registry.js, tools/registry.json
+verified: 2026-11-16
+paths: scripts/unity-clone-test/, server/yulgang.js, server/codegraph.js, web/src/CategoriesEditor.jsx, docs/YulGangS-guide.md, server/tools-registry.js, tools/registry.json
 ---
 ## 2026-11-13: Unity editor integration removed
 - Deleted: McpBridge client (server/unity-bridge.js), stdio MCP (server/unity-mcp.js), scratch C# runs (server/unity-scratch*), headless batch editor (server/unity-batch*), saved Unity tests (server/unity-tests.js, `/api/unity/*`), scripts/unity.js, web/src/UnityStatus.jsx, the `unity` task/project option, the `unity-tester` agent, `autoCompileCheck`.
 - Backup: ../YGSAgentHubPG-backups/unity-mcp-2026-11-13. Unity file-format handling (.meta commits, asset extensions in review-changes) remains.
 ## 2026-10-23: real play path removed
 - The play-trace feature (template `StartTrace`/`StopTrace`/`TracePlay`, server/play-trace.js, `/api/play-traces`, PlayTracePage) was removed the same day it was added. server/codegraph-client.js and server/code-map.js were deleted 2026-11-14 (code map view/route unused).
+## 2026-11-16: ParrelSync clone in-game test (no server route)
+- scripts/unity-clone-test/run.js is the YulGangS project testCommand (autoTest). It copies unity/AgentHubCloneTest (bridge asmdef + PlayMode InGameSmokeTests) into YulGangS/Assets/AgentHubCloneTest, adds it to .git/info/exclude (YulGangS git unchanged), launches the clone editor if closed (lock: <clone>/Temp/UnityLockfile), then file-requests refresh -> EditMode -> PlayMode via <clone>/CloneTest/requests|results. Exit 0/1/77; failures listed in <clone>/CloneTest/baseline.json (per platform, written by --save-baseline, readBaseline) are excluded, so baseline-only failures still exit 0 (run.js:278-290). Guide: docs/YulGangS-guide.md 4장. Test: node --test scripts/unity-clone-test/run.test.js
+- Pitfalls: ParrelSync re-copies the clone Packages folder on each clone editor start (ValidateCopiedFoldersIntegrity), so the bridge cannot live there. PlayMode runs save Assets/InitTestScene*.unity, which ParrelSync blocks with a modal; the bridge flips only its own BoolPreference.valueCache (EditorPrefs is global). Filters starting with ! are group-name exclusions only.
 ## Entry points
 - server/index.js imports `* as yulgang`. Hook points:
   - `DEFAULT_SETTINGS.categories = yulgang.DEFAULT_CATEGORIES`. Settings save runs `sanitizeCategories`.

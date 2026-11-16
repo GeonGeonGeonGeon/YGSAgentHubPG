@@ -19,6 +19,7 @@ Claude Code·Codex CLI 를 로컬 웹 화면에서 실행·관리하는 개인 �
 - [PC 포맷 백업·복원](docs/backup-restore.md) — git 밖 파일 백업(`scripts/backup-*.bat`)과 복원 순서
 - [UI 작업 참고: Astryx 보존본](docs/reference/astryx/HUB-GUIDE.md) — 허브 화면 Astryx 이식 규칙·진행 상황(7장). 코드그래프·검색 제외
 - [아이디어 백로그](docs/ideas.md) — 허브 기능 아이디어 전체(구현됨·미구현)와 분야별 순위. 새 아이디어는 겹치지 않게, 구현하면 `구현됨` 으로
+- [방식 전환 아이디어](docs/personal/agent-hub-ideas.md) — 에이전트 중심·픽셀 관제실·게임 화면 벽·감시자·편집기/PR 이식 등 큰 방향 전환 후보와 우선순위 (2026-11-16)
 - [토큰 최적화 방안](docs/ideas-token.md)·[작업 정확도 향상 방안](docs/ideas-accuracy.md) — 미구현 아이디어만 주제별로, `1. 아이디어`·`2. 추천·탈락` (두 문서 공용 고정 ID A·B·C, 다음은 D). 구현하면 목록에서 지우고 해당 장 문서에 설명
 
 ## 1. 준비물
