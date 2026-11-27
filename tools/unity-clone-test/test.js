@@ -1,4 +1,4 @@
-// node --test scripts/unity-clone-test/run.test.js — Unity 없이 가짜 브리지로 run.js 흐름 확인
+// node --test tools/unity-clone-test/test.js — Unity 없이 가짜 브리지로 run.js 흐름 확인
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -147,11 +147,15 @@ test('기준선: 저장한 기존 실패는 0, 새 실패가 생기면 1', async
     : { status: 'failed', total: 3, passed: 3 - failures.length, failed: failures.length, failures }));
   let r = await run(['--no-play', '--save-baseline']);
   assert.equal(r.code, EXIT_PASS, r.out);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(clone, 'CloneTest', 'baseline.json'), 'utf8')), { EditMode: ['Old.Fails'] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(clone, 'CloneTest', 'baseline.json'), 'utf8')), { EditMode: { filter: '', failures: ['Old.Fails'] } });
   r = await run(['--no-play']);
   assert.equal(r.code, EXIT_PASS, r.out);
   assert.match(r.out, /기존 실패\(기준선\) Old\.Fails/);
-  failures = [...failures, { name: 'New.Fails', message: 'new' }];
+  // 같은 필터에서 기준선 실패가 사라지면 알리고, 담당 레시피처럼 필터가 다르면 알리지 않음
+  failures = [];
+  assert.match((await run(['--no-play'])).out, /기준선 실패 중 1개가 이번엔 통과/);
+  assert.doesNotMatch((await run(['--no-play', '--edit', 'SkillTests'])).out, /이번엔 통과/);
+  failures = [{ name: 'Old.Fails', message: 'old' }, { name: 'New.Fails', message: 'new' }];
   r = await run(['--no-play']);
   assert.equal(r.code, EXIT_FAIL, r.out);
   assert.match(r.out, /FAIL New\.Fails/);

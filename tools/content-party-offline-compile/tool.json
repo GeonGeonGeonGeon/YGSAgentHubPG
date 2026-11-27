@@ -1,0 +1,8 @@
+{
+  "name": "content-party-offline-compile",
+  "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 에러를 알려진 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약하고 임시 폴더 정리 (rsp 생성·csc 실행은 unity-offline-compile)",
+  "command": "node tools/content-party-offline-compile/run.js <Unity 프로젝트 경로> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+  "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 를 안 주면 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치, --keep 은 임시 폴더 유지(새 에러가 있으면 로그를 항상 남김). 종료 0 새 에러 없음(알려진 무관 에러만 있어도 0)·1 새 컴파일 에러·csc 실패·2 입력 오류",
+  "category": "content-party",
+  "test": "node tools/content-party-offline-compile/test.js"
+}

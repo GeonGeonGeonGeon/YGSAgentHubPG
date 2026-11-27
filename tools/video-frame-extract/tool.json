@@ -1,0 +1,9 @@
+{
+  "name": "video-frame-extract",
+  "purpose": "녹화 영상(mp4 등)에서 구간·간격을 지정해 프레임 JPG 를 추출 (ffmpeg 없이 WinRT MediaComposition, Windows 전용). 영상 길이·원본 크기·프레임 경로 목록 출력 → 경로를 Read 로 열어 확인",
+  "command": "node tools/video-frame-extract/run.js <영상> [--start 초] [--end 초] [--step 초] [--width 픽셀] [--out 폴더]",
+  "input": "영상 경로(첨부 파일 경로 그대로, 한글 파일명 가능). --start 기본 0, --end 기본 영상 끝(끝 포함), --step 기본 1(0.001 이상), --width 기본 960(높이는 원본 비율, 0=원본 크기), --out 기본 %TEMP%/video-frame-extract/<영상 이름>. 출력 폴더의 이전 f_<초>.jpg 는 지우고 f_002.300.jpg 처럼 저장. 최대 1000장. 종료 0 성공(구간이 영상 밖이면 0장)·1 추출 실패(영상이 아님 등)·2 입력 오류",
+  "category": "*",
+  "project": "*",
+  "test": "node tools/video-frame-extract/test.js"
+}

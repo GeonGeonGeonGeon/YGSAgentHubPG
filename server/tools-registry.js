@@ -26,6 +26,10 @@ export function sanitizeTool(raw) {
     command,
     input: short(raw.input, 300),
     category: short(raw.category, 40),
+    // category '*' + project: 그 프로젝트의 모든 담당 상주에게 보이는 공용 툴, project '*' 는 모든 작업 (toolsGuideText)
+    ...(short(raw.project, 60) && { project: short(raw.project, 60) }),
+    // 실패 종료가 툴 고장이 아니라 검사 결과(테스트 실패 등)인 툴. 실패를 세지 않아 비활성으로 바뀌지 않음 (applyToolRuns)
+    ...(raw.noFailCount === true && { noFailCount: true }),
     status: raw.status === 'inactive' ? 'inactive' : 'active',
     verifiedAt: short(raw.verifiedAt, 10),
     failCount: Math.max(0, Math.floor(Number(raw.failCount)) || 0),
@@ -50,9 +54,10 @@ export function writeRegistry(hubDir, tools) {
 // 명령의 tools/ 경로를 허브 폴더 절대 경로로 (YulGangS 등 다른 폴더의 작업에서도 그대로 실행되게)
 const absoluteCommand = (command, hubDir) => command.replace(/(^|[\s"'])tools\//g, (match, before) => `${before}${posix(hubDir)}/tools/`);
 
-// 작업 지시문: 이 소분류의 활성 툴만. 없으면 빈 글
-export function toolsGuideText(tools, category, { hubDir, label = category } = {}) {
-  const active = tools.filter((tool) => tool.status === 'active' && tool.category === category);
+// 작업 지시문: 이 소분류의 활성 툴 + 담당 상주 프로젝트(project)의 공용 툴(category '*', project '*' 는 모든 작업). 없으면 빈 글
+export function toolsGuideText(tools, category, { hubDir, label = category, project = '' } = {}) {
+  const shared = (tool) => tool.category === '*' && Boolean(tool.project) && (tool.project === '*' || tool.project === project);
+  const active = tools.filter((tool) => tool.status === 'active' && (tool.category === category || shared(tool)));
   if (!active.length) return '';
   return [
     `## 등록된 툴 (분야: ${label})`,
@@ -141,7 +146,7 @@ export function applyToolRuns(tools, runs) {
   const deactivated = [];
   for (const run of runs) {
     const tool = next.find((candidate) => candidate.name === run.name);
-    if (!tool) continue;
+    if (!tool || (tool.noFailCount && !run.ok)) continue;
     tool.failCount = run.ok ? 0 : tool.failCount + 1;
     if (!run.ok && tool.failCount >= TOOL_FAIL_LIMIT && tool.status === 'active') {
       tool.status = 'inactive';

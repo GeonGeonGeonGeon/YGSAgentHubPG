@@ -16,22 +16,135 @@
       "purpose": "YGSTable ClassGenerator(client <표> unity)를 임시 사본에서 돌려 대상 표 .cs·CSV·지정 enum 의 diff 를 보이고, --apply 면 그 파일만 YGSTable/Output·Unity 로 복사 (무관 Unity 파일 덮어쓰기 방지)",
       "command": "node tools/ygs-classgen-apply/run.js <YulGangS 경로> <표> [표...] [--enum 이름,...] [--apply] [--keep] [--diff-lines N]",
       "input": "YulGangS 경로는 YGSTable·Assets 가 있는 Unity 프로젝트 폴더(예: C:/Users/Admin/Documents/YulGangS/YulGangS, 바깥 폴더나 YGSTable 도 됨). 표는 Excel/03_Data/<표>.csv 와 Excel/Config/<표>.yaml 이 있어야 함. --enum 은 Output/CS/Enum/<이름>.cs(+Marshaler) 를 함께 복사. 기본은 미리보기, 출력의 '그 밖에 바뀐 파일' 을 보고 필요한 enum 을 붙여 --apply 로 다시 실행. 종료 0 완료·1",
-      "category": "c-pd4vj0",
+      "category": "table-gen",
       "status": "active",
       "verifiedAt": "2026-11-16",
       "failCount": 0,
       "test": "node tools/ygs-classgen-apply/test.js"
     },
     {
+      "name": "unity-clone-test",
+      "purpose": "YulGangS ParrelSync 클론 에디터에서 컴파일·EditMode·PlayMode(첫 장면 20초 인게임) 테스트를 돌려 요약 (원본 에디터를 켠 채, YulGangS git 변경 없음) — 사용자가 요청할 때만 실행 (기본 검증·자동 확인에 쓰지 않음)",
+      "command": "node tools/unity-clone-test/run.js [--edit <필터>|--no-edit] [--play <필터>|--no-play] [--no-launch] [--timeout-min 9] [--save-baseline]",
+      "input": "작업 폴더 YulGangS(또는 --project)에서 실행. 필터는 그룹 정규식·전체 테스트 이름, !로 시작하면 제외. 클론이 꺼져 있으면 켬. 종료 0 통과·1 컴파일 오류·새 테스트 실패·77 실행 못 함(클론·Unity 없음, 응답 없음)",
+      "category": "*",
+      "project": "YulGangS",
+      "noFailCount": true,
+      "status": "inactive",
+      "verifiedAt": "2026-11-16",
+      "failCount": 0,
+      "test": "node tools/unity-clone-test/test.js"
+    },
+    {
       "name": "unity-offline-compile",
       "purpose": "Unity 에디터 없이 Unity 가 만든 csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn(dotnet exec csc.dll)으로 컴파일해 에러 수·파일별 에러를 요약 (소스 제외·새 파일 추가, 여러 csproj 는 앞에서 만든 dll 을 참조)",
       "command": "node tools/unity-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
       "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 를 Assembly-CSharp Assembly-CSharp-Editor 순서로 주면 Editor 가 새 런타임 dll 참조. --exclude 는 경로 부분 일치(* 한 단계, ** 여러 단계, 예 Collection/Editor/). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더. 지운 파일은 건너뜀. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
-      "category": "c-uvrieg",
+      "category": "content-collect",
       "status": "active",
-      "verifiedAt": "2026-11-16",
+      "verifiedAt": "2026-11-18",
       "failCount": 0,
       "test": "node tools/unity-offline-compile/test.js"
+    },
+    {
+      "name": "combat-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, 어셈블리 이름·출력 경로·rsp 자동)",
+      "command": "node tools/combat-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 는 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
+      "category": "combat-formula",
+      "status": "active",
+      "verifiedAt": "2026-11-18",
+      "failCount": 0,
+      "test": "node tools/combat-offline-compile/test.js"
+    },
+    {
+      "name": "prefab-dump",
+      "purpose": "Unity 프리팹·씬 YAML 의 GameObject 계층·활성 상태·fileID·컴포넌트(스크립트 이름·꺼짐 포함)를 한 줄씩 덤프 (중첩 프리팹은 원본 경로·수정 수 표시, --expand 로 펼침)",
+      "command": "node tools/prefab-dump/run.js <프리팹|씬 경로> [경로...] [--expand] [--sub 이름|fileID]... [--mods] [--all]",
+      "input": "프리팹(.prefab)·씬(.unity) 경로(예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/Popup/UIWindowSkill.prefab). 스크립트 이름은 경로 위의 Unity 프로젝트 .meta 로 찾음(첫 실행 수 초, 이후 캐시). --sub 는 GameObject 이름·fileID 또는 컴포넌트(스크립트) 이름·fileID 가 같은 오브젝트의 하위 트리만, --expand 는 중첩 프리팹 내용 펼침(fileID 는 덤프한 파일 기준), --mods 는 중",
+      "category": "combat-skill",
+      "status": "active",
+      "verifiedAt": "2026-11-18",
+      "failCount": 0,
+      "test": "node tools/prefab-dump/test.js"
+    },
+    {
+      "name": "combat-skill-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, rsp 생성·csc 실행·error CS 집계 자동 — mkrsp.pl 대신 사용)",
+      "command": "node tools/combat-skill-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 이름은 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
+      "category": "combat-skill",
+      "status": "active",
+      "verifiedAt": "2026-11-18",
+      "failCount": 0,
+      "test": "node tools/combat-skill-offline-compile/test.js"
+    },
+    {
+      "name": "combat-passive-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, csproj→rsp 생성·csc 실행·error CS 추출 자동)",
+      "command": "node tools/combat-passive-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 이름은 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
+      "category": "combat-passive",
+      "status": "active",
+      "verifiedAt": "2026-11-18",
+      "failCount": 0,
+      "test": "node tools/combat-passive-offline-compile/test.js"
+    },
+    {
+      "name": "content-party-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 에러를 알려진 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약하고 임시 폴더 정리 (rsp 생성·csc 실행은 unity-offline-compile)",
+      "command": "node tools/content-party-offline-compile/run.js <Unity 프로젝트 경로> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 를 안 주면 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치, --keep 은 임시 폴더 유지(새 에러가 있으면 로그를 항상 남김). 종료 0 새 에러 없음(알려진 무관 에러만 있어도 0)·1 새 컴파일 에러·csc 실패·2 입력 오류",
+      "category": "content-party",
+      "status": "active",
+      "verifiedAt": "2026-11-20",
+      "failCount": 0,
+      "test": "node tools/content-party-offline-compile/test.js"
+    },
+    {
+      "name": "md-mermaid-check",
+      "purpose": "md 파일 안 ```mermaid 블록을 mermaid.parse 로 문법 검사해 블록별 OK/FAIL·다이어그램 종류·md 줄 번호·오류 요약 출력 (DOM 이 필요한 class·state·gantt 등도 검사)",
+      "command": "node tools/md-mermaid-check/run.js <md 파일|폴더> [...]",
+      "input": "검사할 md 파일 또는 폴더 경로(여러 개 가능, 절대 경로 권장. 폴더는 하위 .md·.markdown 전부, node_modules·.git·Library·Temp·obj 제외). 목록 안처럼 들여쓴 펜스도 검사하고, 다른 펜스 안의 ```mermaid 글자는 무시. 종료 0 모두 통과(블록 없음 포함)·1 FAIL 블록 있음·2 입력 오류(경로 없음, mermaid·linkedom 못 불러옴)",
+      "category": "content-collect",
+      "status": "active",
+      "verifiedAt": "2026-11-21",
+      "failCount": 0,
+      "test": "node tools/md-mermaid-check/test.js"
+    },
+    {
+      "name": "video-frame-extract",
+      "purpose": "녹화 영상(mp4 등)에서 구간·간격을 지정해 프레임 JPG 를 추출 (ffmpeg 없이 WinRT MediaComposition, Windows 전용). 영상 길이·원본 크기·프레임 경로 목록 출력 → 경로를 Read 로 열어 확인",
+      "command": "node tools/video-frame-extract/run.js <영상> [--start 초] [--end 초] [--step 초] [--width 픽셀] [--out 폴더]",
+      "input": "영상 경로(첨부 파일 경로 그대로, 한글 파일명 가능). --start 기본 0, --end 기본 영상 끝(끝 포함), --step 기본 1(0.001 이상), --width 기본 960(높이는 원본 비율, 0=원본 크기), --out 기본 %TEMP%/video-frame-extract/<영상 이름>. 출력 폴더의 이전 f_<초>.jpg 는 지우고 f_002.300.jpg 처럼 저장. 최대 1000장. 종료 0 성공(구간이 영상 밖이면 0장)·1 추출 실패(영상이 아님 등)·2 입력 오류",
+      "category": "*",
+      "project": "*",
+      "status": "active",
+      "verifiedAt": "2026-11-21",
+      "failCount": 0,
+      "test": "node tools/video-frame-extract/test.js"
+    },
+    {
+      "name": "unity-prefs-read",
+      "purpose": "Unity PlayerPrefs(Windows 레지스트리) 값을 키 이름으로 찾아 해독 출력: 문자열·정수·실수(8바이트), JSON 은 정리, KeyMapping.Keys 는 액션 이름(맵/액션)·장치/칸·현재 키 ← 기본 키 표",
+      "command": "node tools/unity-prefs-read/run.js <Unity 프로젝트 경로> [키 이름|패턴*]... [--player] [--actions <inputactions 파일>] [--reg-file <.reg>]",
+      "input": "Unity 프로젝트 경로(예 C:/Users/Admin/Documents/YulGangS) → 회사·제품으로 에디터 키 HKCU/Software/Unity/UnityEditor/회사/제품(--player 는 빌드 키). 키 없으면 전체 목록, * 패턴, --company·--product 직접 지정, --reg-file 은 내보낸 .reg 를 대신 읽음. 종료 0 완료(키 없음도 '없음' 출력)·2 입력 오류",
+      "category": "c-8tbz35",
+      "status": "active",
+      "verifiedAt": "2026-11-23",
+      "failCount": 0,
+      "test": "node tools/unity-prefs-read/test.js"
+    },
+    {
+      "name": "content-musang-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 error CS 수·목록을 알려진 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약 (csproj→rsp 생성 자동, content-party-offline-compile 에 넘김 — perl rsp 스크립트 대신 사용)",
+      "command": "node tools/content-musang-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로(예 …/YulGangS/Assembly-CSharp-Editor.csproj, 그 csproj 만 컴파일). csproj 를 안 주면 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). AINode CS0507 은 기본으로 빼고, --include-known 이면 빼지 않고 에러로 셈(임시 폴더 남음). --add 는 csproj",
+      "category": "c-8tbz35",
+      "status": "active",
+      "verifiedAt": "2026-11-23",
+      "failCount": 0,
+      "test": "node tools/content-musang-offline-compile/test.js"
     }
   ]
 }

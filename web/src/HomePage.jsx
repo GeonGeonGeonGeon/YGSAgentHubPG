@@ -284,7 +284,7 @@ export function HomePage({ sessions: initialSessions, categories, workspace, max
     return (
       <>
         <div className="ledger-head" aria-hidden="true">
-          <span /><span>작업</span><span className="ledger-where">분야</span><span>단계</span><span className="ledger-doing">지금 하는 일</span><span className="ledger-check">체크</span><span className="ledger-time">시간</span>
+          <span /><span>작업</span><span className="ledger-where">담당</span><span>단계</span><span className="ledger-doing">지금 하는 일</span><span className="ledger-check">체크</span><span className="ledger-time">시간</span>
         </div>
         <ul className="ledger-list">{visible.map(renderLedgerRow)}</ul>
         {tasks.length > LIST_LIMIT && (

@@ -14,7 +14,7 @@ namespace AgentHub.CloneTest
     // ParrelSync 클론 에디터를 상주 테스트 실행기로 쓰는 파일 브리지
     // 클론 루트(.clone 표식 파일이 있는 폴더)의 CloneTest/requests/*.json 을 하나씩 처리하고 EditMode·PlayMode 테스트 실행
     // CloneTest/results/<id>.json·<id>.xml 에 결과 기록. 원본 에디터에서는 아무것도 하지 않음
-    // AgentHubPG scripts/unity-clone-test 에서 관리. run.js 가 원본 Assets/AgentHubCloneTest 로 복사하고(git 은 .git/info/exclude 로 제외) 요청을 보냄
+    // AgentHubPG tools/unity-clone-test 에서 관리. run.js 가 원본 Assets/AgentHubCloneTest 로 복사하고(git 은 .git/info/exclude 로 제외) 요청을 보냄
     [InitializeOnLoad]
     public static class CloneTestBridge
     {

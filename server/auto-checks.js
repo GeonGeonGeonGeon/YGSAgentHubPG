@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 const TEST_TIMEOUT_MS = 10 * 60_000;
 // 테스트 명령이 '실행할 수 없음'(환경 문제)을 알리는 종료 코드. 실패가 아니라 건너뜀으로 처리해 Claude 에게 고치라고 돌려보내지 않음
-// (scripts/unity-clone-test/run.js: 클론 에디터·Unity 없음, 응답 없음 등)
+// (tools/unity-clone-test/run.js: 클론 에디터·Unity 없음, 응답 없음 등)
 export const SKIP_EXIT_CODE = 77;
 const OUTPUT_TAIL_CHARS = 4000;
 

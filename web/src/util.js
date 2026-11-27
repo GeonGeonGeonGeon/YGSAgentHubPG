@@ -121,13 +121,17 @@ export const PURPOSES = [
   { id: 'general', label: '일반', hint: '정해진 진행 순서 없음 (코드 조사·회귀 확인 서브에이전트만 준비)' },
 ];
 export const purposeLabel = (id) => PURPOSES.find((purpose) => purpose.id === id)?.label ?? '일반';
-// 분야 id → 이름. 예전 기록(분야 없음)은 기타, 지운 분야는 '삭제된 분야'
+// 담당(분야) id → 이름. 예전 기록(담당 없음)은 기타, 지운 담당은 '삭제된 담당'
 export const categoryLabel = (categories, id) => {
   const category = categories.find((candidate) => candidate.id === (id || 'other'));
-  if (!category) return id ? '삭제된 분야' : '기타';
+  if (!category) return id ? '삭제된 담당' : '기타';
   return category.group && !category.label.startsWith(category.group) ? `${category.group} / ${category.label}` : category.label;
 };
 export const categoryOf = (session) => session.category ?? 'other';
+// 담당 id → 상주 이름 `<담당> 담당` (예 `허브 / 기타 담당`)
+export const residentName = (categories, id) => `${residentLabel(categoryLabel(categories, id))} 담당`;
+// 상주 이름은 서버가 `<담당 이름> 담당` 으로 붙이므로(server/residents.js categoryToResident) 끝에 직접 친 '담당' 은 뗌
+export const residentLabel = (label) => label.trim().replace(/\s*담당$/, '').trim();
 
 export const EVENT_KIND_LABELS = {
   user: '지시',

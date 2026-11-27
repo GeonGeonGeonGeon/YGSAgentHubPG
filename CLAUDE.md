@@ -31,6 +31,12 @@
 - 화면(`web/src`)의 새 화면·배치·스타일 작업이면 `docs/reference/astryx/HUB-GUIDE.md` 의 2-1·3·4장을 먼저 읽는다. 허브 화면은 Astryx 로 전면 이식 중이다(2026-11-11, React 19·Astryx 0.7.13 설치, 진행 상황은 같은 문서 7장). 새 화면·부품은 Astryx 부품(`node_modules/@astryxdesign/core` 문서, `npm run astryx -- component <Name> --dense`)으로 만들고, 아직 옮기지 않은 화면은 허브 토큰(`web/src/styles.css` `:root`, Astryx 토큰에 연결됨)과 3장 `디자인 시스템` 규칙을 따른다. 허브 CSS 는 legacy 층(`web/src/legacy.css`)에 넣는다 — 층 없는 CSS 는 Astryx 부품을 덮어쓴다. legacy CSS 에 맨 요소 선택자(`button`)나 `.상자 button` 같은 자손 선택자를 새로 쓰지 않는다 — Astryx 부품 안쪽까지 덮는다(HUB-GUIDE 7장 `CSS 주의`).
 - `docs/reference/` 는 코드그래프 색인(`codegraph.json`)과 기본 검색(`.ignore`)에서 빠져 있다. 찾을 때는 Grep 경로를 그 폴더로 직접 지정한다.
 
+## 질문 방식
+
+- 맡은 작업이나 세션 중 추가 요청에 모호하거나 애매한 부분이 있으면, 작업 시작 전에 질문거리를 전부 모아 `1.` `2.` … 번호 순서로 한 번에 묻는다. 하나씩 나눠 묻지 않는다.
+- 항목마다 무엇이 왜 애매한지와 선택지(추천안 표시)를 짧게 붙이고, 답을 받은 뒤 진행한다.
+- 진행 중 새 질문이 생기면 막히지 않는 부분까지 진행한 뒤 다시 모아서 묻는다. 애매한 점이 없으면 묻지 않고 진행한다.
+
 ## 코딩 원칙 (Karpathy 가이드라인)
 
 LLM 이 흔히 저지르는 실수(멋대로 가정, 과한 설계, 요청 밖 수정, 확인 없는 완료 선언)를 줄이는 규칙. 출처 github.com/multica-ai/andrej-karpathy-skills. 속도보다 신중함 쪽 규칙이니, 오타 수정 같은 사소한 작업은 판단껏 줄인다.

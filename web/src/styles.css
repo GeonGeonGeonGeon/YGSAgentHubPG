@@ -294,6 +294,21 @@ body {
 .subtask-proposal-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subtask-proposal-prompt { margin: 4px 0 4px 14px; padding: 4px 10px; border-left: 2px solid var(--accent-line); font-size: var(--fs-xs); }
 .subtask-proposal-actions { display: flex; flex-shrink: 0; gap: 6px; }
+/* 상주 기억 수정안 카드 (MemoryProposalCard.jsx) */
+.memory-proposal-card { max-height: 45vh; }
+.memory-proposal-body { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px; }
+.memory-proposal-text { margin: 0; }
+.memory-proposal-fields { display: grid; gap: 6px; }
+.memory-change-list { list-style: none; margin: 0; padding: 0; font-size: var(--fs-xs); }
+.memory-change { padding: 1px 0 1px 8px; border-left: 2px solid var(--border-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-change-add { border-left-color: var(--status-completed); }
+.memory-change-remove { border-left-color: var(--status-failed); color: var(--text-muted); }
+.memory-change-edit { border-left-color: var(--accent-line); }
+.memory-change-mark { display: inline-block; width: 1.2em; font-weight: 600; }
+.memory-proposal-notes { font-size: var(--fs-xs); color: var(--text-muted); }
+.memory-proposal-note-list { margin: 4px 0 0; padding-left: 18px; }
+.memory-proposal-warn { margin: 0; color: var(--warn-text); font-size: var(--fs-xs); }
+.memory-proposal-actions { justify-content: flex-start; }
 /* 대화 내용 검색 */
 .log-search { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center; }
 .log-search-count { font-size: var(--fs-xs); color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -577,6 +592,15 @@ body {
 .code-block-header > span { margin-right: auto; }
 .code-block pre { margin: 0; padding: 8px 10px; overflow-x: auto; background: var(--surface-code); }
 .code-block code { padding: 0; background: none; }
+/* mermaid 블록 그림 (markdown.jsx MermaidDiagram) */
+.mermaid-diagram { position: relative; background: var(--surface-code); }
+.mermaid-scroll { padding: 10px; overflow: auto; text-align: center; }
+.mermaid-svg { display: inline-block; }
+.mermaid-expand { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.mermaid-dialog-content { display: flex; flex-direction: column; min-height: 0; }
+.mermaid-dialog-box { flex: 1; min-height: 0; overflow: auto; padding: 16px; text-align: center; background: var(--surface-code); }
+.mermaid-svg-fit { display: block; width: 100%; height: 100%; }
+.code-block .mermaid-status { margin: 0; padding: 6px 10px; font-size: var(--fs-xs); color: var(--text-dim); }
 
 .event { display: flex; gap: 12px; padding: var(--event-pad) 0; border-bottom: 1px solid var(--surface-hover); }
 .event-from-peer .event-kind { color: var(--color-text-purple); }
@@ -645,6 +669,22 @@ body {
 .project-head > .project-item > .count-running, .project-head > .project-item > .count-review { margin-left: 0; font-weight: normal; }
 .project-head > :not(.project-item) { flex-shrink: 0; }
 .project-children { margin: 2px 0 6px 12px; padding-left: 6px; border-left: 1px solid var(--border); }
+
+/* MD 뷰어 (MdViewerPage.jsx): 왼쪽 드롭 목록 + 오른쪽 미리보기 */
+.md-viewer-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 300px) 1fr; }
+.md-viewer-page.is-dragging { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.md-viewer-list { display: flex; flex-direction: column; gap: 8px; padding: 24px 12px 24px 24px; border-right: 1px solid var(--border-soft); overflow-y: auto; }
+.md-viewer-drop { padding: 16px 8px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-muted); font-size: var(--fs-sm); text-align: center; }
+.md-viewer-page.is-dragging .md-viewer-drop { border-color: var(--accent); color: var(--text); }
+.md-viewer-files { list-style: none; margin: 0; padding: 0; }
+.md-viewer-files > li { display: flex; align-items: center; gap: 2px; border-radius: var(--radius); }
+.md-viewer-files > li.is-selected { background: var(--surface-hover); }
+.md-viewer-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.md-viewer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-viewer-time { flex-shrink: 0; color: var(--text-muted); font-size: var(--fs-xs); }
+.md-viewer-preview { min-width: 0; overflow-y: auto; padding: 24px; }
+.md-viewer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.md-viewer-title { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 600; }
 
 /* 통계·설정 */
 .stats-page { flex: 1; overflow-y: auto; padding: 24px; }

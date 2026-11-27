@@ -38,6 +38,17 @@ test('작업 메모: 형제에게 한 번만, 자기 메모는 안 받음, 분�
   assert.equal(store.contextFor({ id: 'o', project: 'C:/proj', category: 'net' }).text, '', '다른 분야에는 안 감');
 });
 
+test('removeCategoryNotes: 그 프로젝트·분야 노트에서 고른 id 만 지움 (묶음 메모는 그대로)', () => {
+  const store = createNotesStore(tempFile());
+  const session = { id: 'w', title: 'W', project: 'C:/proj', category: 'ui' };
+  const [first, second] = store.addNotes(session, ['["첫 사실", "둘째 사실"]']);
+  assert.equal(store.removeCategoryNotes({ id: 'x', project: 'C:/proj', category: 'net' }, [first.id]), 0, '다른 분야 키에서는 못 지움');
+  assert.equal(store.removeCategoryNotes(session, [first.id, 'none']), 1);
+  assert.deepEqual(store.notesOf(session).category.map((note) => note.id), [second.id]);
+  assert.equal(store.notesOf(session).family.length, 2, '묶음 메모는 남음');
+  assert.equal(store.removeCategoryNotes(session, []), 0);
+});
+
 test('parseClarifyOutput: 형식 검사, 선택지 2~4개, 질문 최대 3개', () => {
   const output = '설명\n{"questions":[{"question":"범위?","options":["A","B","A","C","D","E"]},{"question":"x","options":["only"]},{"question":"q2","options":["1","2"]},{"question":"q3","options":["1","2"]},{"question":"q4","options":["1","2"]}]}';
   const questions = parseClarifyOutput(output);

@@ -1,0 +1,8 @@
+{
+  "name": "combat-offline-compile",
+  "purpose": "Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, 어셈블리 이름·출력 경로·rsp 자동)",
+  "command": "node tools/combat-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+  "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 는 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
+  "category": "combat-formula",
+  "test": "node tools/combat-offline-compile/test.js"
+}

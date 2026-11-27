@@ -1,0 +1,8 @@
+{
+  "name": "unity-prefs-read",
+  "purpose": "Unity PlayerPrefs(Windows 레지스트리) 값을 키 이름으로 찾아 해독 출력: 문자열·정수·실수(8바이트), JSON 은 정리, KeyMapping.Keys 는 액션 이름(맵/액션)·장치/칸·현재 키 ← 기본 키 표",
+  "command": "node tools/unity-prefs-read/run.js <Unity 프로젝트 경로> [키 이름|패턴*]... [--player] [--actions <inputactions 파일>] [--reg-file <.reg>]",
+  "input": "Unity 프로젝트 경로(예 C:/Users/Admin/Documents/YulGangS) → 회사·제품으로 에디터 키 HKCU/Software/Unity/UnityEditor/회사/제품(--player 는 빌드 키). 키 없으면 전체 목록, * 패턴, --company·--product 직접 지정, --reg-file 은 내보낸 .reg 를 대신 읽음. 종료 0 완료(키 없음도 '없음' 출력)·2 입력 오류",
+  "category": "c-8tbz35",
+  "test": "node tools/unity-prefs-read/test.js"
+}

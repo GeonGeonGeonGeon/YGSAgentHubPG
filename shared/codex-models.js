@@ -1,9 +1,10 @@
 // 모델·버전과 effort 는 따로 선택하고 저장값은 기존 modelId:effort 형식을 유지한다.
-import { latestModelSelection } from './latest-models.js';
+import { CODEX_LATEST_BY_FAMILY, latestModelSelection } from './latest-models.js';
 export const CODEX_MODELS = [
-  { id: 'gpt-6-astra', label: '아스트라 (GPT-6 Astra)' },
-  { id: 'gpt-6.1-sol', label: '솔 (GPT-6.1 Sol)' },
-  { id: 'gpt-6-luna', label: '루나 (GPT-6 Luna)' },
+  { id: CODEX_LATEST_BY_FAMILY.sol, label: '솔 (GPT-6.2 Sol)' },
+  { id: CODEX_LATEST_BY_FAMILY.astra, label: '아스트라 (GPT-6.2 Astra)' },
+  { id: CODEX_LATEST_BY_FAMILY.terra, label: '테라 (GPT-6.1 Terra)' },
+  { id: CODEX_LATEST_BY_FAMILY.luna, label: '루나 (GPT-6 Luna)' },
 ];
 export const CODEX_EFFORTS = [
   { id: 'low', label: 'low' },

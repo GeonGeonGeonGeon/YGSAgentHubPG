@@ -5,6 +5,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { TextArea } from '@astryxdesign/core/TextArea';
@@ -12,7 +13,8 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import * as api from './api.js';
 import { Icon } from './icons.jsx';
-import { DiffLayoutToggle, EditList, FileKindBadge, LineStats, fileStatusLabel, isDocPath } from './DiffViewer.jsx';
+import { DiffLayoutToggle, EditList, FileKindBadge, LineStats, fileStatusLabel, isDocPath, isMarkdownPath } from './DiffViewer.jsx';
+import { MarkdownPreview } from './MarkdownPreview.jsx';
 import { parseFindings } from '../../shared/review-findings.js';
 import { CopyButton, Markdown } from './markdown.jsx';
 import { EmptyState, ErrorState, PanelCard, Skeleton } from './PanelParts.jsx';
@@ -283,6 +285,8 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile, foot
   const [query, setQuery] = useState('');
   const [sortId, setSortId] = useStoredState('workPanelFileSort', 'order');
   const [grouped, setGrouped] = useStoredState('workPanelFileGroup', false);
+  // 계획 밖 파일은 목록에서만 숨김 (커밋 선택·전체 선택 대상은 그대로)
+  const [hideUnplanned, setHideUnplanned] = useStoredState('workPanelHideUnplanned', true);
   const [checked, setChecked] = useState(() => new Set());
   // 줄 고르기를 연 파일: { 경로: { loading } | { error } | { hunks, picked: Set, mine } }. 연 파일은 고른 줄만 커밋
   const [parts, setParts] = useState({});
@@ -317,12 +321,17 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile, foot
   const totalRemoved = allFiles.reduce((sum, file) => sum + (file.removed ?? 0), 0);
   const maxChange = Math.max(1, ...allFiles.map((file) => (file.added ?? 0) + (file.removed ?? 0)));
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // `범위 밖` 이 함께 붙은 파일은 경고가 우선이라 숨기지 않음
+  const isUnplanned = (file) => outOfScopeLabel(file)?.text === '계획 밖';
+  const unplannedCount = allFiles.filter(isUnplanned).length;
+  const hidingUnplanned = hideUnplanned && unplannedCount > 0;
 
   const visibleFiles = useMemo(() => {
     let list = allFiles;
+    if (hidingUnplanned) list = list.filter((file) => !isUnplanned(file));
     if (terms.length) list = list.filter((file) => terms.every((term) => file.path.toLowerCase().includes(term)));
     return sortFiles(list, sortId);
-  }, [allFiles, query, sortId]);
+  }, [allFiles, query, sortId, hidingUnplanned]);
   const groups = useMemo(() => (grouped ? groupByFolder(visibleFiles) : [{ dir: null, files: visibleFiles }]), [grouped, visibleFiles]);
   // 화면에 보이는 순서 그대로의 목록 (↑↓ 이동 기준)
   const orderedFiles = useMemo(() => groups.flatMap((group) => group.files), [groups]);
@@ -485,8 +494,12 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile, foot
       </div>
     );
   };
-  const filtering = terms.length > 0;
-  const clearFilters = () => setQuery('');
+  const filtering = terms.length > 0 || hidingUnplanned;
+  const clearFilters = () => {
+    setQuery('');
+    // 체크박스가 보일 때(계획 밖 파일이 있을 때)만 끔. 저장된 설정이라 다른 작업에 번지지 않게
+    if (hidingUnplanned) setHideUnplanned(false);
+  };
 
   const canCommit = Boolean(gitInfo) && committable.length > 0;
 
@@ -527,6 +540,7 @@ function ChangedFilesTab({ session, data, plan, selectedPath, onSelectFile, foot
                 onChange={setSortId}
               />
               <CheckboxInput size="sm" label="폴더별" value={grouped} onChange={setGrouped} />
+              {unplannedCount > 0 && <CheckboxInput size="sm" label={`계획 밖 제외 (${unplannedCount})`} value={hideUnplanned} onChange={setHideUnplanned} />}
               <CopyButton text={visibleFiles.map((file) => file.path).join('\n')} label="경로 복사" />
             </div>
           </div>
@@ -637,6 +651,8 @@ export function FileChangeView({ session, file, onClose, onSelectSession = null 
   const [wrap, setWrap] = useStoredState('codeViewWrap', false);
   const [layout, setLayout] = useStoredState('diffLayout', 'unified');
   const [intentOpen, setIntentOpen] = useStoredState('fileIntentOpen', true);
+  // md 파일 보기 방식: 'preview'(문서 미리보기) | 'diff'(수정 조각). 변경 파일 창(DiffViewer)과 같은 저장 값
+  const [docView, setDocView] = useStoredState('docView', 'preview');
 
   useEffect(() => {
     setCurrent(file);
@@ -675,6 +691,11 @@ export function FileChangeView({ session, file, onClose, onSelectSession = null 
     return review ? parseFindings(review.text).findings : [];
   }, [session.events]);
 
+  // 지운 파일·내용이 남지 않은 수정 기록(Codex·셸)만 있는 파일은 미리보기 없음 (DiffViewer 와 같은 조건)
+  const canPreview = isMarkdownPath(file.path) && current.status !== 'D' && (current.edits ?? []).some((edit) => edit.after !== undefined);
+  const blameShown = blameOn && current.status !== 'D';
+  const previewShown = canPreview && docView !== 'diff' && !blameShown;
+
   return (
     <section className="file-change-view" aria-label={`${file.path} 변경 내용`}>
       <header className="file-change-header">
@@ -682,7 +703,13 @@ export function FileChangeView({ session, file, onClose, onSelectSession = null 
         <span className={`file-status file-status-${current.status}`}>{fileStatusLabel(current)}</span>
         <span className="file-change-path" title={file.path}>{file.path}</span>
         <LineStats file={current} />
-        {!(blameOn && current.status !== 'D') && <DiffLayoutToggle layout={layout} onChange={setLayout} />}
+        {canPreview && !blameShown && (
+          <SegmentedControl size="sm" label="문서 보기 방식" value={previewShown ? 'preview' : 'diff'} onChange={setDocView}>
+            <SegmentedControlItem value="preview" label="미리보기" title="지금 파일을 문서로 보기. 이 작업이 바꾼 절은 왼쪽 막대" />
+            <SegmentedControlItem value="diff" label="변경" title="수정 조각(바뀌기 전·후 줄) 보기" />
+          </SegmentedControl>
+        )}
+        {!blameShown && !previewShown && <DiffLayoutToggle layout={layout} onChange={setLayout} />}
         <CheckboxInput size="sm" label="줄바꿈" value={wrap || isDocPath(file.path)} isDisabled={isDocPath(file.path)} onChange={setWrap} />
         <Button size="sm" variant="ghost" icon={<Icon name="refresh" size={14} />} label="새로고침" tooltip="변경 내용·의도 다시 받기" onClick={() => setRevision((previous) => previous + 1)} />
         {current.status !== 'D' && (
@@ -723,9 +750,11 @@ export function FileChangeView({ session, file, onClose, onSelectSession = null 
         )}
       </div>
       {loadError && <Banner className="file-change-error" status="error" role="alert" title="불러오기 실패" description={loadError} />}
-      {blameOn && current.status !== 'D'
+      {blameShown
         ? <BlameView key={revision} session={session} filePath={file.path} onSelectSession={onSelectSession} />
-        : <EditList file={current} wrap={wrap} layout={layout} minimap findings={findings} />}
+        : previewShown
+          ? <MarkdownPreview key={revision} sessionId={session.id} path={file.path} />
+          : <EditList file={current} wrap={wrap} layout={layout} minimap findings={findings} />}
     </section>
   );
 }

@@ -41,6 +41,9 @@
 .code-view-split .code-table { width: 100%; table-layout: fixed; }
 .code-view-split .code-num { width: 3.6em; min-width: 0; }
 .code-view-split .code-sign { width: 1.8em; }
+.code-view-split .code-col-num { width: 3.6em; }
+.code-view-split .code-col-sign { width: 1.8em; }
+.code-view-split .code-col-text { width: 50%; }
 .code-view-split .code-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-view-split .code-row > td:nth-child(4) { border-left: 1px solid var(--border); }
 .code-view-split td.code-add { background: var(--color-syntax-added); }

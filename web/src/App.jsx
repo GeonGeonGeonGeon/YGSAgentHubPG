@@ -16,11 +16,12 @@ import { bindingIdForEvent, bindingIdOf, effectiveShortcuts } from './customShor
 import { focusLater, isTypingTarget, runPublishedAction, usePublishedActionList } from './sessionActions.js';
 import { StaleServerBanner, useServerRestart, useStaleServerCode } from './ServerRestart.jsx';
 import { groupHubConversations } from '../../shared/hub-conversations.js';
-import { NewSessionForm } from './NewSessionForm.jsx';
+import { NewSessionForm, newTaskDraftProject } from './NewSessionForm.jsx';
 import { ProjectSettingsDialog } from './ProjectSettings.jsx';
 import { SessionView, queueHoldKey, isLogAltKey } from './SessionView.jsx';
 import { Sidebar, byReviewOrder, sectionOrderIds } from './Sidebar.jsx';
 import { SettingsPage, StatsPage } from './StatsPage.jsx';
+import { MdViewerPage } from './MdViewerPage.jsx';
 import { HomePage } from './HomePage.jsx';
 import { AltKeyHints, RailButton } from './ui2.jsx';
 import { Icon } from './icons.jsx';
@@ -441,21 +442,35 @@ export default function App() {
     setSelectedSessionId(sessionId);
   };
   // 화면 전체가 같은 설정을 공유. 바꿀 부분만 넘기면 서버에 전체를 저장. 실패하면 예외
+  // 담당 목록(categories)은 그걸 고칠 때만 보냄: 서버는 받은 목록에 없는 상주 프로필 파일을 지우므로(server/residents.js syncCategories)
+  // 다른 탭·서버가 만든 새 상주를 낡은 목록으로 지우지 않게
   const saveSettings = async (patch) => {
-    const saved = await api.saveSettings({ ...settings, ...patch });
+    const { categories: _categories, ...current } = settings;
+    const saved = await api.saveSettings({ ...current, ...patch });
     setSettings({ ...EMPTY_SETTINGS, ...saved });
     // Codex 모델 ID 를 바꾸면 선택지도 다시 받음
     if (patch.codexModelIds) setProviders(await api.fetchProviders());
     return saved;
   };
-  // name: 'home'·'stats'(통계)·'settings'(설정)
+  // 서버가 설정 밖에서 바꾼 값(새 상주 프로필 등)을 다시 받음. 낡은 분야 목록으로 저장해 새 프로필 파일이 지워지지 않게
+  const reloadSettings = () => api.fetchSettings().then((loaded) => setSettings({ ...EMPTY_SETTINGS, ...loaded })).catch(() => {});
+  // name: 'home'·'mdviewer'(MD 뷰어)·'stats'(통계)·'settings'(설정)
   const openPage = (name) => {
     setSelectedSessionId(null);
     setPage(name);
   };
   const openHome = () => openPage('home');
+  const openMdViewer = () => openPage('mdviewer');
   const openStats = () => openPage('stats');
-  const openSettings = () => openPage('settings');
+  const openSettings = () => {
+    reloadSettings();
+    openPage('settings');
+  };
+  // 다른 탭에서 새 상주를 만들었을 수 있으므로 이 창으로 돌아오면 설정(담당 목록)을 다시 받음
+  useEffect(() => {
+    window.addEventListener('focus', reloadSettings);
+    return () => window.removeEventListener('focus', reloadSettings);
+  }, []);
   const selectSessionRef = useRef(selectSession);
   selectSessionRef.current = selectSession;
   // 하위 작업이 대기·실행 중인 부모는 검토 필요가 아니라 대기로 표시 (홈·사이드바·팔레트·다음 검토 필요 작업 공통)
@@ -602,6 +617,7 @@ export default function App() {
               onCreated={handleCreated}
               onDeleted={() => setSelectedSessionId(null)}
               onOpenNextUnseen={reviewTaskIds.some((id) => id !== selectedSession.id) ? openNextUnseen : null}
+              onSettingsChanged={reloadSettings}
             />
           </div>
         </>
@@ -625,8 +641,9 @@ export default function App() {
         />
       );
     }
+    if (page === 'mdviewer') return <MdViewerPage />;
     if (page === 'stats') return <StatsPage sessions={sessionSummaries} categories={settings.categories} shortcuts={shortcuts} onCreated={(session) => { setPage(null); handleCreated(session); }} />;
-    if (page === 'settings') return <SettingsPage settings={settings} saveSettings={saveSettings} uiZoom={uiZoom} onUiZoomChange={setUiZoom} uiDensity={uiDensity} onUiDensityChange={setUiDensity} uiTheme={uiTheme} onUiThemeChange={setUiTheme} uiSpacing={uiSpacing} onUiSpacingChange={setUiSpacing} />;
+    if (page === 'settings') return <SettingsPage settings={settings} saveSettings={saveSettings} onSettingsChanged={reloadSettings} uiZoom={uiZoom} onUiZoomChange={setUiZoom} uiDensity={uiDensity} onUiDensityChange={setUiDensity} uiTheme={uiTheme} onUiThemeChange={setUiTheme} uiSpacing={uiSpacing} onUiSpacingChange={setUiSpacing} />;
     return (
       <NewSessionForm
         providers={providers}
@@ -661,7 +678,8 @@ export default function App() {
     { id: 'palette', label: '명령 팔레트 열기', hint: '단축키 바꾸기', run: () => setPaletteOpen(true) },
     { id: 'help', label: '단축키 도움말', hint: '키보드 단축키 목록', shortcut: '?', run: () => setHelpOpen(true) },
     // 둘 다 고정 프로젝트의 새 작업 입력창만 엶 (startNewTaskIn, 실행은 안 함). Alt+N = 허브를 뺀 맨 위 프로젝트 (그런 프로젝트가 없으면 동작 없음 — 허브 입력창이 열리지 않게)
-    ...(firstOtherProject ? [{ id: 'new', label: '새 작업 (허브 뺀 맨 위 프로젝트)', hint: firstOtherProject, run: () => startNewTaskIn(firstOtherProject) }] : []),
+    // 일반 프로젝트 공간에 쓰던 초안(요청 글·되묻기 질문)이 있으면 그 초안의 프로젝트로 돌아감 (NewSessionForm newTaskDraftProject)
+    ...(firstOtherProject ? [{ id: 'new', label: '새 작업 (허브 뺀 맨 위 프로젝트)', hint: firstOtherProject, run: () => startNewTaskIn(newTaskDraftProject() ?? firstOtherProject) }] : []),
     // id 'hub' 는 예전 허브 화면 키의 저장값(settings.shortcuts.hub)을 이어받음
     ...(hubProject ? [{ id: 'hub', label: 'AgentHubPG 새 작업', hint: settings.hubDir, run: () => startNewTaskIn(hubProject) }] : []),
     { id: 'restart', label: '빌드 + 서버 재시작', hint: '화면 빌드 서버 재시작 적용', run: serverRestart.start },
@@ -670,6 +688,7 @@ export default function App() {
     { id: 'active-prev', label: '이전 진행 중 작업 열기 (실행 중·대기 작업)', run: () => openAdjacentActive(-1) },
     { id: 'move', label: '목록의 다음 작업 (이전은 Alt+↑)', shortcut: 'Alt+↓', run: () => moveSelection(1) },
     { id: 'home', label: '홈 (작업 진행 현황) 열기', run: openHome },
+    { id: 'mdviewer', label: 'MD 뷰어 열기', hint: '마크다운 파일 미리보기', run: openMdViewer },
     { id: 'stats', label: '통계 열기', run: openStats },
     { id: 'settings', label: '설정 열기', hint: '동시 실행 한도 화면 크기 내 프롬프트 Codex 모델', run: openSettings },
     { id: 'filter', label: '목록에서 제목 필터', hint: '검색', run: () => { setSidebarCollapsed(false); setSearchFocusRequest((previous) => previous + 1); } },
@@ -723,6 +742,7 @@ export default function App() {
           mark={staleServerCode.files.length > 0 && <Badge variant="warning" label={String(staleServerCode.files.length)} />}
         />
         <span className="rail-spacer" />
+        <RailButton icon="file" label="MD 뷰어" tooltip="MD 뷰어: .md 파일을 끌어다 놓아 목록에 쌓고 미리보기" selected={page === 'mdviewer'} onClick={openMdViewer} />
         <RailButton icon="chart" label="통계" tooltip="프로젝트·AI별 작업·비용 통계" selected={page === 'stats'} onClick={openStats} />
         {/* 알림이 켜져 있으면 눌러도 그대로라 비활성으로 보이지 않게 둠 (차단·미지원만 비활성) */}
         <RailButton

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -21,9 +21,9 @@ export function clarifiedSuffix(questions, answers) {
 }
 
 // 실행 전 되묻기 질문 카드: 질문마다 선택지(맨 앞이 추천, 기본 선택)·알아서 판단·직접 입력 (Astryx RadioList)
-export function ClarifyPanel({ questions, busy, onRun, onSkip, onCancel }) {
-  const [answers, setAnswers] = useState(() => questions.map(() => ({ choice: 0, custom: '' })));
-  const update = (index, patch) => setAnswers((previous) => previous.map((answer, at) => (at === index ? { ...answer, ...patch } : answer)));
+// answers·onAnswersChange: 고른 답 [{ choice, custom }] 은 부모(새 작업 초안)가 들고 있어 화면을 떠났다 와도 남음
+export function ClarifyPanel({ questions, answers, onAnswersChange, busy, onRun, onSkip, onCancel }) {
+  const update = (index, patch) => onAnswersChange(answers.map((answer, at) => (at === index ? { ...answer, ...patch } : answer)));
   return (
     <section className="clarify-panel" aria-label="실행 전 되묻기">
       <p className="clarify-head">실행 전에 확인할 점 <span className="form-hint">고른 답은 요청 끝에 붙어 함께 전달됩니다</span></p>

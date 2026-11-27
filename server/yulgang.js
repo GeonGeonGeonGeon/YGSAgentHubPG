@@ -27,7 +27,7 @@ export const DEFAULT_CATEGORIES = [
     hint: 'YulGangS/Assets/Scripts/Share/Network (패킷 구현의 중심 경로는 아직 확정되지 않음, 먼저 찾아 보고에 적을 것). 서버 본체 소스는 이 저장소에서 확인되지 않음' },
   { id: OTHER_CATEGORY, label: '기타', keywords: '', hint: '' },
 ];
-// 허브 관리 작업(AgentHubPG 프로젝트) 분야 (2026-11-13). 분야 목록에 항상 들어 있고(지우면 다시 생김),
+// 허브 관리 작업(AgentHubPG 프로젝트) 분야 (2026-11-13). 상주 프로필이 생긴 뒤(2026-11-16)로는 처음 만들 때의 기본값이고, 항상 남는 것은 허브 기타·지난 허브 대화뿐 (sanitizeCategories allHub),
 // 허브 작업은 이 안에서만, 다른 프로젝트 작업은 이 밖에서만 고름 (categoriesFor). 지난 허브 대화는 화면이 'hub-legacy' 로 묶음
 export const HUB_CATEGORY_PREFIX = 'hub-';
 export const HUB_OTHER_CATEGORY = 'hub-other';
@@ -40,8 +40,8 @@ export const HUB_CATEGORIES = [
   { id: HUB_OTHER_CATEGORY, label: '기타', group: '허브', keywords: '', hint: '' },
   { id: HUB_LEGACY_CATEGORY, label: '지난 허브 대화', group: '허브', keywords: '', hint: '' },
 ];
-const CATEGORIES_MAX = 30;
-const CATEGORY_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
+export const CATEGORIES_MAX = 30;
+export const CATEGORY_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 const short = (value, maxChars) => (typeof value === 'string' ? value.trim().slice(0, maxChars) : '');
 const isHubCategory = (id) => typeof id === 'string' && id.startsWith(HUB_CATEGORY_PREFIX);
@@ -52,8 +52,10 @@ export function categoriesFor(categories, hub) {
   return { list, fallback: hub ? HUB_OTHER_CATEGORY : OTHER_CATEGORY };
 }
 
-// 설정에 저장할 분야 목록. id 가 없거나 겹치면 새로 만들고, '기타'·허브 분야는 항상 남김
-export function sanitizeCategories(categories) {
+// 설정에 저장할 분야 목록. id 가 없거나 겹치면 새로 만들고, '기타'·허브 기타·지난 허브 대화는 항상 남김
+// allHub: 빠진 허브 기본 분야를 모두 채움 (코드 기본 목록·처음 만들 때). 프로필이 원본인 저장·목록은 false 라 지운 허브 담당이 되살아나지 않음
+const REQUIRED_HUB_IDS = new Set([HUB_OTHER_CATEGORY, HUB_LEGACY_CATEGORY]);
+export function sanitizeCategories(categories, { allHub = true } = {}) {
   const list = Array.isArray(categories) ? categories : DEFAULT_CATEGORIES;
   const seen = new Set();
   const result = [];
@@ -66,7 +68,7 @@ export function sanitizeCategories(categories) {
     result.push({ id, label, keywords: short(category?.keywords, 300), hint: short(category?.hint, 1000), group: short(category?.group, 30), template: short(category?.template, 4000), checklistHints: short(category?.checklistHints, 1000), expertPrompt: short(category?.expertPrompt, 2000) });
   }
   if (!seen.has(OTHER_CATEGORY)) result.push({ ...DEFAULT_CATEGORIES.find((category) => category.id === OTHER_CATEGORY) });
-  for (const category of HUB_CATEGORIES) if (!seen.has(category.id)) result.push({ ...category, template: '', checklistHints: '', expertPrompt: '' });
+  for (const category of HUB_CATEGORIES) if (!seen.has(category.id) && (allHub || REQUIRED_HUB_IDS.has(category.id))) result.push({ ...category, template: '', checklistHints: '', expertPrompt: '' });
   return result;
 }
 
@@ -161,7 +163,7 @@ export function purposeAgents(purpose, { codegraph = false } = {}) {
 }
 
 // ── 분야 전문가 (소분류마다 하나, 읽기 전용) ──
-// 목적별 서브에이전트와 함께 붙음. 프롬프트는 그 분야의 설정(expertPrompt·hint·keywords·checklistHints)·분야 작업 메모·관련 지도로 만듦
+// 목적별 서브에이전트와 함께 붙음. 프롬프트는 담당 상주 프로필(소개 expertPrompt·기억 memory·점검 항목 checklistHints, server/residents.js)·hint·keywords·분야 작업 메모·관련 지도로 만듦
 export const EXPERT_AGENT = 'domain-expert';
 const EXPERT_NOTES_MAX = 15;
 const EXPERT_NOTES_CHARS = 2000;
@@ -177,7 +179,7 @@ export function expertAgent({ category, label, notes = [], mapNames = [] }, { co
     total += note.length;
     picked.unshift(note);
   }
-  if (!category.expertPrompt && !category.hint && !category.keywords && !category.checklistHints && !picked.length && !mapNames.length) return null;
+  if (!category.expertPrompt && !category.memory && !category.hint && !category.keywords && !category.checklistHints && !picked.length && !mapNames.length) return null;
   const facts = [
     category.hint && `- 코드 출발점: ${category.hint}`,
     category.keywords && `- 분야 단어: ${category.keywords}`,
@@ -189,6 +191,7 @@ export function expertAgent({ category, label, notes = [], mapNames = [] }, { co
     description: `${label} 분야 전문가. 이 분야의 코드 위치·관례·함정을 조사하거나 여러 파일(3개 이상)에 걸친 변경 범위를 정할 때 사용`,
     prompt: [
       `당신은 이 프로젝트의 \`${label}\` 분야 전문가입니다.${category.expertPrompt ? ` ${category.expertPrompt}` : ''}`,
+      category.memory && `담당 상주 기억 (정리된 핵심 파일·관례·함정·검증 방법. 코드와 다르면 코드를 믿을 것):\n${category.memory}`,
       facts.length && `이 분야 자료:\n${facts.join('\n')}`,
       `메인 에이전트의 질문에 이 분야 지식과 코드 확인으로 답하세요: 관련 파일·클래스 위치, 분야 관례, 함정, 바꾸면 영향받는 곳, 확인할 점. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
     ].filter(Boolean).join('\n\n'),
@@ -217,7 +220,7 @@ const WORKFLOW_BY_PURPOSE = {
 };
 
 // 목적·분야 안내를 지시문으로. subagents: 서브에이전트를 쓸 수 있는 실행(Claude, noSubagents 아님)
-// categoryInfo: 작업 시작 때의 분야 { label, hint }. similarText: 같은 분야 참고 작업 (similarTasksText)
+// categoryInfo: 작업 시작 때의 분야 { label, hint, core(담당 상주 핵심) }. similarText: 같은 분야 참고 작업 (similarTasksText)
 // expert: 분야 전문가 서브에이전트를 붙였는지. expertPrompt: 서브에이전트가 없는 실행(Codex·서브에이전트 끔)에 지시문으로 줄 분야 전문가 설명
 export function purposeInstructions({ purpose, categoryInfo, similarText, subagents, expert = false, expertPrompt = '' }) {
   const parts = [];
@@ -226,6 +229,8 @@ export function purposeInstructions({ purpose, categoryInfo, similarText, subage
   const header = [`## 작업 분류`, `- 분야: ${categoryInfo?.label ?? '기타'}`, `- 목적: ${purposeLabel ?? '일반'}`];
   if (categoryInfo?.hint) header.push(`- 이 분야 코드 출발점: ${categoryInfo.hint}`);
   parts.push(header.join('\n'));
+  const residentText = residentCoreText(categoryInfo);
+  if (residentText) parts.push(residentText);
   if (workflow) {
     const steps = workflow.steps.map((step, index) => `${index + 1}. ${subagents ? step : step.replace(/ \([^)]*\)$/, '')}`).join('\n');
     parts.push([
@@ -243,6 +248,20 @@ export function purposeInstructions({ purpose, categoryInfo, similarText, subage
   return parts.join('\n\n');
 }
 
+// 담당 상주의 핵심(첫 턴 지시문용, 1000자). 없으면 ''
+const RESIDENT_CORE_MAX = 1000;
+export function residentCoreText(categoryInfo) {
+  const core = String(categoryInfo?.core ?? '').trim().slice(0, RESIDENT_CORE_MAX);
+  // 테스트 레시피(프로필 test): 허브 자동 확인이 프로젝트 테스트 명령 뒤에 붙여 돌림 (index.js autoCheckResults)
+  const recipe = String(categoryInfo?.test ?? '').trim();
+  if (!core && !recipe) return '';
+  return [
+    `## 담당 상주 (${categoryInfo.label ?? '이 분야'} 담당)`,
+    core && `담당 상주가 정리한 이 분야의 핵심입니다. 코드와 다르면 코드를 믿으세요.\n${core}`,
+    recipe && `테스트 레시피: 파일을 고친 턴이 끝나면 허브가 프로젝트 테스트 명령에 \`${recipe}\` 를 붙여 자동 확인합니다. 바꾼 동작이 이 레시피에 걸리는 테스트로 확인되게 하세요.`,
+  ].filter(Boolean).join('\n');
+}
+
 // 서브에이전트 사용 규칙(서브에이전트를 쓰는 실행) 또는 분야 전문가 관점(지시문만 받는 실행)
 function subagentText({ subagents, expert = false, expertPrompt = '', label }) {
   if (subagents) {
@@ -256,13 +275,15 @@ function subagentText({ subagents, expert = false, expertPrompt = '', label }) {
   return expertPrompt ? `## 분야 전문가 관점 (${label ?? '이 분야'})\n${expertPrompt}` : '';
 }
 
-// 허브 관리 작업용: 목적별 서브에이전트(YulGangS 전용) 없이 분야 전문가만. 붙일 전문가가 없으면 { text: '' }
+// 허브 관리 작업용: 목적별 서브에이전트(YulGangS 전용) 없이 담당 상주 핵심 + 분야 전문가만. 둘 다 없으면 { text: '' }
 export function expertRunOptions(guide, provider, { noSubagents = false, codegraph = false, expert = null } = {}) {
   const subagents = provider === 'claude' && !noSubagents;
   const label = guide.categoryInfo?.label ?? expert?.category?.label;
   const definition = subagents && expert ? expertAgent({ ...expert, label }, { codegraph }) : null;
-  if (definition) return { text: subagentText({ subagents: true, expert: true, label }), agents: { [EXPERT_AGENT]: definition } };
-  return { text: subagents ? '' : subagentText({ subagents: false, expertPrompt: expert?.category?.expertPrompt ?? '', label }) };
+  const join = (...parts) => parts.filter(Boolean).join('\n\n');
+  const residentText = residentCoreText(guide.categoryInfo);
+  if (definition) return { text: join(residentText, subagentText({ subagents: true, expert: true, label })), agents: { [EXPERT_AGENT]: definition } };
+  return { text: join(residentText, subagents ? '' : subagentText({ subagents: false, expertPrompt: expert?.category?.expertPrompt ?? '', label })) };
 }
 
 // ── 같은 분야 참고 작업 ──

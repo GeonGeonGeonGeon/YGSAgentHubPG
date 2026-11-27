@@ -25,6 +25,7 @@ import { checklistProgress, completeWarning } from './checklist-model.js';
 import { StatusShape, sessionCategoryColor, statusShapeOf } from './ui2.jsx';
 import { AutoRetryNotice, PermissionRequests, PlanApprovalBanner } from './TaskAutomationCards.jsx';
 import { TaskWorkflow } from './TaskWorkflow.jsx';
+import { MemoryProposalCard } from './MemoryProposalCard.jsx';
 import { BudgetBanner, FailureDiagnosis, StallBanner } from './RunInterventions.jsx';
 import { AlertTray } from './AlertTray.jsx';
 import { STAGES, canHold, heldQueue, isHeld, progressStageOf, stripStageReport, taskReports, waitLabel } from '../../shared/workflow.js';
@@ -67,8 +68,8 @@ function ClassificationPicker({ session, categories, onError }) {
     ...categories.map((category) => ({ value: category.id, label: categoryLabel(categories, category.id) })),
   ];
   return (
-    <span className="classification-picker" title="분야·목적 바꾸기 (목록·통계 분류용. 이미 시작한 작업의 지시문·서브에이전트는 시작 때 값 그대로)">
-      <Selector size="sm" width={150} label="작업 분야" isLabelHidden options={categoryOptions} value={categoryOf(session)} onChange={(category) => update({ category })} />
+    <span className="classification-picker" title="담당·목적 바꾸기 (목록·통계 분류용. 이미 시작한 작업의 지시문·서브에이전트는 시작 때 값 그대로)">
+      <Selector size="sm" width={150} label="담당" isLabelHidden options={categoryOptions} value={categoryOf(session)} onChange={(category) => update({ category })} />
       <Selector size="sm" width={110} label="작업 목적" isLabelHidden options={PURPOSES.map((purpose) => ({ value: purpose.id, label: purpose.label }))}
         value={session.purpose ?? 'general'} onChange={(purpose) => update({ purpose })} />
     </span>
@@ -121,7 +122,7 @@ function NextModelPicks({ session, providers, onError }) {
   });
 }
 
-export function SessionView({ session, allSessions, categories = [], maxConcurrent, providers = [], peerSession = null, queuedMessage, onQueue, onSelect, onCopyToNew, onCreated, onDeleted, onOpenNextUnseen = null }) {
+export function SessionView({ session, allSessions, categories = [], maxConcurrent, providers = [], peerSession = null, queuedMessage, onQueue, onSelect, onCopyToNew, onCreated, onDeleted, onOpenNextUnseen = null, onSettingsChanged }) {
   const [prompt, setPrompt] = useStoredState(`draft:${session.id}`, '');
   const [errorMessage, setErrorMessage] = useState('');
   const [sending, setSending] = useState(false);
@@ -453,7 +454,7 @@ export function SessionView({ session, allSessions, categories = [], maxConcurre
           description="추가 지시마다 이 전체를 다시 처리하므로, 이어서 할 일은 새 작업으로 시작하는 편이 사용량이 적습니다."
           endContent={(
             <>
-              <Button size="sm" variant="primary" label="이어서 새 작업" tooltip="같은 프로젝트·분야·모델로 새 작업 화면을 열고 이 작업을 잇는다는 첫 줄을 채웁니다" onClick={continueInNewTask} />
+              <Button size="sm" variant="primary" label="이어서 새 작업" tooltip="같은 프로젝트·담당·모델로 새 작업 화면을 열고 이 작업을 잇는다는 첫 줄을 채웁니다" onClick={continueInNewTask} />
               <Button size="sm" label="복제해 새 작업" onClick={copyToNew} />
             </>
           )}
@@ -604,6 +605,14 @@ export function SessionView({ session, allSessions, categories = [], maxConcurre
             showToast('툴 제작 허브 작업을 만들었습니다. 테스트를 통과하면 등록부에 오릅니다');
           })}
           onReject={(candidate) => runAction(() => api.rejectToolCandidate(session.id, candidate.id))} />
+      )}
+      {session.memoryProposal && session.memoryProposal.status !== 'rejected' && (
+        <MemoryProposalCard sessionId={session.id} proposal={session.memoryProposal}
+          onDone={(proposal, updated) => {
+            if (updated?.memoryProposal?.status !== 'approved') return;
+            showToast(proposal.kind === 'resident' ? '새 상주 프로필을 만들었습니다. 🛠 설정의 상주 에이전트에서 채우세요' : '상주 기억에 반영했습니다');
+            if (proposal.kind === 'resident') onSettingsChanged?.();
+          }} />
       )}
       {readOnlyLog && (
         <Banner className="session-banner" status="info" role="status" title={`지난 허브 관리 대화 기록입니다${peerSession ? ` · ${peerLabel} 기록을 시간순으로 합쳐 보여 줍니다` : ''}.`}
@@ -821,7 +830,7 @@ function SubtaskCard({ subtasks, blockReason, onAdd, onSelect, proposals = [], p
           </span>
         )}
         <Button size="sm" icon={<Icon name="plus" size={14} />} label="추가" isDisabled={Boolean(blockReason)} onClick={onAdd}
-          tooltip={blockReason || '이 작업의 폴더·분야·모델 설정을 물려받는 하위 작업을 새 작업 화면에서 만듭니다 (체크리스트 항목에서도 만들 수 있음)'} />
+          tooltip={blockReason || '이 작업의 폴더·담당·모델 설정을 물려받는 하위 작업을 새 작업 화면에서 만듭니다 (체크리스트 항목에서도 만들 수 있음)'} />
       </div>
       {open && orderedProposals.length > 0 && (
         <div className="subtask-proposals">
@@ -1048,13 +1057,14 @@ export function SummaryCard({ session, logEvents, onOpenDiff, onNotify }) {
 
   // 본문의 파일 경로(`a/b.js:12`)를 누르면 이 작업이 고친 파일일 때 변경 보기, 아니면 경로 복사 (markdown.jsx PathChip)
   const markdownContext = useMemo(() => ({
+    cwd: session.cwd,
     onPath: (path) => {
       const match = matchEditedPath(path, (changes?.files ?? []).map((file) => file.path));
       if (!match) return false;
       onOpenDiff(match);
       return true;
     },
-  }), [changes, onOpenDiff]);
+  }), [changes, onOpenDiff, session.cwd]);
 
   const renderPart = (part, index) => {
     if (!part.label) return <Markdown key={index} text={part.text} />;
@@ -1506,6 +1516,7 @@ function EventLog({ events, running, id, keyboard = false, hub = null, provider 
   const editedPaths = [...new Set(turns.flatMap((turn) => turn.files))];
   const markdownContext = hub ? {
     foldCode: true,
+    cwd: hub.cwd,
     onPath: (text) => {
       const matched = matchEditedPath(text, editedPaths);
       if (matched) hub.openFile(matched);

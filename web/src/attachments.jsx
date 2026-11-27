@@ -44,6 +44,9 @@ const formatSize = (bytes) => {
 export function useAttachments() {
   const [attachments, setAttachments] = useState([]);
   const [error, setError] = useState('');
+  // 전송 함수가 예전 렌더에서 만들어져도(되묻기 응답을 기다린 뒤 실행 등) 그사이 뺀 첨부를 보내지 않게 최신 목록을 읽음
+  const latest = useRef(attachments);
+  latest.current = attachments;
 
   const addFiles = async (fileList) => {
     setError('');
@@ -86,7 +89,7 @@ export function useAttachments() {
   };
 
   const withAttachments = (text) => {
-    const ready = attachments.filter((attachment) => attachment.path);
+    const ready = latest.current.filter((attachment) => attachment.path);
     if (ready.length === 0) return text;
     const list = ready.map((attachment) => {
       if (attachment.originalPath) return `- ${attachment.path} (긴 변 ${IMAGE_MAX_SIDE}px 로 줄인 사본. 작은 글씨가 안 보일 때만 원본: ${attachment.originalPath})`;

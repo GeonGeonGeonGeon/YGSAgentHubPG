@@ -125,3 +125,31 @@ test('분야 전문가: 추정 단어·지도만 있어도 붙고, 허브 작업
   assert.match(hub.text, /3개 이상이거나/);
   assert.equal(yulgang.expertRunOptions(guide, 'codex', { expert: { category: { ...ui, expertPrompt: '화면 관례' } } }).text.includes('화면 관례'), true);
 });
+
+test('담당 상주: 전문가는 소개·기억·점검 항목을, 메인 지시문은 ## 담당 상주 절에 핵심(1000자)을 받음', () => {
+  const skill = { id: 'combat-skill', label: '스킬', group: '전투', keywords: '', hint: '', checklistHints: '쿨타임 확인', expertPrompt: '스킬 이벤트 순서를 잘 압니다.', memory: '### 함정\n- 쿨타임은 서버 기준', core: 'SkillManager 가 시작점' };
+  const guide = { purpose: 'bug', categoryInfo: { label: '전투 / 스킬', hint: '', core: skill.core } };
+  const claude = yulgang.guideRunOptions(guide, 'claude', { expert: { category: skill } });
+  const agent = claude.agents[yulgang.EXPERT_AGENT];
+  for (const part of ['스킬 이벤트 순서', '담당 상주 기억', '쿨타임은 서버 기준', '쿨타임 확인']) assert.ok(agent.prompt.includes(part), part);
+  assert.match(claude.text, /## 담당 상주 \(전투 \/ 스킬 담당\)\n[^\n]*\nSkillManager 가 시작점/);
+  assert.ok(claude.text.indexOf('## 담당 상주') < claude.text.indexOf('## 진행 순서'), '작업 분류 바로 뒤');
+  // Codex 메인도 첫 턴 지시문으로 같은 절을 받음
+  assert.match(yulgang.guideRunOptions(guide, 'codex', { expert: { category: skill } }).text, /## 담당 상주[\s\S]*SkillManager/);
+  // 기억만 있어도 전문가가 붙음
+  assert.ok(yulgang.expertAgent({ category: { id: 'x', keywords: '', hint: '', memory: '기억' }, label: 'x' }));
+  // 핵심이 없으면 절이 없고, 길면 1000자로 자름
+  assert.doesNotMatch(yulgang.guideRunOptions({ ...guide, categoryInfo: { label: 'x' } }, 'claude').text, /담당 상주/);
+  assert.equal(yulgang.residentCoreText({ label: 'x', core: '가'.repeat(1500) }).split('\n').at(-1).length, 1000);
+  // 허브 관리 작업(전문가만)도 핵심 절을 받음
+  const hub = yulgang.expertRunOptions({ categoryInfo: { label: '허브 / 화면', core: '화면은 Astryx' } }, 'claude', { expert: { category: { id: 'hub-web', keywords: '화면', hint: '' } } });
+  assert.match(hub.text, /## 담당 상주[\s\S]*화면은 Astryx[\s\S]*## 서브에이전트 사용/);
+  assert.match(yulgang.expertRunOptions({ categoryInfo: { label: 'x', core: '핵심' } }, 'claude').text, /## 담당 상주/);
+});
+
+test('담당 상주 절: 핵심 없이 테스트 레시피만 있어도 레시피 안내를 넣음', () => {
+  const text = yulgang.residentCoreText({ label: '스킬', test: '--edit SkillTests' });
+  assert.match(text, /^## 담당 상주 \(스킬 담당\)\n테스트 레시피: .*`--edit SkillTests`/);
+  assert.doesNotMatch(text, /핵심입니다/);
+  assert.equal(yulgang.residentCoreText({ label: '스킬', core: '', test: '' }), '');
+});

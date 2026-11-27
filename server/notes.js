@@ -129,5 +129,19 @@ export function createNotesStore(file = DEFAULT_FILE) {
     };
   }
 
-  return { addNotes, contextFor, notesOf, flush };
+  // 상주 기억에 반영된 분야 노트 지우기 (server/memory-proposals.js 수정안 승인). 지운 개수
+  function removeCategoryNotes(session, ids) {
+    if (!ids?.length) return 0;
+    const store = load();
+    const key = categoryKeyOf(session);
+    const list = store.categories[key] ?? [];
+    const drop = new Set(ids);
+    const next = list.filter((note) => !drop.has(note.id));
+    if (next.length === list.length) return 0;
+    store.categories[key] = next;
+    save();
+    return list.length - next.length;
+  }
+
+  return { addNotes, contextFor, notesOf, removeCategoryNotes, flush };
 }

@@ -18,7 +18,7 @@ import { STAGES, awaitsApproval, canHold, categoryPath, isHeld, isReviewNeeded, 
 import { checklistProgress, completeWarning } from './checklist-model.js';
 import { recordUsage } from './shortcutUsage.js';
 import { StatusShape, sessionCategoryColor, useJustFinished } from './ui2.jsx';
-import { STATUS_LABELS, buildQueueInfo, categoryLabel, categoryOf, copyText, folderName, formatRelative, formatRelativeShort, projectLabel, projectOf, providerLabel, useNow, useStoredState } from './util.js';
+import { STATUS_LABELS, buildQueueInfo, categoryLabel, categoryOf, copyText, folderName, formatRelative, formatRelativeShort, projectLabel, projectOf, providerLabel, residentLabel, residentName, useNow, useStoredState } from './util.js';
 
 // 복구가 필요한 상태. 확인 대기(waiting)는 실패가 아니므로 제외
 const PROBLEM_STATUSES = new Set(['failed', 'stopped', 'blocked']);
@@ -242,7 +242,7 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
       const path = categoryPath(category);
       let branch = tree.find(item => item.title === path.parent);
       if (!branch) { branch = { title: path.parent, leaves: [] }; tree.push(branch); }
-      branch.leaves.push({ id: `category:${project}:${category.id}`, title: path.child || category.label, sessions: tasks, categoryId: category.id, bulkComplete: true });
+      branch.leaves.push({ id: `category:${project}:${category.id}`, title: `${residentLabel(path.child || category.label)} 담당`, sessions: tasks, categoryId: category.id, bulkComplete: true });
     }
     const runningSessions = base.filter(isRunningNow).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const waitingSessions = base.filter((session) => session.status !== 'running' && isWaiting(session)).sort(byCreatedAsc);
@@ -390,15 +390,15 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
   const filterChips = [
     normalizedQuery && { key: 'query', label: `"${query.trim()}"`, hint: '검색어', clear: () => setQuery('') },
     providerFilter && { key: 'provider', label: providerLabel(providerFilter), hint: 'AI', clear: () => setProviderFilter('') },
-    categoryFilter && { key: 'category', label: categoryLabel(categories, categoryFilter), hint: '분야', clear: () => setCategoryFilter('') },
+    categoryFilter && { key: 'category', label: residentName(categories, categoryFilter), hint: '담당', clear: () => setCategoryFilter('') },
     quickFilter !== 'all' && { key: 'quick', label: FILTER_LABELS[quickFilter], hint: '상태', clear: () => setQuickFilter('all') },
   ].filter(Boolean);
   const providerOptions = [{ value: '', label: '모든 AI' }, ...providers.map((provider) => ({ value: provider, label: providerLabel(provider) }))];
   // 고른 분야는 새 작업의 기본 분야도 됨. 지금 고른 분야가 목록에 없으면(0개) 그대로 보이게 덧붙임
   const categoryOptions = [
-    { value: '', label: '모든 분야' },
-    ...categoryButtons.map((category) => ({ value: category.id, label: `${categoryLabel(categories, category.id)} (${categoryCounts[category.id]})` })),
-    ...(categoryFilter && !categoryButtons.some((category) => category.id === categoryFilter) ? [{ value: categoryFilter, label: `${categoryLabel(categories, categoryFilter)} (0)` }] : []),
+    { value: '', label: '모든 담당' },
+    ...categoryButtons.map((category) => ({ value: category.id, label: `${residentName(categories, category.id)} (${categoryCounts[category.id]})` })),
+    ...(categoryFilter && !categoryButtons.some((category) => category.id === categoryFilter) ? [{ value: categoryFilter, label: `${residentName(categories, categoryFilter)} (0)` }] : []),
   ];
 
   const showRecent = listView === 'recent';
@@ -418,7 +418,7 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
             <VStack gap={1}>
               {normalizedQuery && <Button size="sm" label={`검색어 "${query.trim()}" 지우기`} onClick={() => setQuery('')} />}
               {providerFilter && <Button size="sm" label={`AI ${providerLabel(providerFilter)} → 모든 AI`} onClick={() => setProviderFilter('')} />}
-              {categoryFilter && <Button size="sm" label={`분야 ${categoryLabel(categories, categoryFilter)} → 모든 분야`} onClick={() => setCategoryFilter('')} />}
+              {categoryFilter && <Button size="sm" label={`${residentName(categories, categoryFilter)} → 모든 담당`} onClick={() => setCategoryFilter('')} />}
               {quickFilter !== 'all' && <Button size="sm" label={`${FILTER_LABELS[quickFilter]}만 보기 → 전체 보기`} onClick={() => setQuickFilter('all')} />}
             </VStack>
           )}
@@ -436,10 +436,10 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
         {showRecent && <QuickSection key={recentOpenCount} section={recentSection} ctx={rowContext} />}
         {showTree && <>
         <div className="tree-toolbar">
-          <span>분류</span>
-          <Button size="sm" variant="ghost" label="진행 중만" tooltip="실행 중·대기 작업이 있는 분류만 펼치고 나머지는 접습니다 (기본 상태)" onClick={() => setTreeCommand((previous) => ({ mode: 'auto', n: previous.n + 1 }))} />
-          <Button size="sm" variant="ghost" label="모두 펼치기" tooltip="모든 대분류·소분류를 펼칩니다" onClick={() => setTreeCommand((previous) => ({ mode: 'open', n: previous.n + 1 }))} />
-          <Button size="sm" variant="ghost" label="모두 접기" tooltip="모든 대분류를 접습니다" onClick={() => setTreeCommand((previous) => ({ mode: 'close', n: previous.n + 1 }))} />
+          <span>팀·담당</span>
+          <Button size="sm" variant="ghost" label="진행 중만" tooltip="실행 중·대기 작업이 있는 팀·담당만 펼치고 나머지는 접습니다 (기본 상태)" onClick={() => setTreeCommand((previous) => ({ mode: 'auto', n: previous.n + 1 }))} />
+          <Button size="sm" variant="ghost" label="모두 펼치기" tooltip="모든 팀·담당을 펼칩니다" onClick={() => setTreeCommand((previous) => ({ mode: 'open', n: previous.n + 1 }))} />
+          <Button size="sm" variant="ghost" label="모두 접기" tooltip="모든 팀을 접습니다" onClick={() => setTreeCommand((previous) => ({ mode: 'close', n: previous.n + 1 }))} />
           <ToggleButton
             size="sm"
             label={selectMode ? '선택 끝내기' : '여러 개 선택'}
@@ -452,7 +452,7 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
           {branch.leaves.map(group => <div key={group.id} className="category-leaf">
             <SessionGroup
               group={group} ctx={rowContext} forceOpen={treeForceOpen} filtering={filtering} command={treeCommand}
-              headerAction={<Button size="sm" variant="ghost" label="분야 선택" tooltip="이 분야를 새 작업 기본값으로 선택" onClick={() => setCategoryFilter(group.categoryId)} />}
+              headerAction={<Button size="sm" variant="ghost" label="담당 선택" tooltip="이 담당을 새 작업 기본값으로 선택" onClick={() => setCategoryFilter(group.categoryId)} />}
             />
           </div>)}
         </CategoryBranch>)}
@@ -463,12 +463,12 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
 
   return (
     <div className="sidebar-body" ref={bodyRef} onKeyDown={handleListKeys}>
-      {/* 현재 작업 = 실행 중·대기·검토 필요만(검색·필터 중에는 분야 트리), 최근 작업 = 마지막 변경 순(보관 제외), 분야 탐색 = 분야별 트리.
+      {/* 현재 작업 = 실행 중·대기·검토 필요만(검색·필터 중에는 분야 트리), 최근 작업 = 마지막 변경 순(보관 제외), 담당 탐색 = 팀·담당별 트리.
           최근 작업은 누를 때마다 구역을 다시 펼침(이미 고른 상태여도 onClick 으로 셈) */}
       <SegmentedControl className="list-view-switch" size="sm" layout="fill" label="목록 보기" value={listView} onChange={setListView}>
         <SegmentedControlItem value="current" label="현재 작업" />
         <SegmentedControlItem value="recent" label="최근 작업" onClick={() => setRecentOpenCount((count) => count + 1)} />
-        <SegmentedControlItem value="tree" label="분야 탐색" />
+        <SegmentedControlItem value="tree" label="담당 탐색" />
       </SegmentedControl>
       <div className="sidebar-filters">
         <div className="sidebar-filter-row">
@@ -513,7 +513,7 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
             variant="ghost"
             className="filter-toggle"
             label={`필터 ${filtersOpen ? '▴' : '▾'}`}
-            tooltip="AI·분야·안 읽음·실패 필터 펼치기"
+            tooltip="AI·담당·안 읽음·실패 필터 펼치기"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen(!filtersOpen)}
           />
@@ -526,7 +526,7 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
           <div className="filter-panel">
             <div className="sidebar-filter-row">
               <Selector containerClassName="filter-provider" size="sm" label="AI 필터" isLabelHidden placeholder="모든 AI" options={providerOptions} value={providerFilter} onChange={setProviderFilter} />
-              <Selector containerClassName="filter-category" size="sm" label="분야 필터" isLabelHidden placeholder="모든 분야" options={categoryOptions} value={categoryFilter} onChange={setCategoryFilter} />
+              <Selector containerClassName="filter-category" size="sm" label="담당 필터" isLabelHidden placeholder="모든 담당" options={categoryOptions} value={categoryFilter} onChange={setCategoryFilter} />
             </div>
             <div className="quick-filters" role="group" aria-label="빠른 필터">
               {EXTRA_FILTERS.map((filter) => (
@@ -739,7 +739,7 @@ function QuickSection({ section, ctx }) {
   );
 }
 
-// headerAction: 머리글 오른쪽에 덧붙일 단추 (분야 트리의 `분야 선택`)
+// headerAction: 머리글 오른쪽에 덧붙일 단추 (담당 트리의 `담당 선택`)
 function SessionGroup({ group, ctx, forceOpen = false, filtering = false, command, headerAction = null }) {
   const { selectedSessionId, unseenIds } = ctx;
   const { sessions } = group;
@@ -865,7 +865,7 @@ function SessionRow({ session, ctx, showWhere = false, fold = null, nested = fal
           progress?.total && `체크리스트 ${progress.done}/${progress.total}`,
           changeStatText(session.changeStat),
           project,
-          categoryLabel(categories, categoryOf(session)),
+          residentName(categories, categoryOf(session)),
           queueInfo(session),
           '우클릭(Shift+F10): 고정·완료 처리·보류·보관 · P: 고정',
         ].filter(Boolean).join('\n')}

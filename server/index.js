@@ -10,7 +10,7 @@ import { apiErrorHandler, catchAsyncRoutes } from './async-routes.js';
 import * as claudeAdapter from './adapters/claude.js';
 import * as codexAdapter from './adapters/codex.js';
 import { codexModelChoices } from '../shared/codex-models.js';
-import { DEFAULT_ROLE_PROVIDERS, ROLES, normalizeRoleModels } from '../shared/role-models.js';
+import { DEFAULT_ROLE_MODELS, DEFAULT_ROLE_PROVIDERS, ROLES, normalizeRoleModels } from '../shared/role-models.js';
 import { inScope, normalizeScopePaths } from '../shared/scope-paths.js';
 import { endsWithQuestion } from '../shared/questions.js';
 import { canHold, isHeld } from '../shared/workflow.js';
@@ -47,6 +47,8 @@ import { SNAPSHOT_HOOK, START_POINT, removeSnapshots, restoreTo, snapshotDirOf, 
 import { askClarifyingQuestions } from './clarify.js';
 import { previewSplit } from './split-preview.js';
 import { createNotesStore } from './notes.js';
+import { MEMORY_MAX, categoryToResident, createResidentsStore, residentsDir, toSettingsCategory } from './residents.js';
+import { applyMemoryChanges, generateProposal, memoryHash, proposalTarget } from './memory-proposals.js';
 import { DIAGNOSIS_PROMPT, buildDiagnostics, diagnosticsMarkdown, installErrorCapture, readLogTail } from './diagnostics.js';
 import { buildWorkSignals, suggestionTask } from './work-signals.js';
 import { blameFile, editsForFile } from './blame.js';
@@ -137,12 +139,11 @@ sessions.setNoteHooks({
   },
   context: (session) => notesStore.contextFor(session),
 });
-// 분야별 체크리스트 점검 항목 (설정 categories[].checklistHints): 체크리스트 전문 안내에 붙여 분야 템플릿처럼 씀
-sessions.setChecklistHintsHook((session) => (session.category
-  ? yulgang.sanitizeCategories(readSettings().categories).find((category) => category.id === session.category)?.checklistHints ?? ''
-  : ''));
+// 분야별 체크리스트 점검 항목 (담당 상주 프로필 checks): 체크리스트 전문 안내에 붙여 분야 템플릿처럼 씀
+sessions.setChecklistHintsHook((session) => (session.category ? categoryOf(session.category)?.checklistHints ?? '' : ''));
 // 허브 툴 등록부 (server/tools-registry.js, 허브 폴더 tools/registry.json): 작업 지시문에 이 소분류의 활성 툴만 + 툴 후보 제안 안내
-const toolsGuideFor = (category, label) => [toolsRegistry.toolsGuideText(toolsRegistry.readRegistry(HUB_DIR), category, { hubDir: HUB_DIR, label }), toolsRegistry.TOOL_CANDIDATE_GUIDE].filter(Boolean).join('\n\n');
+// project: 담당 상주의 프로젝트 → 그 프로젝트 공용 툴(category '*')도 넣음
+const toolsGuideFor = (category, label) => [toolsRegistry.toolsGuideText(toolsRegistry.readRegistry(HUB_DIR), category, { hubDir: HUB_DIR, label, project: categoryOf(category)?.project ?? '' }), toolsRegistry.TOOL_CANDIDATE_GUIDE].filter(Boolean).join('\n\n');
 // 작업 AI 의 <agenthub-tool-candidate> → session.toolCandidates (승인 대기). 승인은 POST /api/sessions/:id/tool-candidates/:cid/approve
 sessions.setToolCandidateHook((session, blocks) => {
   const { added, invalid } = toolsRegistry.storeToolCandidates(session, blocks);
@@ -270,7 +271,7 @@ app.use(express.json());
 // hubModels: 마지막으로 만든 허브 관리 작업의 AI 별 모델·강도 { claude: 'sonnet', codex: 'low' }. 새 작업 폼이 허브 관리일 때 기본값으로 채움
 // autoTitle: 새 작업 제목을 haiku 로 요약 (끄면 첫 줄 사용, 호출 없음)
 // codexModelIds: Codex 모델 선택지에 더할 모델 ID 목록 (예: 가벼운 모델). 비어 있으면 추론 강도만 고름
-// categories: 작업 분야 [{ id, label, keywords, hint }] (server/yulgang.js). 세션에는 id 만 저장
+// categories: 작업 분야 [{ id, label, keywords, hint }] (server/yulgang.js). 세션에는 id 만 저장. 상주 프로필(docs/residents)이 생긴 뒤로는 처음 만들 때만 씀 (residents.js seed)
 // shortcuts: 명령 팔레트에서 바꾼 단축키 { 동작 id: 'Alt+Shift+X' 또는 'none' }, 없는 동작은 기본값 (web/src/customShortcuts.js)
 // usageHoldPercent: Claude 5시간·주간 사용률이 이 값(%) 이상이면 리셋까지 대기 작업 시작 보류 (0 이면 끔, usage-guard.js)
 // autoRetryOnLimit: 사용량 한도로 실패한 작업을 리셋 뒤 자동으로 다시 시도 (같은 지시 최대 LIMIT_RETRY_MAX 회)
@@ -290,7 +291,7 @@ app.use(express.json());
 // quickModel: 한 줄 질문 빠른 경로의 모델 (options.quick)
 // lightExploreSubagents: 프로젝트·사용자 .claude/agents 의 읽기 전용·모델 미지정 서브에이전트를 haiku 로 실행 (subagent-models.js)
 const QUICK_MODEL = 'haiku';
-const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: { claude: 'sonnet' }, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
+const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: DEFAULT_ROLE_MODELS, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
 const CODEX_MODEL_IDS_MAX = 8;
 const SHORTCUTS_MAX = 100;
 const SHORTCUT_COMBO = /^Alt\+(Shift\+)?[A-Z0-9]$/;
@@ -307,6 +308,14 @@ function writeSettings(settings) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
+
+// 상주 에이전트 프로필 (server/residents.js, 허브 폴더 docs/residents/<id>.md): 작업 분야 목록의 원본. 없으면 설정 categories 로 처음 만듦
+const residentsStore = createResidentsStore(residentsDir(HUB_DIR));
+const seededResidents = residentsStore.seed(yulgang.sanitizeCategories(readSettings().categories));
+if (seededResidents) console.log(`[상주 프로필] 설정 분야로 ${seededResidents}개를 처음 만들었습니다 (${residentsStore.dir})`);
+// 작업이 쓰는 분야 목록 (프로필 + 기타·허브 기본값, core·memory 포함)
+const residentCategories = () => residentsStore.categories();
+const categoryOf = (id) => residentCategories().find((category) => category.id === id);
 
 const text = (value, maxChars = 20_000) => (typeof value === 'string' ? value.slice(0, maxChars) : '');
 
@@ -371,7 +380,7 @@ const MAX_BUDGET_USD = 1000;
 const sanitizeBudget = (value) => Math.min(MAX_BUDGET_USD, Math.max(0, Math.round(Number(value) * 100) / 100 || 0));
 
 // hubDir: 허브 폴더(AgentHubPG 프로젝트) 경로. 저장값이 아니라 화면이 허브 관리 작업·프로젝트 탭을 알아보는 데 씀 (PUT 은 무시)
-app.get('/api/settings', (req, res) => res.json({ ...readSettings(), hubDir: HUB_DIR }));
+app.get('/api/settings', (req, res) => res.json({ ...readSettings(), categories: residentCategories().map(toSettingsCategory), hubDir: HUB_DIR }));
 
 // 화면은 불러온 설정 전체에 바꿀 부분만 덮어 보냄. 빠진 항목은 기존 값 유지
 app.put('/api/settings', (req, res) => {
@@ -395,7 +404,8 @@ app.put('/api/settings', (req, res) => {
     autoTitle: Boolean(body.autoTitle ?? current.autoTitle),
     codexModelIds: sanitizeCodexModelIds(body.codexModelIds ?? current.codexModelIds),
     prompts: sanitizePrompts(body.prompts ?? current.prompts),
-    categories: yulgang.sanitizeCategories(body.categories ?? current.categories),
+    // 분야는 상주 프로필 파일에 저장 (아래 syncCategories). settings.json 값은 처음 만들 때만 쓰므로 그대로 둠
+    categories: current.categories,
     shortcuts: sanitizeShortcuts(body.shortcuts ?? current.shortcuts),
   };
   // 허브 관리 작업의 마지막 모델(새 작업 폼 기본값). 바뀐 codexModelIds 기준으로 검사 (지운 모델 ID 를 고른 값은 빠짐)
@@ -414,7 +424,8 @@ app.put('/api/settings', (req, res) => {
   const quickModel = String(body.quickModel ?? current.quickModel ?? QUICK_MODEL).trim();
   settings.quickModel = /^[a-z0-9.\-]{1,40}(:[a-z]{1,10})?$/.test(quickModel) ? quickModel : QUICK_MODEL;
   writeSettings(settings);
-  res.json({ ...settings, hubDir: HUB_DIR });
+  if (Array.isArray(body.categories)) residentsStore.syncCategories(yulgang.sanitizeCategories(body.categories, { allHub: false }));
+  res.json({ ...settings, categories: residentCategories().map(toSettingsCategory), hubDir: HUB_DIR });
   // 동시 실행 한도를 올렸으면 대기 작업을 바로 시작
   scheduler.tick();
 });
@@ -435,9 +446,9 @@ function projectInstructions(projectPath) {
 
 // ── YulGangS 작업 분류·참고 작업 ──────────────────────────
 // options.category: 분야 id 또는 'auto'(createTaskSession 이 AI 로 고르고, 실패하면 여기서 요청 글의 추정 단어로), options.purpose: 작업 목적
-function workGuide({ cwd, prompt, options, settings }) {
+function workGuide({ cwd, prompt, options }) {
   // 허브 폴더 작업은 허브 분야 안에서만, 다른 프로젝트는 허브 분야 밖에서만 고름 (yulgang.categoriesFor)
-  const { list: categories, fallback } = yulgang.categoriesFor(yulgang.sanitizeCategories(settings.categories), isHubPath(cwd));
+  const { list: categories, fallback } = yulgang.categoriesFor(residentCategories(), isHubPath(cwd));
   const category = yulgang.resolveCategory(options.category, prompt, categories, fallback);
   const found = categories.find((candidate) => candidate.id === category);
   const { hint } = found;
@@ -447,7 +458,8 @@ function workGuide({ cwd, prompt, options, settings }) {
   return {
     category,
     purpose,
-    categoryInfo: { label, hint },
+    // core: 담당 상주 핵심 (첫 턴 지시문 '## 담당 상주', yulgang.residentCoreText). 작업 시작 때 값으로 고정
+    categoryInfo: { label, hint, core: found.core ?? '', test: found.test ?? '' },
     similarIds: similar.map((task) => task.id),
     similarText: yulgang.similarTasksText(similar, { getFull: sessions.getSession }),
   };
@@ -599,7 +611,7 @@ function preflightInput(body) {
   return {
     prompt: String(body.prompt ?? '').trim(),
     project: cwd ? path.basename(cwd) : '',
-    category: categoryId === 'auto' ? '자동 (작업 생성 때 AI 가 요청 내용으로 판단)' : yulgang.sanitizeCategories(settings.categories).find((item) => item.id === categoryId)?.label ?? categoryId,
+    category: categoryId === 'auto' ? '자동 (작업 생성 때 AI 가 요청 내용으로 판단)' : categoryOf(categoryId)?.label ?? categoryId,
     purpose: yulgang.PURPOSES.find((item) => item.id === body.purpose)?.label ?? '',
     instructions: cwd && isDirectory(cwd) ? projectInstructions(cwd) : '',
   };
@@ -731,11 +743,12 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   // 메인 모델의 AI 가 작업하고 검증 모델의 AI 가 검증 (options.models = { main, review }, 같은 AI 끼리도 됨). 하위 작업은 부모 값
   // 한 줄 질문 빠른 경로(options.quick): 가벼운 모델·도구 없음·검증 없음으로 바로 답 (하위 작업은 제외). 도구 없는 Claude 실행이라 메인을 설정의 빠른 답 모델로 고정
   const quick = Boolean(options.quick) && !parent;
-  const models = sanitizeRoleModels(options.models);
+  // 허브 관리 작업인데 모델을 안 넘긴 경우(자기 진단·자율 개선 등 서버가 만드는 작업)는 설정 hubModels 를 씀
+  const isHubTask = !parent && (mode === 'hub' || isHubPath(requestCwd));
+  const models = sanitizeRoleModels(options.models ?? (isHubTask ? readSettings().hubModels : undefined));
   if (quick) models.main = { provider: claudeAdapter.id, model: readSettings().quickModel || QUICK_MODEL };
   const provider = models.main.provider;
-  // 허브 관리 작업: 실행 방식 '허브 관리'를 골랐거나 프로젝트로 허브 폴더(AgentHubPG)를 고른 작업. 프로젝트 폴더는 허브 폴더로 고정
-  const isHubTask = !parent && (mode === 'hub' || isHubPath(requestCwd));
+  // 허브 관리 작업(isHubTask, 위): 실행 방식 '허브 관리'를 골랐거나 프로젝트로 허브 폴더(AgentHubPG)를 고른 작업. 프로젝트 폴더는 허브 폴더로 고정
   // project: 설정·지침·참고 작업을 찾는 프로젝트 폴더, workDir: 실제로 작업할 폴더 (하위 작업은 부모와 같은 폴더)
   const project = inherited ? inherited.project : isHubTask ? HUB_DIR : requestCwd;
   const workDir = inherited ? inherited.cwd : project;
@@ -751,18 +764,18 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   if (!settings.projectPaths.includes(cwd)) writeSettings({ ...settings, projectPaths: [...settings.projectPaths, cwd] });
 
   const instructions = projectInstructions(cwd);
-  // 허브 관리 작업에서 고른 모델은 다음 허브 작업 폼의 기본값 (설정 hubModels)
-  if (isHubTask && !options.quick && JSON.stringify(models) !== JSON.stringify(settings.hubModels ?? {})) writeSettings({ ...readSettings(), hubModels: { ...models } });
+  // 허브 관리 작업에서 고른 모델은 다음 허브 작업 폼의 기본값 (설정 hubModels). 모델을 직접 고른 작업만 저장
+  if (isHubTask && !options.quick && options.models && JSON.stringify(models) !== JSON.stringify(settings.hubModels ?? {})) writeSettings({ ...readSettings(), hubModels: { ...models } });
   const noMcp = inherited ? inherited.noMcp : Boolean(settings.projects?.[cwd]?.noMcp);
   const noSubagents = Boolean(options.noSubagents);
   // 분야 '자동'(고르지 않음): haiku 가 요청 내용을 보고 분야를 고름. 실패하면 workGuide 가 추정 단어로 고름 (빠른 답·하위 작업은 호출 안 함)
   // 허브 작업은 허브 분야 안에서만, 다른 프로젝트 작업은 허브 분야 밖에서만 고름
-  const categoryChoices = yulgang.categoriesFor(yulgang.sanitizeCategories(settings.categories), isHubTask || isHubPath(project)).list;
+  const categoryChoices = yulgang.categoriesFor(residentCategories(), isHubTask || isHubPath(project)).list;
   const autoCategory = !inherited && !quick && categoryChoices.length > 1 && !categoryChoices.some((candidate) => candidate.id === options.category);
   const aiCategory = autoCategory ? await classifyCategory(prompt, categoryChoices) : null;
   if (aiCategory) options = { ...options, category: aiCategory };
   // 작업 분야·목적과 같은 분야 참고 작업 → 작업 안내(guide). 시작 때 만든 값을 이후 실행에도 그대로 씀
-  const guide = workGuide({ cwd, prompt, options, settings });
+  const guide = workGuide({ cwd, prompt, options });
   // 조사 작업 읽기 전용 기본: 목적이 조사·파악인 작업은 모든 턴을 수정 도구·Bash 없이 실행 (폼의 options.writable 또는 설정 investigateReadOnly 로 끔)
   const investigateReadOnly = !parent && !quick && guide.purpose === 'investigate' && !options.writable && settings.investigateReadOnly !== false;
   const readOnlyRun = readOnly || investigateReadOnly;
@@ -775,10 +788,10 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   }
   const codegraphDir = codegraphDirOf(cwd);
   // 프로젝트에 시스템 지도(docs/maps)가 있으면 요청·분야·목적과 맞는 지도만 내용째, 나머지는 이름만 (고른 이름은 guide.mapNames 로 남김)
-  const categoryInfo = yulgang.sanitizeCategories(settings.categories).find((candidate) => candidate.id === guide.category);
+  const categoryInfo = categoryOf(guide.category);
   const maps = mapsGuide(cwd, { text: [prompt, guide.purpose, categoryInfo?.group, categoryInfo?.label, categoryInfo?.keywords].filter(Boolean).join('\n') });
   if (maps) guide.mapNames = maps.names;
-  // 분야 전문가 서브에이전트 재료: 분야 설정·같은 프로젝트·분야 작업 메모·관련 지도 (yulgang.expertAgent). 작업 시작 때 한 번 만듦
+  // 분야 전문가 서브에이전트 재료: 담당 상주 프로필(소개·기억·점검 항목)·같은 프로젝트·분야 작업 메모·관련 지도 (yulgang.expertAgent). 작업 시작 때 한 번 만듦
   const expert = categoryInfo && { category: categoryInfo, notes: notesStore.notesOf({ id: '', project: cwd, category: guide.category }).category.map((note) => note.text), mapNames: maps?.names ?? [] };
   const guideOptions = yulgang.guideRunOptions(guide, provider, { noSubagents, codegraph: Boolean(codegraphDir), expert });
   // 이 소분류의 활성 툴 + 툴 후보 제안 안내 (빠른 답 제외). Codex 메인은 첫 턴 지시문으로만 받음
@@ -1233,7 +1246,9 @@ async function autoCheckResults(session) {
   if (!changed.length) return [];
   const project = projectOfSession(session);
   const results = [];
-  if (project?.autoTest && project.testCommand?.trim()) results.push(await runTestCommand(session.cwd, project.testCommand.trim()));
+  // 담당 상주 테스트 레시피(프로필 test): 프로젝트 테스트 명령 뒤에 붙임 (같은 인자는 뒤에 온 레시피가 이김)
+  const recipe = session.category ? categoryOf(session.category)?.test?.trim() ?? '' : '';
+  if (project?.autoTest && project.testCommand?.trim()) results.push(await runTestCommand(session.cwd, [project.testCommand.trim(), recipe].filter(Boolean).join(' ')));
   return results;
 }
 
@@ -1576,6 +1591,12 @@ function hubDocsNote(session, changedFiles) {
   const gap = docsGapFor(session.cwd, changedFiles.map((filePath) => relativeTo(session.cwd, filePath)));
   return gap ? `안내서·지도 점검 (허브가 확인): ${docsGapText(gap)}. 기능·화면·동작·구조가 바뀐 변경이면 문서 갱신 누락을 지적하세요.` : '';
 }
+// 담당 상주 점검 항목 (프로필 checks): 분야마다 다른 검증 방법을 감사자에게 알림
+function residentChecksNote(session) {
+  const checks = session.category ? categoryOf(session.category)?.checklistHints?.trim() : '';
+  return checks ? `담당 상주 점검 항목 (이 분야에서 확인할 것, 이번 변경에 해당하는 것만 확인):
+${checks}` : '';
+}
 function taskReviewRequest(session, resultText) {
   const userRequest = lastUserRequest(session);
   const changedFiles = changedFilesInLastTurn(session, { task: true });
@@ -1586,6 +1607,7 @@ function taskReviewRequest(session, resultText) {
     // 허브가 이미 돌린 확인은 다시 돌리지 않아도 되게 결과를 알려 줌
     changedFiles.length && session.autoChecks?.length && `허브 자동 확인 결과 (다시 실행하지 않아도 됨):\n${session.autoChecks.map((check) => `- ${check.name}: ${check.summary}`).join('\n')}`,
     hubDocsNote(session, changedFiles),
+    residentChecksNote(session),
     // 이번 요청의 체크리스트 항목: Codex 가 항목별로 판정하면 화면의 항목에 확인 결과로 붙음 (sessions.js readChecklistReview)
     session.kind === 'single' && checklistReviewRequest((session.checklist ?? []).filter((item) => item.round === undefined || item.round === session.checklistRound)),
     editSnippets(session, REVIEW_SNIPPETS_MAX_CHARS, { task: true }),
@@ -1703,7 +1725,7 @@ app.patch('/api/sessions/:id', (req, res) => {
   }
   // 분류만 바꿈. 이미 시작한 작업의 지시문·서브에이전트는 시작 때 값 그대로
   if (category !== undefined) {
-    if (!yulgang.sanitizeCategories(readSettings().categories).some((candidate) => candidate.id === category)) return res.status(400).json({ error: '없는 분야' });
+    if (!categoryOf(category)) return res.status(400).json({ error: '없는 분야' });
     session.category = category;
   }
   if (purpose !== undefined) session.purpose = yulgang.sanitizePurpose(purpose);
@@ -1959,6 +1981,106 @@ app.post('/api/sessions/:id/complete', (req, res) => {
   if (loop.active && loop.sessionId === session.id && session.status === 'completed') {
     startImproveRound().catch((error) => console.error(`자율 개선 다음 바퀴를 만들지 못했습니다: ${error.message}`));
   }
+  proposeMemory(session);
+});
+
+// 상주 기억 수정안 (server/memory-proposals.js, A1 3단계): 완료 처리한 작업마다 sonnet 1회로 session.memoryProposal 을 만듦
+// 대기 중인 수정안이 있거나 지난 수정안 뒤로 기록이 늘지 않았으면 다시 만들지 않음. 실패·바꿀 것 없음은 서버 로그만 남기고 조용히 넘어감
+const proposingIds = new Set();
+async function proposeMemory(session) {
+  const resident = session.category ? residentsStore.get(session.category) : null;
+  const previous = session.memoryProposal;
+  if (!proposalTarget(session, resident) || proposingIds.has(session.id)) return;
+  if (previous && (previous.status === 'pending' || previous.eventCount === session.events.length)) return;
+  proposingIds.add(session.id);
+  try {
+    // shared(기타) 상주: 같은 접수 담당이 최근 맡은 완료 작업 제목으로 반복 여부를 판단
+    const recent = resident.shared
+      ? sessions.allSessions()
+        .filter((item) => item.id !== session.id && item.kind === 'single' && item.category === resident.id && item.closed && !item.parentId)
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, 20)
+        .map((item) => ({ title: item.title, at: item.createdAt }))
+      : [];
+    const result = await generateProposal({ session, resident, notes: notesStore.notesOf(session).category, recent, residents: residentsStore.list(), memoryMax: MEMORY_MAX });
+    if (result.error) return console.warn(`[기억 수정안] "${session.title}" 수정안을 만들지 못했습니다: ${result.error}`);
+    if (!result.proposal || sessions.getSession(session.id) !== session) return;
+    session.memoryProposal = result.proposal;
+    sessions.publish(session, handleSessionChange, { touch: false });
+  } catch (error) {
+    console.warn(`[기억 수정안] "${session.title}" 처리 중 오류: ${error.message}`);
+  } finally {
+    proposingIds.delete(session.id);
+  }
+}
+
+const pendingMemoryProposal = (req, res) => {
+  const session = sessions.getSession(req.params.id);
+  if (!session) return res.status(404).json({ error: '세션 없음' }) && null;
+  const proposal = session.memoryProposal;
+  if (!proposal) return res.status(404).json({ error: '기억 수정안 없음' }) && null;
+  if (proposal.status !== 'pending') return res.status(409).json({ error: '이미 결정한 수정안' }) && null;
+  return { session, proposal };
+};
+
+// 승인: 기억 수정안은 지금 기억에 변경 줄을 적용해(body.memory 가 있으면 고친 글 그대로) 프로필 파일에 쓰고 반영된 분야 노트를 지움
+// 새 상주 제안은 빈 프로필 파일을 만듦 (body.label·team·keywords 로 고칠 수 있음)
+app.post('/api/sessions/:id/memory-proposal/approve', (req, res) => {
+  const found = pendingMemoryProposal(req, res);
+  if (!found) return;
+  const { session, proposal } = found;
+  const resident = residentsStore.get(proposal.residentId);
+  if (!resident) return res.status(409).json({ error: `상주 프로필(${proposal.residentId})이 없거나 형식이 틀렸습니다` });
+  if (proposal.kind === 'resident') {
+    const pick = (key, max) => String(typeof req.body?.[key] === 'string' ? req.body[key] : proposal.newResident[key] ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    const label = pick('label', 30).replace(/\s*담당$/, '');
+    if (!label) return res.status(400).json({ error: '담당 이름이 비었습니다' });
+    const residents = residentsStore.list();
+    if (residents.length >= yulgang.CATEGORIES_MAX) return res.status(409).json({ error: `상주는 최대 ${yulgang.CATEGORIES_MAX}개입니다` });
+    if (residents.some((item) => item.name === `${label} 담당` || item.name === label)) return res.status(409).json({ error: `이미 있는 담당입니다: ${label}` });
+    // 허브 분야는 id 앞머리(hub-)로 가림 (yulgang.categoriesFor)
+    const prefix = resident.id.startsWith(yulgang.HUB_CATEGORY_PREFIX) ? yulgang.HUB_CATEGORY_PREFIX : 'c-';
+    let id;
+    do id = `${prefix}${randomUUID().slice(0, 6)}`; while (residentsStore.get(id));
+    const order = Math.max(0, ...residents.map((item) => item.order)) + 1;
+    const written = residentsStore.write(categoryToResident({ id, label, group: pick('team', 30) || resident.team, keywords: pick('keywords', 300) }, null, order));
+    if (written.errors.length) return res.status(400).json({ error: written.errors.join(' / ') });
+    proposal.createdResidentId = id;
+  } else {
+    const edited = typeof req.body?.memory === 'string' ? req.body.memory.replace(/\r\n/g, '\n').trim() : null;
+    if (edited !== null && memoryHash(resident.memory) !== proposal.baseHash) {
+      return res.status(409).json({ error: '수정안을 만든 뒤 기억이 바뀌어 고친 글을 쓸 수 없습니다. 그대로 승인하면 지금 기억에 변경 줄만 적용합니다' });
+    }
+    const { memory, skipped } = edited !== null ? { memory: edited, skipped: 0 } : applyMemoryChanges(resident.memory, proposal.changes);
+    if (skipped && skipped === proposal.changes.length) {
+      return res.status(409).json({ error: '수정안을 만든 뒤 기억이 바뀌어 변경 줄을 하나도 적용할 수 없습니다. 거절하세요' });
+    }
+    if (memory.length > MEMORY_MAX) return res.status(400).json({ error: `기억이 ${memory.length}자로 상한 ${MEMORY_MAX}자를 넘습니다. 고쳐서 승인으로 줄이세요` });
+    const written = residentsStore.write({ ...resident, memory });
+    if (written.errors.length) return res.status(400).json({ error: written.errors.join(' / ') });
+    // 건너뛴 변경이 있으면 노트 내용이 기억에 들어갔는지 알 수 없으므로 노트는 남김
+    const removedNotes = skipped ? 0 : notesStore.removeCategoryNotes(session, (proposal.notes ?? []).map((note) => note.id));
+    proposal.applied = { skipped, edited: edited !== null, removedNotes, notesKept: skipped ? (proposal.notes ?? []).length : 0 };
+  }
+  proposal.status = 'approved';
+  proposal.decidedAt = new Date().toISOString();
+  sessions.publish(session, handleSessionChange, { touch: false });
+  res.json(sessions.summarize(session));
+});
+app.post('/api/sessions/:id/memory-proposal/reject', (req, res) => {
+  const found = pendingMemoryProposal(req, res);
+  if (!found) return;
+  found.proposal.status = 'rejected';
+  found.proposal.decidedAt = new Date().toISOString();
+  sessions.publish(found.session, handleSessionChange, { touch: false });
+  res.json(sessions.summarize(found.session));
+});
+// 설정 화면: 결정을 기다리는 기억 수정안 모아 보기 (최근 것 먼저)
+app.get('/api/memory-proposals', (req, res) => {
+  res.json(sessions.allSessions()
+    .filter((session) => session.memoryProposal?.status === 'pending')
+    .map((session) => ({ sessionId: session.id, title: session.title, proposal: session.memoryProposal }))
+    .sort((a, b) => b.proposal.createdAt.localeCompare(a.proposal.createdAt)));
 });
 
 // 체크리스트 직접 편집 (작업 패널·작업 화면): body.ops = [{ op: add|edit|status|move|remove, id?, parentId?, label?, detail?, status?, reason?, delta? }]
@@ -2085,7 +2207,7 @@ function mineMatcher(session, shownPath) {
   const owned = new Set();
   if (!blame.error) blame.lineOwners.forEach((owner, line) => { if (owner >= 0 && blame.owners[owner].sessionId === session.id) owned.add(line); });
   const removed = new Set();
-  for (const edit of editsForFile([session], absolute, options)) {
+  for (const edit of editsForFile([session], absolute)) {
     const kept = new Set(edit.after.split('\n').map((line) => line.trim()));
     for (const line of edit.before.split('\n')) if (line.trim() && !kept.has(line.trim())) removed.add(line.trim());
   }

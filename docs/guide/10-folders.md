@@ -79,6 +79,8 @@ docs/YulGangProjectHub-발표.md  발표용 기능 소개 (슬라이드 12장, `
 docs/design/ui-mockups.html  UI 디자인 시안 1차 17개 정적 모형 (외부 파일 없이 브라우저로 열기, docs/ideas.md `UI 디자인 시안`)
 docs/design/ui-mockups-2.html  UI 디자인 시안 2차 50개 정적 모형 (화면 일부 단위, docs/ideas.md `UI 디자인 시안 2차`)
 docs/maps/            AI 작업용 시스템 지도 (영어, 목록·규칙은 CLAUDE.md), .state.json 은 map-check 해시 기록
+docs/project/         아직 구현하지 않은 기능 설계안 (2026-11-18~, 예: followup_clarify_design.md 추가 지시 되묻기)
+tasks/pending/        설계안을 구현할 작업 지시서 (허브 관리 작업에 요청으로 넘김, 끝나면 지우거나 옮김)
 docs/reference/astryx/  Astryx 디자인 시스템 보존본 (2026-11-11, 원본 astryx-main 에서 문서·디자인 명세·토큰·템플릿·AI 스킬만 원래 상대 경로로 복사, 약 2,700파일·10MB, MIT LICENSE 포함). 입구는 HUB-GUIDE.md (UI 작업 대상별 적용법·원칙·점검표·질문별 파일 지도). 안의 CLAUDE.md 는 원본 기여 규칙(AGENTS.md)을 따르지 않도록 안내문으로 바꿈. 코드그래프·기본 검색 제외
 CLAUDE.md             이 폴더에서 실행되는 Claude 의 작업 규칙 (시스템 지도·코드그래프 사용·UI 작업 참고·코딩 원칙)
 codegraph.json        코드그래프 색인 설정 (exclude: docs/reference/ — 보존본 .mjs·.ts 가 심볼 검색을 어지럽히지 않게)

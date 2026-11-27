@@ -1,6 +1,6 @@
 // YulGangS ParrelSync 클론 에디터로 컴파일·EditMode·PlayMode(인게임) 테스트를 돌리는 실행기
 // 허브 프로젝트 설정의 테스트 명령으로 써서, 작업 턴이 끝나면 허브 자동 확인이 이걸 돌리고 실패하면 Claude 가 고친다
-// 사용: node scripts/unity-clone-test/run.js [--project <경로>] [--clone <경로>] [--edit <필터> | --no-edit]
+// 사용: node tools/unity-clone-test/run.js [--project <경로>] [--clone <경로>] [--edit <필터> | --no-edit]
 //         [--play <필터> | --no-play] [--no-launch] [--timeout-min 9] [--save-baseline]
 // 1) unity/AgentHubCloneTest(브리지·인게임 테스트)를 원본 Assets/AgentHubCloneTest 로 복사하고 .git/info/exclude 에 등록
 //    → YulGangS git 에는 변경이 생기지 않음. 클론은 Assets 를 원본과 공유해 그대로 보임
@@ -279,11 +279,15 @@ export async function main(argv = process.argv.slice(2), cwd = process.cwd()) {
     for (const stage of stages) {
       const result = await request(clone, { type: 'test', platform: stage.platform, filter: stage.filter }, deadline);
       const failed = (result.failures ?? []).map((failure) => failure.name);
-      const known = new Set(opts.saveBaseline ? failed : baseline[stage.platform] ?? []);
+      // 기준선 항목: { filter, failures } (예전 형식은 이름 배열)
+      const saved = baseline[stage.platform];
+      const savedFailures = Array.isArray(saved) ? saved : saved?.failures ?? [];
+      const known = new Set(opts.saveBaseline ? failed : savedFailures);
       printResult(stage.label, result, known);
       const newFailures = failed.filter((name) => !known.has(name));
-      if (opts.saveBaseline && result.status !== 'compileError') baseline[stage.platform] = failed;
-      else if (known.size && result.total > 0) {
+      if (opts.saveBaseline && result.status !== 'compileError') baseline[stage.platform] = { filter: stage.filter, failures: failed };
+      // 담당 레시피처럼 필터가 다르면 기준선 테스트가 이번 실행에 없었을 수 있어 '통과로 바뀜' 은 같은 필터일 때만 알림
+      else if (known.size && result.total > 0 && saved?.filter === stage.filter) {
         const fixed = [...known].filter((name) => !failed.includes(name));
         if (fixed.length) console.log(`  기준선 실패 중 ${fixed.length}개가 이번엔 통과 (--save-baseline 으로 갱신)`);
       }

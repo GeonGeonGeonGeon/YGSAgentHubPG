@@ -1,0 +1,8 @@
+{
+  "name": "prefab-dump",
+  "purpose": "Unity 프리팹·씬 YAML 의 GameObject 계층·활성 상태·fileID·컴포넌트(스크립트 이름·꺼짐 포함)를 한 줄씩 덤프 (중첩 프리팹은 원본 경로·수정 수 표시, --expand 로 펼침)",
+  "command": "node tools/prefab-dump/run.js <프리팹|씬 경로> [경로...] [--expand] [--sub 이름|fileID]... [--mods] [--all]",
+  "input": "프리팹(.prefab)·씬(.unity) 경로(예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/Popup/UIWindowSkill.prefab). 스크립트 이름은 경로 위의 Unity 프로젝트 .meta 로 찾음(첫 실행 수 초, 이후 캐시). --sub 는 GameObject 이름·fileID 또는 컴포넌트(스크립트) 이름·fileID 가 같은 오브젝트의 하위 트리만, --expand 는 중첩 프리팹 내용 펼침(fileID 는 덤프한 파일 기준), --mods 는 중첩 인스턴스 수정 목록, --all 은 Transform·CanvasRenderer 도 표시. 종료 0 완료·1 --sub 일치 없음·2 입력 오류",
+  "category": "combat-skill",
+  "test": "node tools/prefab-dump/test.js"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "md-mermaid-check",
+  "purpose": "md 파일 안 ```mermaid 블록을 mermaid.parse 로 문법 검사해 블록별 OK/FAIL·다이어그램 종류·md 줄 번호·오류 요약 출력 (DOM 이 필요한 class·state·gantt 등도 검사)",
+  "command": "node tools/md-mermaid-check/run.js <md 파일|폴더> [...]",
+  "input": "검사할 md 파일 또는 폴더 경로(여러 개 가능, 절대 경로 권장. 폴더는 하위 .md·.markdown 전부, node_modules·.git·Library·Temp·obj 제외). 목록 안처럼 들여쓴 펜스도 검사하고, 다른 펜스 안의 ```mermaid 글자는 무시. 종료 0 모두 통과(블록 없음 포함)·1 FAIL 블록 있음·2 입력 오류(경로 없음, mermaid·linkedom 못 불러옴)",
+  "category": "content-collect",
+  "test": "node tools/md-mermaid-check/test.js"
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
@@ -15,9 +15,9 @@ import { RoleModelSelect } from './ModelSelect.jsx';
 import { AttachmentBar, useAttachments } from './attachments.jsx';
 import { Icon } from './icons.jsx';
 import { TitleRow } from './Usage.jsx';
-import { PURPOSES, STATUS_LABELS, categoryLabel, folderName, useStoredState } from './util.js';
+import { PURPOSES, STATUS_LABELS, folderName, residentLabel, residentName, useStoredState } from './util.js';
 import { categoryGroups } from '../../shared/workflow.js';
-import { ROLES, normalizeRoleModels } from '../../shared/role-models.js';
+import { DEFAULT_ROLE_MODELS, ROLES, normalizeRoleModels } from '../../shared/role-models.js';
 
 // 실행 방식 (single 단일 실행 · hub 허브 관리). 방식별 안내 문구는 2026-10-28 사용자 요청으로 화면에서 뺌
 const MODES = new Set(['single', 'hub']);
@@ -29,6 +29,20 @@ const INSTALL_HINTS = {
 
 // noSubagents: 서브에이전트 사용 안 함. budgetUsd: 비용 한도 (0 이면 없음)
 const DEFAULT_OPTIONS = { timeLimitMinutes: 0, noSubagents: false, budgetUsd: 0, autoSubtasks: false, subtaskPlanParallel: true, readOnly: false };
+// 2026-11-24 검증 기본값을 솔·high → 루나·high 로 바꾸며 저장 키를 roleModels2 → roleModels3 로 옮김. 사용자가 고른 값은 유지하고,
+// 저장값 전체가 예전 기본값(메인 opus:high + 검증 Codex gpt-6.2-sol:high)일 때만 검증을 새 기본값으로 바꿈 (컴포넌트가 저장값을 읽기 전에 한 번 실행)
+(function migrateRoleModels() {
+  try {
+    const old = localStorage.getItem('newTask:roleModels2');
+    if (old === null) return;
+    localStorage.removeItem('newTask:roleModels2');
+    if (localStorage.getItem('newTask:roleModels3') !== null) return;
+    const models = normalizeRoleModels(JSON.parse(old));
+    const wasOldDefault = models.main.provider === 'claude' && models.main.model === 'opus:high' && models.review.provider === 'codex' && models.review.model === 'gpt-6.2-sol:high';
+    if (wasOldDefault) models.review = { ...DEFAULT_ROLE_MODELS.review };
+    localStorage.setItem('newTask:roleModels3', JSON.stringify(models));
+  } catch { /* 저장값이 깨졌으면 기본값으로 시작 */ }
+})();
 const TIME_LIMIT_CHOICES = [0, 10, 30, 60, 120];
 const BUDGET_CHOICES = [0, 0.5, 1, 2, 5, 10];
 // Astryx Selector 선택지 (값은 문자열이라 숫자 한도는 바꿀 때 Number 로 되돌림)
@@ -40,6 +54,26 @@ const PURPOSE_OPTIONS = PURPOSES.map((candidate) => ({ value: candidate.id, labe
 const DEPENDABLE_STATUSES = new Set(['preparing', 'queued', 'running', 'waiting', 'completed']);
 const DEPENDENCY_CHOICES_MAX = 30;
 
+// 새 작업 초안 (요청 글·되묻기 질문과 고른 답·쪼개기 후보·진행 중 표시): 공간마다 따로, 이 탭이 살아 있는 동안만 메모리에 둠 (2026-11-23)
+// 공간 = 폼 종류(새 작업 화면 / 홈 빠른 입력) + 허브 폴더 작업(Alt+J) / 그 밖 프로젝트(Alt+N). 다른 화면으로 갔다 와도 이어서 씀
+// 되묻기·나눠 보기 응답은 화면을 떠난 뒤 도착해도 시작한 공간의 초안에 들어감. 제출하면 그 공간만 비움
+// submitting: 작업 생성 요청 중 (화면을 떠났다 와도 중복 제출을 막음). cwd: 이 공간에서 고른 프로젝트
+const EMPTY_DRAFT = { prompt: '', clarifyState: null, clarifying: false, clarifyNote: '', clearedPrompt: null, splitState: null, splitting: false, splitNote: '', submitting: false };
+const drafts = new Map();
+const draftListeners = new Set();
+const draftOf = (key) => drafts.get(key) ?? EMPTY_DRAFT;
+const updateDraft = (key, patch) => {
+  const previous = draftOf(key);
+  drafts.set(key, { ...previous, ...(typeof patch === 'function' ? patch(previous) : patch) });
+  draftListeners.forEach((listener) => listener());
+};
+const subscribeDrafts = (listener) => { draftListeners.add(listener); return () => draftListeners.delete(listener); };
+// 새 작업 화면의 일반 프로젝트 공간(Alt+N)에 쓰던 초안이 있으면 그 프로젝트 (App 의 Alt+N 이 맨 위 프로젝트 대신 이리로 감)
+export const newTaskDraftProject = () => {
+  const draft = drafts.get('form:single');
+  return draft && (draft.prompt.trim() || draft.clarifyState || draft.splitState || draft.clarifying) ? draft.cwd || null : null;
+};
+
 // settings·saveSettings 는 App 에서 공유. saveSettings 는 실패 시 예외
 // workspace: 사이드바에서 고른 프로젝트. 고르면 경로 기본값이 됨
 export function NewSessionForm({ providers, settings, settingsLoaded, saveSettings, workspace, sessions, prefill, isFirstUse, onCreated, quickStart = false }) {
@@ -50,17 +84,32 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
   // hubDir 를 모르는 예전 서버(재시작 전)는 예전처럼 저장된 실행 방식을 씀
   const hubDir = settings.hubDir ?? '';
   const isHubProject = (dir) => Boolean(hubDir && dir) && dir.trim().replace(/[\\/]+$/, '').toLowerCase() === hubDir.toLowerCase();
-  const mode = hubDir
-    ? (isHubProject(projectPath) ? 'hub' : 'single')
-    : (!quickStart && MODES.has(storedMode) ? storedMode : 'single');
-  // 작업 내용은 저장하지 않음. 화면을 새로 열면 빈 칸에서 시작 (예전에 저장된 초안도 지움)
-  const [prompt, setPrompt] = useState('');
-  useEffect(() => { localStorage.removeItem('draft:new'); localStorage.removeItem('draft:criteria'); }, []);
+  const modeFor = (dir, savedMode) => (hubDir
+    ? (isHubProject(dir) ? 'hub' : 'single')
+    : (!quickStart && MODES.has(savedMode) ? savedMode : 'single'));
+  const mode = modeFor(projectPath, storedMode);
+  // 작업 내용은 디스크에 저장하지 않음 (예전에 저장된 초안도 지움). 공간별 메모리 초안(drafts)에서 이어 씀
+  const keyForMode = (spaceMode) => `${quickStart ? 'quick' : 'form'}:${spaceMode}`;
+  const draftKey = keyForMode(mode);
+  const draft = useSyncExternalStore(subscribeDrafts, () => draftOf(draftKey));
+  const { prompt, clarifyState, clarifying, clarifyNote, splitState, splitting, splitNote, submitting } = draft;
+  const setPrompt = (value) => updateDraft(draftKey, { prompt: value });
+  const setSubmitting = (value) => updateDraft(draftKey, { submitting: value });
+  // 이 공간을 보여 준 차례 번호: 공간이 바뀌거나 폼이 닫히면 바뀜. 되묻기를 시작한 뒤 한 번이라도 떠났으면 늦은 응답으로 자동 실행하지 않음
+  const visit = useRef(0);
+  useEffect(() => { visit.current += 1; }, [draftKey]);
+  useEffect(() => () => { visit.current = -1; }, []);
+  // 공간의 프로젝트를 초안에 적어 둠. Alt+N 은 초안이 있으면 이 프로젝트로 돌아옴 (newTaskDraftProject)
+  useEffect(() => {
+    if (draftOf(draftKey).cwd !== projectPath) updateDraft(draftKey, { cwd: projectPath });
+  }, [draftKey, projectPath]);
+  useEffect(() => { localStorage.removeItem('draft:new'); localStorage.removeItem('draft:criteria'); localStorage.removeItem('newTask:models'); localStorage.removeItem('newTask:roleModels'); }, []);
   const [storedOptions, setOptions] = useStoredState('newTask:options', DEFAULT_OPTIONS);
   const options = quickStart ? DEFAULT_OPTIONS : storedOptions;
   // 메인 모델(작업 AI)·검증 모델(검증 AI) { main, review }: 역할마다 Claude·Codex 중 AI 와 모델·effort. 홈 빠른 입력과 새 작업 화면이 같은 값을 씀
-  // 저장값이 예전 { claude, codex } 형식이어도 역할로 옮겨 읽음 (shared/role-models.js). 빈 모델은 서버가 목적별 기본 effort
-  const [storedModels, setModels] = useStoredState('newTask:models', storedOptions.models ?? {});
+  // 처음엔 DEFAULT_ROLE_MODELS(메인 Opus·high, 검증 루나·high), 고친 값은 기억. 기본값을 바꿀 때마다 저장 키를 바꿈 (2026-11-24 newTask:roleModels3, 위 migrateRoleModels 가 고른 값을 옮김)
+  // 저장값이 예전 { claude, codex } 형식이어도 역할로 옮겨 읽음 (shared/role-models.js). 빈 모델(기본 모델)은 서버가 목적별 기본 effort
+  const [storedModels, setModels] = useStoredState('newTask:roleModels3', DEFAULT_ROLE_MODELS);
   const models = normalizeRoleModels(storedModels);
   const provider = models.main.provider;
   const [dependsOn, setDependsOn] = useState('');
@@ -88,8 +137,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
   const [showAdvanced, setShowAdvanced] = useStoredState('newTask:showAdvanced', false);
   const [managingPaths, setManagingPaths] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  // 새 분류 추가 입력: null 이면 닫힘
+  // 새 담당 추가 입력: null 이면 닫힘
   const [newCategory, setNewCategory] = useState(null);
   const [guideDismissed, setGuideDismissed] = useStoredState('guideDismissed', false);
   // 내 프롬프트로 내용을 바꾼 직후 되돌리기용
@@ -139,7 +187,9 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
     // 값이 없으면(허브 관리 작업 열기) 쓰던 경로·초안을 그대로 둠
     if (prefill.cwd !== undefined) setProjectPath(prefill.cwd);
     else if (prefill.mode === 'hub' && hubDir) setProjectPath(hubDir);
-    if (prefill.prompt !== undefined) setPrompt(prefill.prompt);
+    // 요청 글은 바뀐 경로의 공간 초안에 넣음 (지금 공간 키로 넣으면 다른 공간 초안을 덮어씀)
+    const targetPath = prefill.cwd !== undefined ? prefill.cwd : prefill.mode === 'hub' && hubDir ? hubDir : projectPath;
+    if (prefill.prompt !== undefined) updateDraft(keyForMode(modeFor(targetPath, prefill.mode)), { prompt: prefill.prompt });
     if (prefill.options) setOptions({ ...DEFAULT_OPTIONS, ...prefill.options });
     // 복제 원본이 예전 형식이면 그 작업의 AI 를 메인으로 옮겨 읽음 (Codex 단독 작업이면 Codex 가 메인)
     if (prefill.options) setModels(normalizeRoleModels(prefill.options.models, prefill.provider || undefined));
@@ -163,14 +213,12 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
 
   // 실행 전 되묻기 (server/clarify.js): 켜져 있으면 실행 전에 모호한 점을 객관식으로 받아 답을 요청 끝에 붙임
   const [clarifyOn, setClarifyOn] = useStoredState('newTask:clarify', true);
-  // { questions, prompt }: 질문을 받은 요청. 요청 글을 고치면 버림
-  const [clarifyState, setClarifyState] = useState(null);
-  const [clarifying, setClarifying] = useState(false);
-  const [clarifyNote, setClarifyNote] = useState('');
-  // { tasks, prompt }: 쪼개기 미리보기 후보를 받은 요청. 요청 글을 고치면 버림
-  const [splitState, setSplitState] = useState(null);
-  const [splitting, setSplitting] = useState(false);
-  const [splitNote, setSplitNote] = useState('');
+  // 초안 값 (draft): clarifyState { questions, prompt, answers } 질문을 받은 요청과 고른 답, splitState { tasks, prompt } 쪼개기 후보. 요청 글을 고치면 버림
+  // clearedPrompt: 되묻기 결과 모호한 점이 없던 요청 (응답 전에 화면을 떠나 실행하지 못한 경우, 다시 실행하면 묻지 않고 바로 시작)
+  const setClarifyState = (value) => updateDraft(draftKey, { clarifyState: value });
+  const setSplitState = (value) => updateDraft(draftKey, { splitState: value });
+  // 되묻기·나눠 보기 응답을 기다리는 중에도 실행 버튼을 막음
+  const busy = submitting || clarifying || splitting;
   useEffect(() => {
     if (clarifyState && clarifyState.prompt !== prompt) setClarifyState(null);
     if (splitState && splitState.prompt !== prompt) setSplitState(null);
@@ -179,26 +227,38 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
   const submit = async (event) => {
     event.preventDefault();
     // 되묻기 질문·쪼개기 후보가 떠 있으면 카드의 버튼으로만 실행
-    if (submitting || blockReason || clarifyState || splitState) return;
-    setClarifyNote('');
-    setSplitNote('');
-    if (clarifyOn) {
-      setSubmitting(true);
-      setClarifying(true);
+    if (busy || blockReason || clarifyState || splitState) return;
+    // 응답이 화면을 떠난 뒤 와도 시작한 공간(key)의 초안에 넣음
+    const key = draftKey;
+    const startVisit = visit.current;
+    updateDraft(key, { clarifyNote: '', splitNote: '' });
+    if (clarifyOn && draft.clearedPrompt !== prompt) {
+      updateDraft(key, { clarifying: true });
+      const cwd = (shownPath ?? '').trim();
+      let note = '';
       try {
-        const result = await api.clarify({ prompt, cwd: (shownPath ?? '').trim(), category: quickStart ? 'auto' : category, purpose: options.purpose });
+        const result = await api.clarify({ prompt: attachments.withAttachments(prompt), cwd, category: quickStart ? 'auto' : category, purpose: options.purpose });
+        // 기다리는 동안 요청 글을 고쳤으면 이 응답은 버림 (고친 글로 다시 실행을 눌러야 함)
+        if (draftOf(key).prompt !== prompt) return;
         if (result.questions?.length) {
-          setClarifyState({ questions: result.questions, prompt });
+          updateDraft(key, { clarifyState: { questions: result.questions, prompt, cwd, answers: result.questions.map(() => ({ choice: 0, custom: '' })) } });
           return;
         }
         // 실패해도 실행은 막지 않음
-        if (result.error) setClarifyNote(`되묻기를 건너뜀 (${result.error})`);
+        if (result.error) note = `되묻기를 건너뜀 (${result.error})`;
       } catch (error) {
-        setClarifyNote(`되묻기를 건너뜀 (${error.message})`);
+        note = `되묻기를 건너뜀 (${error.message})`;
       } finally {
-        setClarifying(false);
-        setSubmitting(false);
+        updateDraft(key, { clarifying: false });
       }
+      // 되묻기가 실패했어도 기다리는 동안 요청 글을 고쳤으면 실행하지 않음 (예전 글로 만들지 않게)
+      if (draftOf(key).prompt !== prompt) return;
+      // 기다리는 동안 한 번이라도 다른 화면·공간으로 갔으면(돌아왔어도) 실행하지 않고 초안에 남김 (실행을 누르면 묻지 않고 바로 시작)
+      if (visit.current !== startVisit) {
+        updateDraft(key, { clearedPrompt: prompt, clarifyNote: note || '모호한 점이 없습니다 — 실행을 누르면 바로 시작합니다' });
+        return;
+      }
+      if (note) updateDraft(key, { clarifyNote: note });
     }
     await create();
   };
@@ -230,9 +290,8 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
     // 빠른 답·조사 읽기 전용 끄기는 그 작업에만
     setQuickChoice(null);
     setOptions((previous) => ({ ...previous, writable: undefined }));
-    setPrompt('');
-    setClarifyState(null);
-    setSplitState(null);
+    // 이 공간의 초안(요청 글·질문·후보·안내)을 비움
+    updateDraft(draftKey, (previous) => ({ ...EMPTY_DRAFT, cwd: previous.cwd }));
     setParentId(null);
     setScopeText('');
     setDependsOn('');
@@ -243,19 +302,18 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
 
   // 실행 전 요청 쪼개기 미리보기 (server/split-preview.js): 요청을 작업 후보로 나눠 보여 주고 고른 것만 작업으로 만듦
   const previewSplit = async () => {
-    if (submitting || blockReason || clarifyState || splitState) return;
-    setSplitNote('');
-    setSubmitting(true);
-    setSplitting(true);
+    if (busy || blockReason || clarifyState || splitState) return;
+    const key = draftKey;
+    updateDraft(key, { splitNote: '', splitting: true });
     try {
       const result = await api.previewSplit({ prompt, cwd: (shownPath ?? '').trim(), category: quickStart ? 'auto' : category, purpose: options.purpose });
-      if (result.tasks?.length >= 2) setSplitState({ tasks: result.tasks, prompt });
-      else setSplitNote(result.error ? `나누지 못함 (${result.error})` : '나누지 않아도 되는 요청입니다 — 그대로 실행하세요');
+      if (draftOf(key).prompt !== prompt) return;
+      if (result.tasks?.length >= 2) updateDraft(key, { splitState: { tasks: result.tasks, prompt } });
+      else updateDraft(key, { splitNote: result.error ? `나누지 못함 (${result.error})` : '나누지 않아도 되는 요청입니다 — 그대로 실행하세요' });
     } catch (error) {
-      setSplitNote(`나누지 못함 (${error.message})`);
+      updateDraft(key, { splitNote: `나누지 못함 (${error.message})` });
     } finally {
-      setSplitting(false);
-      setSubmitting(false);
+      updateDraft(key, { splitting: false });
     }
   };
 
@@ -304,14 +362,15 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
     setUndoState({ prompt });
     setPrompt(nextPrompt);
   };
-  // 설정의 작업 분야에 대분류·소분류를 추가(이미 있으면 그것을 선택)하고 바로 고름. 기타 앞에 끼워 넣어 대분류 순서가 밀리지 않게 함
+  // 팀·담당을 추가(이미 있으면 그것을 선택)하고 바로 고름. 저장하면 서버가 빈 상주 프로필(docs/residents/<id>.md)을 만듦
+  // 기타 앞에 끼워 넣어 팀 순서가 밀리지 않게 함
   const addCategory = async () => {
     const group = newCategory.group.trim();
-    const label = newCategory.label.trim();
-    if (!group || !label) return setErrorMessage('대분류와 소분류 이름을 모두 입력하세요');
+    const label = residentLabel(newCategory.label);
+    if (!group || !label) return setErrorMessage('팀과 담당 이름을 모두 입력하세요');
     const existing = groups.find((item) => item.title === group)?.items.find((item) => item.label === label);
     if (existing) { setCategory(existing.id); setNewCategory(null); setErrorMessage(''); return; }
-    // 허브 관리 작업에서 만든 분야는 허브 분야(hub- id)로. 저장은 화면에 걸러 보인 목록이 아니라 전체 분야 목록에 끼워 넣음
+    // 허브 관리 작업에서 만든 담당은 허브 담당(hub- id)으로. 저장은 화면에 걸러 보인 목록이 아니라 전체 목록에 끼워 넣음
     const hubCategory = mode === 'hub' && !subtaskParentId;
     const created = { id: `${hubCategory ? 'hub-' : 'c-'}${Math.random().toString(36).slice(2, 8)}`, label, group, keywords: '', hint: '', template: '' };
     const allCategories = settings.categories ?? [];
@@ -373,7 +432,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
   const runSummary = [
     subtaskParentId ? `하위 작업: ${parentSession?.title ?? subtaskParentId}` : null,
     shownPath.trim() ? folderName(shownPath.trim()) : null,
-    `${category === 'auto' ? '분야 자동(AI 판단)' : `분야 ${categoryLabel(categories, category)}`} · ${purpose.label}`,
+    `${category === 'auto' ? '담당 자동(AI 판단)' : residentName(categories, category)} · ${purpose.label}`,
     quick ? `⚡ 빠른 답 · 가벼운 모델·도구 없음·검증 없음` : `${mode === 'hub' && !subtaskParentId ? '허브 관리' : '단일 실행'} · ${providerLabel(models.main.provider)} 작업 → ${providerLabel(models.review.provider)} 검증`,
     investigateReadOnly && !options.writable ? '조사 작업 · 읽기 전용(파일 수정·Bash 없음)' : null,
     subtaskParentId ? (subtaskReadOnly ? '읽기 전용 · 다른 작업과 동시 실행'
@@ -422,7 +481,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
                 <strong>프로젝트 경로 등록</strong> — AI 가 읽고 고칠 폴더입니다. AI 는 이 폴더를 기준으로 작업하므로 가장 먼저 정해야 합니다.
               </li>
               <li>
-                <strong>실행 설정 확인</strong> — 프로젝트 기본값으로 시작합니다. AI·분류·실행 방식은 아래 실행 설정에서 바꿀 수 있습니다.
+                <strong>실행 설정 확인</strong> — 프로젝트 기본값으로 시작합니다. AI·담당·실행 방식은 아래 실행 설정에서 바꿀 수 있습니다.
               </li>
               <li>
                 <strong>작업 내용 입력 후 실행</strong> — <em>무엇을</em>, <em>어디서</em>, <em>완료 기준</em>을 적으면 결과가 정확해집니다.
@@ -441,7 +500,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
           description={(
             <>
               {subtaskWorkDir && <span className="subtask-notice-folder" title={subtaskWorkDir}>작업 폴더: <code>{subtaskWorkDir}</code>{parentSession?.worktree ? ' (부모의 독립 작업 공간)' : ''}</span>}
-              작업 폴더·분야·목적·모델·MCP·서브에이전트 설정은 부모 작업을 그대로 따르고, 독립 작업 공간·실행 방식은 적용되지 않습니다. 같은 작업 공간에서는 부모와 하위 작업이 한 번에 하나씩 실행됩니다.
+              작업 폴더·담당·목적·모델·MCP·서브에이전트 설정은 부모 작업을 그대로 따르고, 독립 작업 공간·실행 방식은 적용되지 않습니다. 같은 작업 공간에서는 부모와 하위 작업이 한 번에 하나씩 실행됩니다.
             </>
           )}
           endContent={<Button size="sm" variant="ghost" label="일반 작업으로 바꾸기" onClick={() => setParentId(null)} />}
@@ -535,10 +594,10 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
       </div>
 
       <div className="option-row inline-row">
-        <NamedField name="대분류" title="같은 분야의 지난 작업(완료 처리한 것)이 참고 자료로 함께 전달되고, 목록·통계에서 분야별로 볼 수 있습니다">
+        <NamedField name="팀" title="고른 담당 상주의 핵심·기억이 지시문과 전문가 서브에이전트에 들어가고, 같은 담당의 지난 작업(완료 처리한 것)이 참고 자료로 함께 전달됩니다. 목록·통계에서 담당별로 볼 수 있습니다">
           <Selector
             size="sm"
-            label="대분류"
+            label="팀"
             isLabelHidden
             options={groupOptions}
             value={categoryGroup?.title ?? 'auto'}
@@ -546,16 +605,16 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
           />
         </NamedField>
         {categoryGroup && (
-          <NamedField name="소분류">
-            <Selector size="sm" label="소분류" isLabelHidden options={categoryGroup.items.map((item) => ({ value: item.id, label: item.label }))} value={category} onChange={(value) => setCategory(value)} />
+          <NamedField name="담당">
+            <Selector size="sm" label="담당" isLabelHidden options={categoryGroup.items.map((item) => ({ value: item.id, label: `${residentLabel(item.label)} 담당` }))} value={category} onChange={(value) => setCategory(value)} />
           </NamedField>
         )}
         <Button
           size="sm"
           variant="ghost"
           icon={newCategory ? undefined : <Icon name="plus" size={14} />}
-          label={newCategory ? '분류 추가 닫기' : '분류 추가'}
-          tooltip="설정의 작업 분야에 대분류·소분류를 새로 추가합니다"
+          label={newCategory ? '담당 추가 닫기' : '담당 추가'}
+          tooltip="팀·담당을 새로 추가하고 빈 상주 프로필(docs/residents/<id>.md)을 만듭니다"
           onClick={() => setNewCategory(newCategory ? null : { group: categoryGroup?.title ?? '', label: '' })}
         />
       </div>
@@ -566,33 +625,33 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
       </div>
       {newCategory && (
         <div className="option-row">
-          <NamedField className="form-field" name="새 대분류">
+          <NamedField className="form-field" name="팀">
             <TextInput
               size="sm"
-              label="새 대분류"
+              label="팀"
               isLabelHidden
               list="new-category-groups"
               value={newCategory.group}
               maxLength={30}
-              placeholder="예: 전투 (없는 이름이면 새 대분류)"
+              placeholder="예: 전투 (없는 이름이면 새 팀)"
               onChange={(value) => setNewCategory({ ...newCategory, group: value })}
             />
             <datalist id="new-category-groups">{groups.map((group) => <option key={group.title} value={group.title} />)}</datalist>
           </NamedField>
-          <NamedField className="form-field" name="새 소분류">
+          <NamedField className="form-field" name="새 담당">
             <TextInput
               size="sm"
-              label="새 소분류"
+              label="새 담당"
               isLabelHidden
               value={newCategory.label}
               maxLength={30}
-              placeholder="예: 펫"
+              placeholder="예: 펫 (이름 뒤에 '담당' 이 붙음)"
               onChange={(value) => setNewCategory({ ...newCategory, label: value })}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCategory(); } }}
             />
           </NamedField>
-          <Button size="sm" variant="secondary" className="field-aligned" label="추가하고 선택" isDisabled={!newCategory.group.trim() || !newCategory.label.trim()} onClick={addCategory} />
-          <span className="form-hint">추정 단어·코드 출발점은 🛠 설정의 작업 분야에서 채웁니다.</span>
+          <Button size="sm" variant="secondary" className="field-aligned" label="추가하고 선택" isDisabled={!newCategory.group.trim() || !residentLabel(newCategory.label)} onClick={addCategory} />
+          <span className="form-hint">빈 상주 프로필이 생깁니다. 추정 단어·코드 출발점·소개는 🛠 설정의 상주 에이전트에서 채웁니다.</span>
         </div>
       )}
       <p className="form-hint purpose-hint">
@@ -716,13 +775,19 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
         <div className="option-row inline-row">
           <ModelPicks providers={providers} models={models} setModel={setModel} />
         </div>
-        <span className="form-hint">{providerLabel(models.main.provider)} 작업 → {providerLabel(models.review.provider)} 검증 · 프로젝트 지침 적용 · 분야 자동</span>
+        <span className="form-hint">{providerLabel(models.main.provider)} 작업 → {providerLabel(models.review.provider)} 검증 · 프로젝트 지침 적용 · 담당 자동</span>
       </div>}
+      {/* 질문을 받은 뒤 사이드바 등에서 프로젝트가 바뀌었으면 알림 (실행은 지금 프로젝트로) */}
+      {clarifyState?.cwd && clarifyState.cwd !== (shownPath ?? '').trim() && (
+        <span className="form-hint">질문은 {folderName(clarifyState.cwd)} 기준으로 받았습니다. 실행하면 지금 프로젝트({folderName(shownPath)})에 만듭니다</span>
+      )}
       {clarifyState && (
         <ClarifyPanel
           key={clarifyState.prompt}
           questions={clarifyState.questions}
-          busy={submitting}
+          answers={clarifyState.answers}
+          onAnswersChange={(answers) => updateDraft(draftKey, (previous) => ({ clarifyState: previous.clarifyState && { ...previous.clarifyState, answers } }))}
+          busy={busy}
           onRun={(suffix) => create(suffix)}
           onSkip={() => create()}
           onCancel={() => setClarifyState(null)}
@@ -732,7 +797,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
         <SplitPanel
           key={splitState.prompt}
           tasks={splitState.tasks}
-          busy={submitting}
+          busy={busy}
           onCreate={createSplit}
           onRunWhole={() => { setSplitState(null); create(); }}
           onCancel={() => setSplitState(null)}
@@ -744,7 +809,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
             type="submit"
             variant="primary"
             label={clarifying ? '모호한 점 확인 중…' : splitting ? '요청 나누는 중…' : submitting ? '준비 중…' : quickStart ? '표준규칙으로 새 작업 실행' : dependsOn ? '대기열에 등록' : '실행'}
-            isDisabled={submitting || Boolean(blockReason)}
+            isDisabled={busy || Boolean(blockReason)}
           />
         )}
         {!clarifyState && !splitState && !quickStart && mode !== 'hub' && (
@@ -752,7 +817,7 @@ export function NewSessionForm({ providers, settings, settingsLoaded, saveSettin
             variant="secondary"
             label="나눠 보기"
             tooltip="실행하기 전에 가벼운 모델(haiku)이 요청을 따로 실행할 작업 후보로 나눠 보여 줍니다. 고른 후보만 작업으로 만듭니다 (앞 후보가 필요한 후보는 선행 작업으로 연결)"
-            isDisabled={submitting || Boolean(blockReason) || !prompt.trim()}
+            isDisabled={busy || Boolean(blockReason) || !prompt.trim()}
             onClick={previewSplit}
           />
         )}

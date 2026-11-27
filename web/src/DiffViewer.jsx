@@ -14,7 +14,7 @@ import { MarkdownPreview } from './MarkdownPreview.jsx';
 
 // 문서 파일: 변경 보기에서 본문 글꼴·넓은 줄 간격으로, 항상 줄바꿈. md 는 변경 파일 창에서 미리보기 탭도 있음
 export const isDocPath = (filePath) => /\.(md|markdown|txt)$/i.test(filePath ?? '');
-const isMarkdownPath = (filePath) => /\.(md|markdown)$/i.test(filePath ?? '');
+export const isMarkdownPath = (filePath) => /\.(md|markdown)$/i.test(filePath ?? '');
 
 // 변경 파일은 git 이 아니라 작업 기록(AI 의 파일 수정 도구 기록)에서 서버가 모음 (server/changes.js)
 // file: { path, status, added, removed, edits: [{ label, tool, at, before, after }] }
@@ -106,6 +106,9 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
   if (!file.edits?.length) return <p className="form-hint code-view-empty">수정 기록 없음</p>;
 
   const columns = split ? 6 : 4;
+  // 머리줄·의견 줄: 앞 칸(좌우 보기는 이전 코드의 번호·기호) + 나머지를 덮는 본문 칸. 좌우 보기에서 제목이 왼쪽부터 보이게 함
+  const leadSpan = split ? 2 : columns - 1;
+  const textSpan = columns - leadSpan;
   const commentsAt = (key) => (comments ?? []).filter((comment) => comment.path === file.path && comment.key === key);
   const addComment = (key, editIndex, sign, line) => { onComment({ key, path: file.path, editIndex, sign, line, text: draft.trim() }); setEditing(null); };
   // 같은 줄은 바뀐 뒤 줄(+)로 의견을 담음
@@ -116,14 +119,14 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
     <>
       {commentsAt(key).map((comment) => (
         <tr key={comment.id} className="code-row code-comment">
-          <td className="code-sign" colSpan={columns - 1}>💬</td>
-          <td className="code-text">{comment.text} <button type="button" className="link-button" onClick={() => onComment({ remove: comment.id })}>지우기</button></td>
+          <td className="code-sign" colSpan={leadSpan}>💬</td>
+          <td colSpan={textSpan} className="code-text">{comment.text} <button type="button" className="link-button" onClick={() => onComment({ remove: comment.id })}>지우기</button></td>
         </tr>
       ))}
       {editing === key && (
         <tr className="code-row code-comment-edit">
-          <td className="code-sign" colSpan={columns - 1} />
-          <td className="code-text">
+          <td className="code-sign" colSpan={leadSpan} />
+          <td colSpan={textSpan} className="code-text">
             <textarea rows={2} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="이 줄에 대한 의견 (예: 여기서 null 체크가 빠졌음)" aria-label="줄 코멘트"
               onKeyDown={(event) => {
                 if (event.key === 'Escape') { event.stopPropagation(); setEditing(null); }
@@ -206,6 +209,13 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
     <div className="code-frame">
       <div ref={viewRef} className={`code-view ${wrap || doc ? 'code-view-wrap' : ''}${split ? ' code-view-split' : ''}${doc ? ' code-view-prose' : ''}`} role="region" aria-label="수정 내용">
         <table className="code-table">
+          {/* table-layout: fixed 는 첫 행으로 열 폭을 정하는데 첫 행이 머리줄(colSpan)이라, 좌우 보기는 열 폭을 col 로 못박음 */}
+          {split && (
+            <colgroup>
+              <col className="code-col-num" /><col className="code-col-sign" /><col className="code-col-text" />
+              <col className="code-col-num" /><col className="code-col-sign" /><col className="code-col-text" />
+            </colgroup>
+          )}
           <tbody>
             {blocks.map(({ edit, editIndex, rows }) => {
               const detected = edit.tool === 'shell_change';
@@ -213,9 +223,9 @@ export function EditList({ file, wrap = false, layout = 'unified', comments, onC
               const hasCode = edit.before !== undefined || edit.after !== undefined;
               return (
                 <React.Fragment key={editIndex}>
-                  <tr className="code-row code-hunk"><td className="code-sign" colSpan={columns - 1} /><td className="code-text" title="줄 번호는 이 수정 조각 안의 순서입니다">{header}</td></tr>
+                  <tr className="code-row code-hunk"><td className="code-sign" colSpan={leadSpan} /><td colSpan={textSpan} className="code-text" title="줄 번호는 이 수정 조각 안의 순서입니다">{header}</td></tr>
                   {!hasCode && (
-                    <tr className="code-row code-context"><td className="code-sign" colSpan={columns - 1} /><td className="code-text form-hint">{detected
+                    <tr className="code-row code-context"><td className="code-sign" colSpan={leadSpan} /><td colSpan={textSpan} className="code-text form-hint">{detected
                       ? '셸 명령·Unity 에디터 등으로 바뀐 파일을 실행 전후 git 상태 비교로 찾았습니다. 내용은 기록되지 않으며, 같은 저장소에서 동시에 일어난 다른 변경이 섞였을 수 있습니다'
                       : '코드가 기록되지 않았습니다 (Codex 는 파일 이름과 추가·수정·삭제만 남김)'}</td></tr>
                   )}

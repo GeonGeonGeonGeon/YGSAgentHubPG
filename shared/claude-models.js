@@ -1,10 +1,10 @@
-// Opus → Sonnet → Haiku 계열별 최신 별칭만 제공한다.
+// Opus → Sonnet → Haiku 계열별 최신 별칭만 제공한다. 표시 이름은 별칭이 가리키는 버전 (2026-11-19 기준 5.5, 새 버전이 나오면 label 만 바꿈)
 import { latestModelSelection } from './latest-models.js';
 const ALL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const CLAUDE_MODELS = [
-  { id: 'opus', label: 'Opus · 최신', efforts: ALL_EFFORTS },
-  { id: 'sonnet', label: 'Sonnet · 최신', efforts: ALL_EFFORTS },
-  { id: 'haiku', label: 'Haiku · 최신', efforts: ALL_EFFORTS },
+  { id: 'opus', label: 'Opus 5.5', efforts: ALL_EFFORTS },
+  { id: 'sonnet', label: 'Sonnet 5.5', efforts: ALL_EFFORTS },
+  { id: 'haiku', label: 'Haiku 5.5', efforts: ALL_EFFORTS },
 ];
 export function claudeModelChoices() {
   return [...ALL_EFFORTS.map((id) => ({ id, label: `기본 모델 · effort ${id}` })), ...CLAUDE_MODELS.flatMap(({ id, label, efforts }) => [

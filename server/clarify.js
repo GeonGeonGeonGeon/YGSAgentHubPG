@@ -12,6 +12,14 @@ const OPTION_MAX_CHARS = 100;
 const OPTIONS_MIN = 2;
 const OPTIONS_MAX = 4;
 
+// 요청이 길어도 끝에 붙은 [첨부 파일] 목록(web/src/attachments.jsx withAttachments)은 잘리지 않게 본문만 자름
+const ATTACHMENT_MARK = '\n\n[첨부 파일]\n';
+function clipKeepingAttachments(prompt) {
+  const at = prompt.lastIndexOf(ATTACHMENT_MARK);
+  if (at < 0) return prompt.slice(0, PROMPT_MAX_CHARS);
+  return prompt.slice(0, Math.min(at, PROMPT_MAX_CHARS)) + prompt.slice(at);
+}
+
 export function clarifyPrompt({ prompt, project = '', category = '', purpose = '', instructions = '' }) {
   return [
     '당신은 코딩 에이전트에게 작업을 맡기기 직전에 요청을 점검하는 도우미입니다.',
@@ -19,12 +27,13 @@ export function clarifyPrompt({ prompt, project = '', category = '', purpose = '
     `조건: 질문 0~${CLARIFY_MAX_QUESTIONS}개, 질문마다 서로 배타적인 선택지 ${OPTIONS_MIN}~${OPTIONS_MAX}개(짧게, 추천하는 것을 맨 앞에).`,
     '코드를 보면 알 수 있는 사실(파일 위치 등)이나 사소한 취향, 이미 요청에 답이 있는 것은 묻지 마세요. 요청이 충분히 분명하면 빈 배열을 내세요.',
     '"알아서 판단"·"기타" 선택지는 넣지 마세요 (화면이 따로 제공).',
+    '요청 끝의 [첨부 파일] 목록은 에이전트가 실행 중에 직접 열어 읽습니다. 첨부가 무엇인지·어떻게 전달할지·내용이 무엇인지는 묻지 마세요.',
     '출력은 JSON 한 개만, 설명·코드펜스 없이: {"questions":[{"question":"...","options":["...","..."]}]}',
     '',
     `<context>\n프로젝트: ${project}\n분야: ${category}\n목적: ${purpose}${instructions ? `\n프로젝트 지침(일부):\n${instructions.slice(0, CONTEXT_MAX_CHARS)}` : ''}\n</context>`,
     '',
     '<request>',
-    prompt.slice(0, PROMPT_MAX_CHARS),
+    clipKeepingAttachments(prompt),
     '</request>',
   ].join('\n');
 }

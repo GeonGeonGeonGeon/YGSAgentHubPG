@@ -3,6 +3,6 @@
   "purpose": "Unity 에디터 없이 Unity 가 만든 csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn(dotnet exec csc.dll)으로 컴파일해 에러 수·파일별 에러를 요약 (소스 제외·새 파일 추가, 여러 csproj 는 앞에서 만든 dll 을 참조)",
   "command": "node tools/unity-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
   "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 를 Assembly-CSharp Assembly-CSharp-Editor 순서로 주면 Editor 가 새 런타임 dll 참조. --exclude 는 경로 부분 일치(* 한 단계, ** 여러 단계, 예 Collection/Editor/). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더. 지운 파일은 건너뜀. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
-  "category": "c-uvrieg",
+  "category": "content-collect",
   "test": "node tools/unity-offline-compile/test.js"
 }

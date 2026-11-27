@@ -10,6 +10,7 @@ import * as api from './api.js';
 import { AutomationSection, NotifySection, SettingRow, SettingToggle } from './AutomationSettings.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
 import { CategoriesEditor } from './CategoriesEditor.jsx';
+import { MemoryProposalList } from './MemoryProposalCard.jsx';
 import { checklistStats } from './checklist-model.js';
 import { DiagnosticsSection } from './DiagnosticsSection.jsx';
 import { Icon } from './icons.jsx';
@@ -188,7 +189,7 @@ function Breakdown({ tasks, categories }) {
   const [storedBy, setBy] = useStoredState('stats:shareBy', 'category');
   const [storedMetric, setMetric] = useStoredState('stats:shareMetric', 'cost');
   const groupings = {
-    category: { label: '분야별', keyOf: categoryOf, labelOf: (id) => categoryLabel(categories, id) },
+    category: { label: '담당별', keyOf: categoryOf, labelOf: (id) => categoryLabel(categories, id) },
     purpose: { label: '목적별', keyOf: (session) => session.purpose ?? 'general', labelOf: purposeLabel },
     project: { label: '프로젝트별', keyOf: projectOf, labelOf: folderName },
     provider: { label: 'AI별', keyOf: (session) => session.provider, labelOf: (provider) => provider },
@@ -598,7 +599,7 @@ export const UI_ZOOM_CHOICES = [0.9, 1, 1.1, 1.25];
 // 실행 설정(동시 실행 한도 등)·화면 설정·내 프롬프트 관리
 // uiZoom·onUiZoomChange: 화면 배율, uiDensity·onUiDensityChange: 글 양(간결/자세히),
 // uiTheme·onUiThemeChange: 화면 테마(Astryx/미드나이트/클래식), uiSpacing·onUiSpacingChange: 화면 밀도(촘촘/보통/편안) (App 이 보관·적용)
-export function SettingsPage({ settings, saveSettings, uiZoom, onUiZoomChange: setUiZoom, uiDensity, onUiDensityChange: setUiDensity, uiTheme, onUiThemeChange: setUiTheme, uiSpacing, onUiSpacingChange: setUiSpacing }) {
+export function SettingsPage({ settings, saveSettings, onSettingsChanged, uiZoom, onUiZoomChange: setUiZoom, uiDensity, onUiDensityChange: setUiDensity, uiTheme, onUiThemeChange: setUiTheme, uiSpacing, onUiSpacingChange: setUiSpacing }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [notifySound, setNotifySound] = useStoredState('notifySound', false);
   const [autoOpenResult, setAutoOpenResult] = useStoredState('autoOpenResult', 'off');
@@ -701,6 +702,7 @@ export function SettingsPage({ settings, saveSettings, uiZoom, onUiZoomChange: s
 
       {/* 저장하면 서버가 새 분야에 id 를 붙여 돌려주므로 key 로 편집 상태를 새로 시작 */}
       <CategoriesEditor key={JSON.stringify(settings.categories ?? [])} categories={settings.categories ?? []} onSave={(categories) => save({ categories })} />
+      <MemoryProposalList onResidentCreated={onSettingsChanged} />
 
       <section className="stats-section">
         <h3>내 프롬프트 ({settings.prompts.length})</h3>

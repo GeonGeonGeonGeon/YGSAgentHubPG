@@ -82,3 +82,18 @@ test('실행 판별: 결과 없는 Codex file_change 는 짝짓기에서 빼고,
   const bat = [tools.sanitizeTool({ name: 'b', command: 'tools/b/run.bat <x>' })];
   assert.equal(tools.toolRunsOf([...fail('cd C:/hub && tools/b/run.bat x'), ...fail('type tools/b/run.bat')], bat).length, 1);
 });
+
+test('공용 툴: category * + project 는 그 프로젝트 담당 모두에게, project 없거나 다르면 안 보임. noFailCount 는 실패를 세지 않음', () => {
+  const list = [tool('shared', { category: '*', project: 'YulGangS', noFailCount: true }), tool('noproject', { category: '*' })];
+  assert.match(tools.toolsGuideText(list, 'combat-skill', { hubDir: 'C:\hub', project: 'YulGangS' }), /`shared`/);
+  assert.match(tools.toolsGuideText(list, 'content-party', { hubDir: 'C:\hub', project: 'YulGangS' }), /`shared`/);
+  assert.equal(tools.toolsGuideText(list, 'hub-other', { hubDir: 'C:\hub', project: '허브' }), '');
+  assert.equal(tools.toolsGuideText(list, 'combat-skill', { hubDir: 'C:\hub' }), '');
+  const failed = tools.applyToolRuns(list, [{ name: 'shared', ok: false }, { name: 'shared', ok: false }]);
+  assert.equal(failed.tools[0].status, 'active');
+  assert.equal(failed.tools[0].failCount, 0);
+  assert.deepEqual(failed.deactivated, []);
+  const everywhere = [tool('all', { category: '*', project: '*' })];
+  for (const project of ['YulGangS', '허브', '']) assert.match(tools.toolsGuideText(everywhere, 'hub-other', { hubDir: 'C:\hub', project }), /`all`/);
+  assert.equal(tools.sanitizeTool({ name: 'x', command: 'c', noFailCount: 'yes' }).noFailCount, undefined);
+});

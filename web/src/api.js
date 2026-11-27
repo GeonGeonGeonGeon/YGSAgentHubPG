@@ -55,6 +55,11 @@ export const rejectSubtask =(sessionId, key) => request('POST', `/api/sessions/$
 // 작업 AI 가 제안한 툴 후보(session.toolCandidates) 승인(툴 제작 허브 작업 생성, { build, session })·거절(작업 요약)
 export const approveToolCandidate = (sessionId, id) => request('POST', `/api/sessions/${sessionId}/tool-candidates/${encodeURIComponent(id)}/approve`);
 export const rejectToolCandidate = (sessionId, id) => request('POST', `/api/sessions/${sessionId}/tool-candidates/${encodeURIComponent(id)}/reject`);
+// 완료 처리할 때 만든 상주 기억 수정안(session.memoryProposal) 승인·거절. body: 고쳐서 승인이면 { memory } 또는 새 상주 { label, team, keywords }
+export const approveMemoryProposal = (sessionId, body) => request('POST', `/api/sessions/${sessionId}/memory-proposal/approve`, body);
+export const rejectMemoryProposal = (sessionId) => request('POST', `/api/sessions/${sessionId}/memory-proposal/reject`);
+// 결정을 기다리는 기억 수정안 [{ sessionId, title, proposal }]
+export const fetchMemoryProposals = () => request('GET', '/api/memory-proposals');
 // 파일(Blob) 원본을 그대로 보냄. base64 로 바꾸지 않아 큰 파일도 메모리에 다 올리지 않음
 export async function uploadFile(name, blob) {
   const response = await fetch(`/api/uploads?name=${encodeURIComponent(name)}`, {
