@@ -1,0 +1,8 @@
+{
+  "name": "prefab-ref-check",
+  "purpose": "Unity 프리팹·씬 YAML 의 참조 무결성 검사: 중복 fileID, 파일 안에 없는 fileID 참조(필드 경로·GO 이름·줄), 프로젝트에 없는 guid·Missing Script, 원본 프리팹에 없는 stripped 대상, Transform 부모·자식/GO·컴포넌트 상호 참조 불일치 (--tree 로 prefab-dump 의 계층·fileID·컴포넌트·중첩 프리팹 트리도 출력)",
+  "command": "node tools/prefab-ref-check/run.js <프리팹|씬|폴더> [...] [--tree] [--no-guid] [--rescan]",
+  "input": "프리팹(.prefab)·씬(.unity) 경로 또는 폴더(하위 .prefab·.unity 전체), 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/Popup/UIWindowCollection.prefab. guid 는 경로 위 Unity 프로젝트의 Assets·Packages·Library/PackageCache .meta 로 찾음(첫 실행 약 25초, 이후 캐시). 중첩 프리팹 수정 대상은 원본(중첩의 중첩 포함)에 있는지 대조하고 없으면 '경고 [안 쓰는 수정]'(종료 코드 영향 없음). --tree 는 검사 전에 트리 출력, --no-guid 는 guid·원본 대조 생략, --rescan 은 방금 만든 에셋이 없는 guid 로 나올 때 색인 새로 만듦. 종료 0 문제 없음·1 문제 있음·2 입력 오류(경로 없음·텍스트 YAML 아님)",
+  "category": "content-collect",
+  "test": "node tools/prefab-ref-check/test.js"
+}

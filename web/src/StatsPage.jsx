@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional } from '@astryxdesign/core/Table';
@@ -11,13 +12,14 @@ import { AutomationSection, NotifySection, SettingRow, SettingToggle } from './A
 import { useConfirm } from './ConfirmDialog.jsx';
 import { CategoriesEditor } from './CategoriesEditor.jsx';
 import { MemoryProposalList } from './MemoryProposalCard.jsx';
+import { newTaskDraftProject } from './NewSessionForm.jsx';
 import { checklistStats } from './checklist-model.js';
 import { DiagnosticsSection } from './DiagnosticsSection.jsx';
 import { Icon } from './icons.jsx';
 import { WorkSignalsSection } from './WorkSignalsSection.jsx';
 import { TitleRow, UsageDetail, useUsage } from './Usage.jsx';
 import { USAGE_ITEMS, readUsage, resetUsage } from './shortcutUsage.js';
-import { AUTO_OPEN_RESULT_CHOICES, categoryLabel, categoryOf, folderName, formatRelative, projectOf, purposeLabel, useStoredState } from './util.js';
+import { AUTO_OPEN_RESULT_CHOICES, categoryLabel, categoryOf, folderName, formatRelative, projectLabel, projectOf, purposeLabel, useStoredState } from './util.js';
 
 const RECENT_DAYS = 7;
 const HUB_DAY_ROWS = 14;
@@ -593,6 +595,43 @@ export function StatsPage({ sessions, categories = [], shortcuts = {}, onCreated
   );
 }
 
+// 등록한 프로젝트 순서 바꾸기. 사이드바 프로젝트 줄과 Alt+N 새 작업 대상(허브 폴더를 뺀 맨 위)이 이 순서를 따름.
+// 새로 쓰는 프로젝트는 맨 아래에 붙음 (server/index.js 자동 등록·새 작업 폼 등록 모두 뒤에 추가)
+function ProjectOrderSection({ settings, save }) {
+  const paths = settings.projectPaths ?? [];
+  const isHub = (projectPath) => Boolean(settings.hubDir) && projectPath.toLowerCase() === settings.hubDir.toLowerCase();
+  const altNTarget = paths.find((projectPath) => !isHub(projectPath));
+  // Alt+N 은 새 작업 초안이 남은 프로젝트를 먼저 엶 (App.jsx 의 new 동작). 실제로 열릴 줄을 표시
+  const draftProject = newTaskDraftProject();
+  const altNHint = (projectPath) => (draftProject && draftProject !== altNTarget
+    ? (projectPath === draftProject ? 'Alt+N 대상 (새 작업 초안)' : projectPath === altNTarget && 'Alt+N 기본 대상 (초안 없을 때)')
+    : projectPath === altNTarget && 'Alt+N 대상');
+  // 저장 응답 전에 다시 누르면 같은 (낡은) 목록 기준으로 저장돼 한 칸만 옮겨지므로 저장 중에는 버튼을 막음
+  const [saving, setSaving] = useState(false);
+  const move = async (index, delta) => {
+    const next = [...paths];
+    [next[index], next[index + delta]] = [next[index + delta], next[index]];
+    setSaving(true);
+    await save({ projectPaths: next });
+    setSaving(false);
+  };
+  return (
+    <section className="stats-section">
+      <h3>프로젝트 순서 ({paths.length})</h3>
+      <p className="form-hint">사이드바 프로젝트 줄이 이 순서로 보이고, 허브 폴더를 뺀 맨 위 프로젝트가 Alt+N 새 작업 대상입니다(다른 프로젝트에 쓰던 새 작업 초안이 있으면 그 프로젝트가 먼저 열림). 새 프로젝트는 맨 아래에 추가됩니다.</p>
+      {paths.length === 0 && <p className="form-hint">등록된 프로젝트가 없습니다.</p>}
+      {paths.map((projectPath, index) => (
+        <SettingRow key={projectPath} name={projectLabel(projectPath, paths)} hint={[projectPath, altNHint(projectPath), isHub(projectPath) && '허브 (Alt+J)'].filter(Boolean).join(' · ')}>
+          <HStack gap={1}>
+            <IconButton size="sm" variant="ghost" icon={<Icon name="arrowUp" size={14} />} label={folderName(projectPath) + ' 위로'} tooltip="위로" isDisabled={saving || index === 0} onClick={() => move(index, -1)} />
+            <IconButton size="sm" variant="ghost" icon={<Icon name="arrowDown" size={14} />} label={folderName(projectPath) + ' 아래로'} tooltip="아래로" isDisabled={saving || index === paths.length - 1} onClick={() => move(index, 1)} />
+          </HStack>
+        </SettingRow>
+      ))}
+    </section>
+  );
+}
+
 // 화면 배율. 모든 크기가 px 라 루트 글자 크기 대신 zoom 으로 화면 전체를 키우거나 줄임 (App 이 적용)
 export const UI_ZOOM_CHOICES = [0.9, 1, 1.1, 1.25];
 
@@ -697,6 +736,7 @@ export function SettingsPage({ settings, saveSettings, onSettingsChanged, uiZoom
         <CodexModelIdsField modelIds={settings.codexModelIds ?? []} onSave={(codexModelIds) => save({ codexModelIds })} />
       </section>
 
+      <ProjectOrderSection settings={settings} save={save} />
       <AutomationSection settings={settings} save={save} />
       <NotifySection settings={settings} save={save} />
 

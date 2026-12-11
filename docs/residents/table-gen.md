@@ -3,7 +3,7 @@ id: table-gen
 name: 테이블 제너레이터 담당
 team: 테이블
 project: YulGangS
-order: 13
+order: 14
 keywords: 
 paths: 
 checks: 

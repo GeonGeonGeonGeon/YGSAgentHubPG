@@ -9,7 +9,7 @@
 - `hub-chat` — 허브 관리 작업(AgentHubPG 프로젝트 작업, 2026-11-13 허브 관리 대화를 대신함): 허브 분야, 대화형 작업 화면(턴 카드), 빌드 + 서버 재시작, 지난 허브 대화 보기
 - `review-changes` — 결과 검토: 변경 파일 추출(git 안 씀), 선택 커밋, 독립 작업 공간, 작업 패널·변경 보기
 - `checklist-workflow` — 실시간 미니 체크리스트, 진행단계, 분류 트리, 완료 조건·이어할 일
-- `yulgang-unity` — YulGangS 작업 분야·목적별 서브에이전트·참고 작업 (Unity 에디터 연동은 2026-11-13 제거)
+- `yulgang-unity` — 작업 분야·목적별 서브에이전트·참고 작업 (Unity 에디터 연동은 2026-11-13 제거)
 - `usage-cost` — Claude/Codex 사용량 한도 조회, Codex 비용 추정, 사용량 표시, 통계·설정 화면
 - `web-shell` — React 화면 뼈대: 화면 전환, API·WebSocket, 사이드바, 세션 화면, 새 작업 폼, 명령 팔레트·단축키
 
@@ -22,7 +22,7 @@
 ## 코드그래프 (codegraph MCP)
 
 - 심볼 정의·호출처·영향 범위는 Grep·Read 보다 codegraph 도구(search·node·callers·callees·impact·explore)로 먼저 찾고, 범위를 좁힌 뒤 필요한 줄만 Read 한다.
-- 색인 범위는 이 폴더(AgentHubPG)뿐이다. YulGangS 등 다른 프로젝트 코드는 기존처럼 Grep·Read 로 찾는다.
+- 색인 범위는 이 폴더(AgentHubPG)뿐이다. 다른 프로젝트 코드는 기존처럼 Grep·Read 로 찾는다.
 - 색인은 파일 감시로 저장 약 1초 뒤 자동 반영된다. 그래도 결과가 실제 코드와 다르면 코드로 확인하고, 필요하면 `codegraph sync` 실행을 요청한다(허브 대화에서는 Codex 에게).
 - codegraph 도구가 보이지 않으면(미설치·색인 없음) Grep·Read 로 대신한다.
 

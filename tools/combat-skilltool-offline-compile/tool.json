@@ -1,0 +1,9 @@
+{
+  "name": "combat-skilltool-offline-compile",
+  "purpose": "Unity 에디터 없이 YulGangS 의 Assembly-CSharp → Assembly-CSharp-Editor csproj 를 Unity 번들 Roslyn 으로 순서대로 컴파일해 어셈블리별 결과·새 error CS 목록(파일:줄 코드 메시지)·실패 시 로그 경로를 요약 (Editor 는 새로 만든 Assembly-CSharp dll 참조, 기준선 무관 에러 AINode.cs CS0507 제외 — mkrsp 스크립트·수동 rsp 대신 사용)",
+  "command": "node tools/combat-skilltool-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj 이름...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+  "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로. csproj 이름을 안 주면 Assembly-CSharp Assembly-CSharp-Editor. --warnings 정규식에 맞는 파일 경고만 보임, --exclude 소스 제외, --add csproj 에 없는 새 .cs, --include-known AINode CS0507 도 에러로 셈, --keep 임시 폴더 유지. 종료 0 새 에러 없음·1 새 컴파일 에러·csc 실패·2 입력 오류",
+  "category": "combat-skilltool",
+  "noFailCount": true,
+  "test": "node tools/combat-skilltool-offline-compile/test.js"
+}

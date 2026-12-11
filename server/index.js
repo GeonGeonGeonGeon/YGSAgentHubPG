@@ -49,6 +49,7 @@ import { previewSplit } from './split-preview.js';
 import { createNotesStore } from './notes.js';
 import { MEMORY_MAX, categoryToResident, createResidentsStore, residentsDir, toSettingsCategory } from './residents.js';
 import { applyMemoryChanges, generateProposal, memoryHash, proposalTarget } from './memory-proposals.js';
+import { REVIEW_EVERY, createMemoryReviewStore, generateReview } from './memory-review.js';
 import { DIAGNOSIS_PROMPT, buildDiagnostics, diagnosticsMarkdown, installErrorCapture, readLogTail } from './diagnostics.js';
 import { buildWorkSignals, suggestionTask } from './work-signals.js';
 import { blameFile, editsForFile } from './blame.js';
@@ -265,6 +266,17 @@ app.delete('/api/uploads/:id', (req, res) => {
 
 app.use(express.json());
 
+// 답변 속 md/html 경로 칩: 탐색기에서 그 파일이 든 폴더를 열고 파일을 선택 (Windows explorer /select)
+app.post('/api/reveal', (req, res) => {
+  const target = typeof req.body?.path === 'string' ? path.normalize(req.body.path) : '';
+  if (process.platform !== 'win32') return res.status(501).json({ error: 'Windows 에서만 지원' });
+  if (!path.isAbsolute(target) || target.includes('"')) return res.status(400).json({ error: '절대 경로가 아님' });
+  if (!fs.existsSync(target)) return res.status(404).json({ error: '파일 없음' });
+  // 서버는 뒤쪽 프로세스라 explorer 창이 뒤에 열리고 포커스를 못 받음 → 스크립트가 explorer /select 후 그 창을 맨 앞으로 올림
+  spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(HUB_DIR, 'scripts', 'reveal-file.ps1'), target], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+  res.json({ ok: true });
+});
+
 // ── 설정 ────────────────────────────────────────────────────────
 // projects: 프로젝트 경로별 { defaultProvider, defaultMode, instructions, testCommand, protectedPaths }
 // prompts: 내 프롬프트 [{ id, title, text }]
@@ -291,7 +303,9 @@ app.use(express.json());
 // quickModel: 한 줄 질문 빠른 경로의 모델 (options.quick)
 // lightExploreSubagents: 프로젝트·사용자 .claude/agents 의 읽기 전용·모델 미지정 서브에이전트를 haiku 로 실행 (subagent-models.js)
 const QUICK_MODEL = 'haiku';
-const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: DEFAULT_ROLE_MODELS, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true };
+// 화면 이름 (브라우저 탭 제목·알림 제목). 허브마다 data/settings.json 의 appTitle 로 바꿈
+const DEFAULT_APP_TITLE = 'AgentHubPG';
+const DEFAULT_SETTINGS = { projectPaths: [], defaultProjectPath: null, projects: {}, maxConcurrent: 2, oneTaskPerProject: true, prompts: [], hubModels: DEFAULT_ROLE_MODELS, autoTitle: true, codexModelIds: [], categories: yulgang.DEFAULT_CATEGORIES, shortcuts: {}, usageHoldPercent: 90, autoRetryOnLimit: true, autoResume: true, notify: sanitizeNotify({}), skipPermissions: true, dangerCommandGuard: true, permissionPrompts: true, subtaskAutoReport: true, stallMinutes: 15, detachedRuns: false, rereadGuard: true, outputTrim: true, syntaxCheck: true, reportLimit: true, investigateReadOnly: true, quickModel: QUICK_MODEL, lightExploreSubagents: true, appTitle: DEFAULT_APP_TITLE };
 const CODEX_MODEL_IDS_MAX = 8;
 const SHORTCUTS_MAX = 100;
 const SHORTCUT_COMBO = /^Alt\+(Shift\+)?[A-Z0-9]$/;
@@ -388,7 +402,8 @@ app.put('/api/settings', (req, res) => {
   const body = req.body ?? {};
   const projectPaths = [...new Set(body.projectPaths ?? current.projectPaths)];
   const defaultProjectPath = body.defaultProjectPath === undefined ? current.defaultProjectPath : body.defaultProjectPath;
-  const missingPath = projectPaths.find((projectPath) => !isDirectory(projectPath));
+  // 새로 추가한 경로만 검사. 이미 등록된 폴더가 옮겨지거나 지워져도 순서 바꾸기 등 다른 설정은 저장되게
+  const missingPath = projectPaths.find((projectPath) => !current.projectPaths.includes(projectPath) && !isDirectory(projectPath));
   if (missingPath) return res.status(400).json({ error: `폴더 없음: ${missingPath}` });
   if (defaultProjectPath && !projectPaths.includes(defaultProjectPath)) {
     return res.status(400).json({ error: '기본 경로는 등록된 경로 중 하나여야 함' });
@@ -422,6 +437,7 @@ app.put('/api/settings', (req, res) => {
   settings.detachedRuns = Boolean(body.detachedRuns ?? current.detachedRuns);
   for (const key of ['rereadGuard', 'outputTrim', 'syntaxCheck', 'reportLimit', 'investigateReadOnly', 'lightExploreSubagents']) settings[key] = Boolean(body[key] ?? current[key]);
   const quickModel = String(body.quickModel ?? current.quickModel ?? QUICK_MODEL).trim();
+  settings.appTitle = String(body.appTitle ?? current.appTitle ?? '').trim().slice(0, 40) || DEFAULT_APP_TITLE;
   settings.quickModel = /^[a-z0-9.\-]{1,40}(:[a-z]{1,10})?$/.test(quickModel) ? quickModel : QUICK_MODEL;
   writeSettings(settings);
   if (Array.isArray(body.categories)) residentsStore.syncCategories(yulgang.sanitizeCategories(body.categories, { allHub: false }));
@@ -444,7 +460,7 @@ function projectInstructions(projectPath) {
   return parts.join('\n\n');
 }
 
-// ── YulGangS 작업 분류·참고 작업 ──────────────────────────
+// ── 작업 분류·참고 작업 ──────────────────────────
 // options.category: 분야 id 또는 'auto'(createTaskSession 이 AI 로 고르고, 실패하면 여기서 요청 글의 추정 단어로), options.purpose: 작업 목적
 function workGuide({ cwd, prompt, options }) {
   // 허브 폴더 작업은 허브 분야 안에서만, 다른 프로젝트는 허브 분야 밖에서만 고름 (yulgang.categoriesFor)
@@ -569,7 +585,7 @@ app.post('/api/notify/test', async (req, res) => {
   const notify = sanitizeNotify(req.body?.notify ?? readSettings().notify);
   if (!notify.url) return res.status(400).json({ error: '알림 주소가 비어 있거나 http(s) 주소가 아님' });
   try {
-    await sendNotification(notify, { title: 'YulGangProjectHub 알림 시험', body: '이 알림이 보이면 설정이 맞습니다.' });
+    await sendNotification(notify, { title: `${readSettings().appTitle} 알림 시험`, body: '이 알림이 보이면 설정이 맞습니다.' });
     res.json({ sent: true });
   } catch (error) {
     res.status(502).json({ error: `전송 실패: ${error.message}` });
@@ -796,7 +812,7 @@ async function createTaskSession({ mode, prompt, title: requestTitle, options: r
   const guideOptions = yulgang.guideRunOptions(guide, provider, { noSubagents, codegraph: Boolean(codegraphDir), expert });
   // 이 소분류의 활성 툴 + 툴 후보 제안 안내 (빠른 답 제외). Codex 메인은 첫 턴 지시문으로만 받음
   const toolsText = quick ? '' : toolsGuideFor(guide.category, guide.categoryInfo.label);
-  // 허브 관리 작업은 목적별 서브에이전트(YulGangS 전용)·작업 안내 없이 분야 전문가만 붙임
+  // 허브 관리 작업은 목적별 서브에이전트·작업 안내 없이 분야 전문가만 붙임
   const hubExpert = isHubTask && !quick ? yulgang.expertRunOptions(guide, provider, { noSubagents, codegraph: Boolean(codegraphDir), expert }) : null;
   const session = sessions.createSession({
     provider,
@@ -1675,7 +1691,7 @@ function taskReviewInstructions(workerLabel) {
   return [
     `당신은 작업 AI(${workerLabel})가 끝낸 작업의 최종 보고와 작업물을 감사하는 일회성 감사자입니다. 이전 대화 맥락은 없습니다.`,
     '같은 작업을 다시 하지 마세요. 요청에 담긴 사용자 요청·작업 보고·변경 조각을 바탕으로, 보고의 주장과 근거를 확인하는 데 필요한 파일·범위만 읽고 틀린 주장·버그·회귀를 찾으세요.',
-    '파일을 직접 고치지 말고 피드백만 하세요. 답은 짧게, 문제는 파일:위치와 근거를 함께 쓰세요. 확인하지 못한 것(Unity 에디터 실행 등)은 "확인 못 함" 으로 구분해 적으세요.',
+    '파일을 직접 고치지 말고 피드백만 하세요. 답은 짧게, 문제는 파일:위치와 근거를 함께 쓰세요. 확인하지 못한 것(에디터·실기기 실행 등)은 "확인 못 함" 으로 구분해 적으세요.',
   ].join('\n');
 }
 
@@ -1838,7 +1854,8 @@ app.post('/api/sessions/:id/tool-candidates/:cid/approve', async (req, res) => {
     cwd: HUB_DIR,
     title: `툴 제작: ${candidate.task}`.slice(0, TITLE_MAX_CHARS),
     prompt: toolsRegistry.toolBuildPrompt(candidate, { sourceTitle: session.title, sourceId: session.id, category, categoryLabel }),
-    options: { category: 'hub-scripts', purpose: 'feature' },
+    // 분야: 이름이 '툴 제작' 인 허브 담당 (id 는 만들 때 정해져 이름으로 찾음). 없으면 자동 (haiku → 추정 단어)
+    options: { category: yulgang.categoriesFor(residentCategories(), true).list.find((candidate) => candidate.label === '툴 제작')?.id ?? 'auto', purpose: 'feature' },
   });
   if (result.error) {
     candidate.status = 'pending';
@@ -1850,6 +1867,16 @@ app.post('/api/sessions/:id/tool-candidates/:cid/approve', async (req, res) => {
   candidate.decidedAt = new Date().toISOString();
   sessions.publish(session, handleSessionChange, { touch: false });
   res.status(201).json({ build: sessions.summarize(result.session), session: sessions.summarize(session) });
+});
+// 작업 패널 툴 탭: 등록부 툴(담당 이름 포함) + 모든 작업의 툴 후보 중 승인 대기·제작 중인 것 (최근 것 먼저)
+app.get('/api/tools', (req, res) => {
+  const tools = toolsRegistry.readRegistry(HUB_DIR).map((tool) => ({ ...tool, categoryLabel: tool.category === '*' ? '' : categoryOf(tool.category)?.label ?? '' }));
+  const candidates = sessions.allSessions()
+    .flatMap((session) => (session.toolCandidates ?? [])
+      .filter((candidate) => candidate.status === 'pending' || (candidate.status === 'approved' && !candidate.toolName))
+      .map((candidate) => ({ sessionId: session.id, title: session.title, candidate })))
+    .sort((a, b) => b.candidate.createdAt.localeCompare(a.candidate.createdAt));
+  res.json({ tools, candidates });
 });
 app.post('/api/sessions/:id/tool-candidates/:cid/reject', (req, res) => {
   const found = pendingToolCandidate(req, res);
@@ -2061,6 +2088,8 @@ app.post('/api/sessions/:id/memory-proposal/approve', (req, res) => {
     // 건너뛴 변경이 있으면 노트 내용이 기억에 들어갔는지 알 수 없으므로 노트는 남김
     const removedNotes = skipped ? 0 : notesStore.removeCategoryNotes(session, (proposal.notes ?? []).map((note) => note.id));
     proposal.applied = { skipped, edited: edited !== null, removedNotes, notesKept: skipped ? (proposal.notes ?? []).length : 0 };
+    // 기억이 REVIEW_EVERY 번 더해질 때마다 그 상주의 기억 전체를 자동 점검 (점검을 시작하면 횟수 0)
+    if (memoryReviews.countAdd(resident.id) >= REVIEW_EVERY) startMemoryReview(resident.id, 'auto');
   }
   proposal.status = 'approved';
   proposal.decidedAt = new Date().toISOString();
@@ -2075,6 +2104,75 @@ app.post('/api/sessions/:id/memory-proposal/reject', (req, res) => {
   sessions.publish(found.session, handleSessionChange, { touch: false });
   res.json(sessions.summarize(found.session));
 });
+// 상주 기억 종합 점검 (server/memory-review.js): 사용자 요청 또는 기억 수정안 REVIEW_EVERY 번 승인마다 sonnet 1회로 새 기억을 제안
+// 점검을 시작하면 그 상주의 추가 횟수를 0 으로. 결과(점검안·바뀐 것 없음·실패)는 data/memory-reviews.json 의 review 에 남김
+const memoryReviews = createMemoryReviewStore(path.join(DATA_DIR, 'memory-reviews.json'));
+const reviewingIds = new Set();
+// 결과: 'started' | 'busy'(점검 중) | 'pending'(아직 승인할 수 있는 점검안이 있음) | 'none'(상주 아님)
+// 점검 뒤 기억이 바뀐 점검안은 승인할 수 없으므로(409) 새 점검으로 바꿈
+function startMemoryReview(residentId, trigger) {
+  const resident = residentsStore.get(residentId);
+  if (!resident || resident.shared) return 'none';
+  if (reviewingIds.has(residentId)) return 'busy';
+  const previous = memoryReviews.get(residentId).review;
+  if (previous?.status === 'pending' && previous.baseHash === memoryHash(resident.memory)) return 'pending';
+  reviewingIds.add(residentId);
+  memoryReviews.update(residentId, (entry) => ({ ...entry, addCount: 0 }));
+  generateReview({ resident, notes: notesStore.residentNotes(residentId), memoryMax: MEMORY_MAX, trigger })
+    .catch((error) => ({ error: error.message }))
+    .then((result) => {
+      const review = result.review ?? { id: randomUUID().slice(0, 8), status: 'failed', trigger, residentId, residentName: resident.name, error: result.error, createdAt: new Date().toISOString() };
+      if (result.error) console.warn(`[기억 점검] ${resident.name} 점검 실패: ${result.error}`);
+      memoryReviews.update(residentId, (entry) => ({ ...entry, review }));
+    })
+    .finally(() => reviewingIds.delete(residentId));
+  return 'started';
+}
+const memoryReviewView = (resident) => {
+  const entry = memoryReviews.get(resident.id);
+  return { id: resident.id, name: resident.name, team: resident.team, memoryLength: (resident.memory ?? '').length, addCount: entry.addCount, reviewEvery: REVIEW_EVERY, reviewing: reviewingIds.has(resident.id), review: entry.review, stale: entry.review?.status === 'pending' && entry.review.baseHash !== memoryHash(resident.memory) };
+};
+// 설정 화면: 기억을 쌓는 상주(기타 제외)마다 기억 길이·추가 횟수·점검 중 여부·마지막 점검 결과
+app.get('/api/memory-reviews', (req, res) => {
+  res.json({ memoryMax: MEMORY_MAX, residents: residentsStore.list().filter((resident) => !resident.shared).map(memoryReviewView) });
+});
+app.post('/api/residents/:id/memory-review', (req, res) => {
+  const resident = residentsStore.get(req.params.id);
+  if (!resident || resident.shared) return res.status(404).json({ error: '기억을 쌓는 상주가 아닙니다' });
+  const started = startMemoryReview(resident.id, 'manual');
+  if (started === 'busy') return res.status(409).json({ error: '이미 점검 중입니다' });
+  if (started === 'pending') return res.status(409).json({ error: '결정을 기다리는 점검안이 있습니다. 먼저 승인하거나 거절하세요' });
+  res.json(memoryReviewView(resident));
+});
+const pendingMemoryReview = (req, res) => {
+  const resident = residentsStore.get(req.params.id);
+  const review = resident && memoryReviews.get(resident.id).review;
+  if (!review || review.status !== 'pending') return res.status(404).json({ error: '결정을 기다리는 점검안이 없습니다' }) && null;
+  return { resident, review };
+};
+// 승인: 점검안의 새 기억(body.memory 가 있으면 고친 글)으로 기억 전체를 바꾸고, 넣었거나 버린 분야 노트를 지움
+// 점검 뒤 기억이 바뀌었으면(다른 수정안 승인 등) 409 — 다시 점검해야 함
+app.post('/api/residents/:id/memory-review/approve', (req, res) => {
+  const found = pendingMemoryReview(req, res);
+  if (!found) return;
+  const { resident, review } = found;
+  if (memoryHash(resident.memory) !== review.baseHash) return res.status(409).json({ error: '점검한 뒤 기억이 바뀌었습니다. 다시 점검하세요' });
+  const edited = typeof req.body?.memory === 'string' ? req.body.memory.replace(/\r\n/g, '\n').trim() : null;
+  const memory = edited ?? review.memory;
+  if (memory.length > MEMORY_MAX) return res.status(400).json({ error: `기억이 ${memory.length}자로 상한 ${MEMORY_MAX}자를 넘습니다. 고쳐서 승인으로 줄이세요` });
+  const written = residentsStore.write({ ...resident, memory });
+  if (written.errors.length) return res.status(400).json({ error: written.errors.join(' / ') });
+  const removedNotes = notesStore.removeResidentNotes(resident.id, (review.notes ?? []).map((note) => note.id));
+  memoryReviews.update(resident.id, (entry) => ({ ...entry, review: { ...review, status: 'approved', decidedAt: new Date().toISOString(), applied: { edited: edited !== null, removedNotes, length: memory.length } } }));
+  res.json(memoryReviewView(residentsStore.get(resident.id)));
+});
+app.post('/api/residents/:id/memory-review/reject', (req, res) => {
+  const found = pendingMemoryReview(req, res);
+  if (!found) return;
+  memoryReviews.update(found.resident.id, (entry) => ({ ...entry, review: { ...found.review, status: 'rejected', decidedAt: new Date().toISOString() } }));
+  res.json(memoryReviewView(found.resident));
+});
+
 // 설정 화면: 결정을 기다리는 기억 수정안 모아 보기 (최근 것 먼저)
 app.get('/api/memory-proposals', (req, res) => {
   res.json(sessions.allSessions()
@@ -2367,7 +2465,7 @@ function hubRunOptions(session) {
     noMcp: true,
     // 대신 코드그래프 MCP(색인이 있을 때)와 지도 점검 명령만 더함 (Claude, server/codegraph.js)
     ...(session.provider === 'claude' && hubCodeToolOptions(HUB_DIR)),
-    // 허브 Claude 가 등록한 프로젝트 폴더(YulGangS 등)도 읽고 고칠 수 있게 (첨부 폴더 포함)
+    // 허브 Claude 가 등록한 다른 프로젝트 폴더도 읽고 고칠 수 있게 (첨부 폴더 포함)
     addDirs: [UPLOADS_DIR, ...readSettings().projectPaths.filter((projectPath) => path.resolve(projectPath) !== HUB_DIR && isDirectory(projectPath))],
   };
 }

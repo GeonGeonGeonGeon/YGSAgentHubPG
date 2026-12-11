@@ -1,0 +1,8 @@
+{
+  "name": "video-contact-sheet",
+  "purpose": "녹화 영상의 구간을 일정 간격으로 잘라(원하면 화면 일부만 크롭) 칸마다 시각(초)이 찍힌 시간순 그리드 JPG 한 장으로 합침 (ffmpeg 없이 WinRT+System.Drawing, Windows 전용). 프레임을 여러 장 추출해 PowerShell 로 시트를 직접 만드는 대신 사용 → 시트 경로를 Read 로 열어 확인",
+  "command": "node tools/video-contact-sheet/run.js <영상> [--start 초] [--end 초] [--step 초] [--crop x,y,w,h] [--cols 열] [--cell-width 픽셀] [--out 파일.jpg]",
+  "input": "영상 경로(첨부 파일 경로 그대로, 한글 파일명 가능). --start 기본 0, --end 기본 영상 끝(끝 포함), --step 기본 1(0.001 이상), --crop 은 원본 픽셀 좌표 x,y,w,h(기본 전체, 원본 크기는 출력 첫 줄), --cols 기본 √장수 올림(1~50), --cell-width 기본 min(크롭 폭,480)(32~1920, 높이는 크롭 비율), --out 기본 %TEMP%/video-contact-sheet/<영상 이름>_<시작>-<끝>_<간격>.jpg. 칸은 왼쪽→오른쪽·위→아래 시간순, 최대 300장·시트 16000px. 출력에 시트 경로와 칸별 시각 표. 종료 0 성공(구간이 영상 밖이면 시트 없이 0)·1 추출·합성 실패·2 입력 오류(크롭이 원본 밖 포함). tools/video-frame-extract/frames.ps1 을 함께 씀",
+  "category": "c-8tbz35",
+  "test": "node tools/video-contact-sheet/test.js"
+}

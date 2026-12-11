@@ -1,0 +1,8 @@
+{
+  "name": "prefab-loc-check",
+  "purpose": "Unity 프리팹 텍스트(TextMeshProExtensions·TMP 의 m_text·m_StringKey)를 LocalizingTextTable.csv 와 대조해 키 없이 박힌 글자(계층 경로·글자·참조하는 스크립트 필드)와 표에 없는 키를 프리팹별로 출력 (중첩 프리팹 덮어쓰기 포함)",
+  "command": "node tools/prefab-loc-check/run.js <프리팹|폴더> [...] [--table <LocalizingTextTable.csv>]",
+  "input": "프리팹(.prefab) 또는 폴더 경로(여러 개, 폴더는 하위 .prefab 전부. 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/ListSlot/Collection). 표 기본값은 경로 위 Unity 프로젝트의 Assets/DataTable/CSV/LocalizingTextTable.csv, --table 로 바꿈. 키 없는 글자 = 키가 비었고 리치 태그 뺀 글자에 영문·한글이 있음(숫자·기호만이면 넘김). 참조 = 같은 프리팹(중첩 원본 포함) 안 다른 스크립트 필드가 그 텍스트를 가리킴(코드가 글자를 바꿀 수 있음). 중첩 인스턴스는 이 파일이 덮어쓴 값만 검사하고 원본 프리팹 이름을 끝에 알려줌. 종료 0 문제 없음·1 키 없는 글자나 표에 없는 키 있음·2 입력 오류(경로·표 없음)",
+  "category": "content-collect",
+  "test": "node tools/prefab-loc-check/test.js"
+}

@@ -4,12 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CORE_MAX, MEMORY_MAX, categoryToResident, checkResident, createResidentsStore, formatResident, parseResident, residentToCategory, toSettingsCategory } from './residents.js';
-import { DEFAULT_CATEGORIES, HUB_LEGACY_CATEGORY, sanitizeCategories } from './yulgang.js';
+import { HUB_LEGACY_CATEGORY, sanitizeCategories } from './yulgang.js';
+
+// 프로젝트 분야 예시 (코드 기본 분야는 기타뿐)
+const SAMPLE_CATEGORIES = [
+  { id: 'combat-skill', label: '스킬', group: '전투', keywords: '스킬', hint: 'Assets/Scripts/Skill' },
+  { id: 'combat-pet', label: '펫', group: '전투', keywords: '펫', hint: '' },
+  { id: 'other', label: '기타', keywords: '', hint: '' },
+];
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'residents-'));
 const quiet = { warn: () => {} };
 const sample = {
-  id: 'combat-skill', name: '스킬 담당', team: '전투', project: 'YulGangS', order: 3, keywords: '스킬,skill', paths: 'Assets/Scripts/Skill',
+  id: 'combat-skill', name: '스킬 담당', team: '전투', project: 'MyGame', order: 3, keywords: '스킬,skill', paths: 'Assets/Scripts/Skill',
   checks: '쿨타임 확인\n버프 중첩 확인', test: '--edit SkillTests --play !Slow', models: { main: { provider: 'claude', model: 'sonnet' } }, template: '## 현상\n\n## 기대', shared: false,
   intro: '스킬 이벤트 순서를 잘 압니다.', core: 'SkillManager 가 시작점', memory: '### 함정\n- 쿨타임은 서버 기준',
 };
@@ -33,7 +40,7 @@ test('검사: id 형식·파일 이름 불일치·name 없음·models 오류는 
   assert.match(parseResident('---\nid: a\nname: a\nmodels: {틀림\n---\n', 'a').errors.join(), /models/);
 });
 
-test('검사: 핵심 1000자·기억 3000자를 넘으면 잘라 경고', () => {
+test('검사: 핵심 1000자·기억 10000자를 넘으면 잘라 경고', () => {
   const { resident, warnings } = checkResident({ ...sample, core: '가'.repeat(CORE_MAX + 50), memory: '나'.repeat(MEMORY_MAX + 1) });
   assert.equal(resident.core.length, CORE_MAX);
   assert.equal(resident.memory.length, MEMORY_MAX);
@@ -62,7 +69,7 @@ test('저장소: 폴더가 비었을 때만 설정 분야로 처음 만들고, �
   const store = createResidentsStore(dir, { log: quiet });
   // 프로필이 없으면 코드 기본 목록
   assert.deepEqual(store.categories().map((category) => category.id), sanitizeCategories().map((category) => category.id));
-  const settings = sanitizeCategories(DEFAULT_CATEGORIES);
+  const settings = sanitizeCategories(SAMPLE_CATEGORIES);
   const made = store.seed(settings);
   assert.equal(made, settings.length - 1, 'hub-legacy 는 파일을 만들지 않음');
   assert.equal(fs.existsSync(path.join(dir, `${HUB_LEGACY_CATEGORY}.md`)), false);
@@ -74,7 +81,7 @@ test('저장소: 폴더가 비었을 때만 설정 분야로 처음 만들고, �
 test('저장소: 지운 허브 담당은 되살아나지 않고, 허브 기타·지난 허브 대화는 남음', () => {
   const dir = tempDir();
   const store = createResidentsStore(dir, { log: quiet });
-  store.seed(sanitizeCategories(DEFAULT_CATEGORIES));
+  store.seed(sanitizeCategories(SAMPLE_CATEGORIES));
   const edited = store.categories().filter((category) => category.id !== 'hub-web' && category.id !== 'hub-other');
   store.syncCategories(sanitizeCategories(edited, { allHub: false }));
   assert.equal(store.get('hub-web'), null, 'hub-web 프로필 삭제');
@@ -87,7 +94,7 @@ test('저장소: 지운 허브 담당은 되살아나지 않고, 허브 기타·
 test('저장소: 설정 저장은 바뀐 파일만 쓰고 기억은 지키며, 빠진 프로필은 지우고 형식 오류 파일은 그대로', () => {
   const dir = tempDir();
   const store = createResidentsStore(dir, { log: quiet });
-  store.seed(sanitizeCategories(DEFAULT_CATEGORIES));
+  store.seed(sanitizeCategories(SAMPLE_CATEGORIES));
   store.write({ ...store.get('combat-skill'), memory: '정리된 기억', core: '핵심 한 줄' });
   const categories = store.categories();
   const skill = categories.find((category) => category.id === 'combat-skill');

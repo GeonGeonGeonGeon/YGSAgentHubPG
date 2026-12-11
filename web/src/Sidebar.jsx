@@ -18,7 +18,7 @@ import { STAGES, awaitsApproval, canHold, categoryPath, isHeld, isReviewNeeded, 
 import { checklistProgress, completeWarning } from './checklist-model.js';
 import { recordUsage } from './shortcutUsage.js';
 import { StatusShape, sessionCategoryColor, useJustFinished } from './ui2.jsx';
-import { STATUS_LABELS, buildQueueInfo, categoryLabel, categoryOf, copyText, folderName, formatRelative, formatRelativeShort, projectLabel, projectOf, providerLabel, residentLabel, residentName, useNow, useStoredState } from './util.js';
+import { STATUS_LABELS, buildQueueInfo, categoryLabel, categoryOf, copyText, folderName, formatRelative, formatRelativeShort, orderedProjects, projectLabel, projectOf, providerLabel, residentLabel, residentName, useNow, useStoredState } from './util.js';
 
 // 복구가 필요한 상태. 확인 대기(waiting)는 실패가 아니므로 제외
 const PROBLEM_STATUSES = new Set(['failed', 'stopped', 'blocked']);
@@ -169,7 +169,7 @@ export function Sidebar({ sessions, selectedSessionId, unseenIds, onSelect, work
 
   const [providerFilter, setProviderFilter] = useStoredState('filter:provider', '');
 
-  const projects = [...new Set([...registeredProjects, ...sessions.map(projectOf)])].sort();
+  const projects = orderedProjects(registeredProjects, sessions);
   // 프로젝트 탭: 탭에 없는 값(예전 '모든 프로젝트' '' 포함)이면 고른 작업의 프로젝트, 없으면 첫 탭으로.
   // 다른 프로젝트의 작업을 열면(다음 검토 필요 작업·알림 등) 그 프로젝트 탭으로 옮겨 목록에서 보이게 함
   const selectedProject = sessions.find((session) => session.id === selectedSessionId);

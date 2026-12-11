@@ -1,0 +1,8 @@
+{
+  "name": "frame-region-jitter",
+  "purpose": "녹화 영상 프레임 폴더에서 지정 영역(x,y,w,h)들의 프레임별 이동량을 첫 프레임 기준 서브픽셀로 추적해 영역별 떨림(고주파 RMS·범위·표준편차·프레임 간 이동)과 이동량 CSV, 영역 확대 타일 PNG(시각 라벨·중심 십자선)를 만듦 (System.Drawing, Windows 전용). 캐릭터·UI 떨림 원인 분석에서 추적·타일 스크립트를 직접 짜는 대신 사용 → 타일 경로를 Read 로 열어 확인",
+  "command": "node tools/frame-region-jitter/run.js <프레임 폴더> --region [이름=]x,y,w,h [--region ...] [--search 픽셀] [--window 프레임] [--scale 배] [--cols 열] [--out 폴더]",
+  "input": "프레임 폴더(video-frame-extract 출력 %TEMP%/video-frame-extract/<영상 이름> 등, 한글 경로 가능; jpg·png·bmp 2~1000장, 이름순·f_<초>.jpg 는 시각 라벨). --region 은 프레임 픽셀 좌표(이름 없으면 r1·r2…, 비교용으로 움직이지 않을 배경 영역을 함께 주면 좋음), 영역+탐색 여유가 이미지 안이어야 함. --search 기본 6(1~50, 탐색 끝 도달 시 경고), --window 기본 5(홀수 3~101, 고주파 = 이동량 - 가운데 이동평균), --scale 기본 4(타일 16000px 넘으면 자동 축소), --cols 기본 min(장수,8), --out 기본 %TEMP%/frame-region-jitter/<폴더 이름> 에 motion.csv·tile_<이름>.png. 60장 이하면 프레임별 dx,dy 표도 출력. 종료 0 성공·1 이미지 처리 실패·2 입력 오류(영역이 이미지 밖·프레임 크기 다름 포함)",
+  "category": "c-489e07",
+  "test": "node tools/frame-region-jitter/test.js"
+}

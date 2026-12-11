@@ -1,6 +1,6 @@
 # 11. 문제 해결
 
-> YulGangProjectHub(AgentHubPG) 안내서의 11장. 목차는 루트 README.md
+> AgentHubPG 안내서의 11장. 목차는 루트 README.md
 
 | 증상 | 원인·조치 |
 |---|---|

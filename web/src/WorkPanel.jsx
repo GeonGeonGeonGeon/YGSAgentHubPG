@@ -8,6 +8,8 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Spinner } from '@astryxdesign/core/Spinner';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
@@ -19,6 +21,8 @@ import { parseFindings } from '../../shared/review-findings.js';
 import { CopyButton, Markdown } from './markdown.jsx';
 import { EmptyState, ErrorState, PanelCard, Skeleton } from './PanelParts.jsx';
 import { BlameView } from './BlameView.jsx';
+import { MemoryProposalList, usePendingMemoryRequests } from './MemoryProposalCard.jsx';
+import { ToolsTab, usePendingToolRequests } from './ToolsTab.jsx';
 import {
   FILE_SORTS, dirOf, groupByFolder, lastEditSeq, outOfScopeFiles, outOfScopeLabel, planItems, planItemsOfFile, shortSeconds, sortFiles, useNow,
 } from './panel-utils.js';
@@ -96,8 +100,24 @@ function useChanges(session) {
   return { ...state, load, canReview };
 }
 
-// ── 오른쪽 패널: 작업·프로젝트를 고르면 표시. 고른 작업의 변경 파일 목록과 커밋 (2026-11-13 다른 탭 제거) ──
-export function WorkPanel({ session, selectedPath, onSelectFile, onCollapse }) {
+// ── 오른쪽 패널: 작업·프로젝트를 고르면 표시. 탭 = 변경 파일(고른 작업의 변경 파일 목록과 커밋) · 기억 요청(공용, 상주 기억 수정안·점검) · 툴(공용, 툴 후보 승인·등록된 툴 목록)
+// 기억 요청·툴 탭은 아직 안 본 대기 요청이 있으면 빨간 점. 탭을 열어 두면 지금 대기 중인 요청을 본 것으로 기록 (localStorage)
+export function WorkPanel({ session, selectedPath, onSelectFile, onCollapse, onSettingsChanged, onSelectSession }) {
+  const [tab, setTab] = useStoredState('workPanel:tab', 'changes');
+  const memoryIds = usePendingMemoryRequests();
+  const [seenMemoryIds, setSeenMemoryIds] = useStoredState('workPanel:memorySeen', []);
+  const memoryKey = memoryIds.join();
+  useEffect(() => {
+    if (tab === 'memory' && seenMemoryIds.join() !== memoryKey) setSeenMemoryIds(memoryIds);
+  }, [tab, memoryKey]);
+  const unseenMemory = tab !== 'memory' && memoryIds.some((id) => !seenMemoryIds.includes(id));
+  const toolIds = usePendingToolRequests();
+  const [seenToolIds, setSeenToolIds] = useStoredState('workPanel:toolSeen', []);
+  const toolKey = toolIds.join();
+  useEffect(() => {
+    if (tab === 'tools' && seenToolIds.join() !== toolKey) setSeenToolIds(toolIds);
+  }, [tab, toolKey]);
+  const unseenTool = tab !== 'tools' && toolIds.some((id) => !seenToolIds.includes(id));
   const data = useChanges(session);
   const files = data.changes?.files ?? [];
   const items = session?.kind === 'single' ? session.checklist ?? [] : [];
@@ -107,16 +127,26 @@ export function WorkPanel({ session, selectedPath, onSelectFile, onCollapse }) {
 
   // 머리줄: 제목·변경 파일 수 + 접기 / 본문(카드, 스크롤) / 아래 고정 동작 줄
   return (
-    <aside className="work-panel wp-panel" aria-label="변경 파일 패널">
+    <aside className="work-panel wp-panel" aria-label="작업 패널">
       <div className="wp-tabbar">
-        <span className="work-panel-idle-title">
-          변경 파일
-          {session && data.changes && files.length > 0 && <Badge className="wp-tab-badge" variant={outOfScopeFiles(files).length > 0 ? 'error' : 'neutral'} label={String(files.length)} />}
-        </span>
+        <div className="wp-tabs">
+          <TabList size="sm" role="tablist" value={tab} onChange={setTab}>
+            <Tab value="changes" label="변경 파일" panelId="wp-panel-body"
+              endContent={session && data.changes && files.length > 0 && <Badge className="wp-tab-badge" variant={outOfScopeFiles(files).length > 0 ? 'error' : 'neutral'} label={String(files.length)} />} />
+            <Tab value="memory" label="기억 요청" panelId="wp-panel-body"
+              endContent={unseenMemory ? <StatusDot variant="error" label="새 기억 요청" /> : memoryIds.length > 0 && <Badge className="wp-tab-badge" variant="neutral" label={String(memoryIds.length)} />} />
+            <Tab value="tools" label="툴" panelId="wp-panel-body"
+              endContent={unseenTool ? <StatusDot variant="error" label="새 툴 요청" /> : toolIds.length > 0 && <Badge className="wp-tab-badge" variant="neutral" label={String(toolIds.length)} />} />
+          </TabList>
+        </div>
         <CollapseButton onCollapse={onCollapse} />
       </div>
-      <div className="work-panel-body">
-        {session
+      <div className="work-panel-body" id="wp-panel-body" role="tabpanel">
+        {tab === 'memory'
+          ? <MemoryProposalList onResidentCreated={onSettingsChanged} refreshKey={memoryKey} />
+          : tab === 'tools'
+          ? <ToolsTab refreshKey={toolKey} onSelectSession={onSelectSession} />
+          : session
           ? <ChangedFilesTab session={session} data={data} plan={plan} selectedPath={selectedPath} onSelectFile={onSelectFile} footSlot={footSlot} />
           : <EmptyState icon="☰" title="왼쪽에서 작업을 고르세요" hint="고른 작업이 바꾼 파일이 여기에 나옵니다." />}
       </div>

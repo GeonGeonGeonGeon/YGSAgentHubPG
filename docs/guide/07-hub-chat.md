@@ -1,8 +1,8 @@
 # 7. 허브 관리 작업 (AgentHubPG 프로젝트)
 
-> YulGangProjectHub(AgentHubPG) 안내서의 7장. 목차는 루트 README.md
+> AgentHubPG 안내서의 7장. 목차는 루트 README.md
 
-허브 자체(이 폴더)를 고치는 일은 **AgentHubPG 프로젝트의 일반 작업**으로 한다 (2026-11-13 사용자 요청으로 옛 `허브 관리 대화` 화면을 없애고 통합). 작업 흐름·화면·완료 처리는 YulGangS 작업과 같고, 허브 폴더라서 다른 점만 아래에 적는다. 옛 방식은 맨 아래 `이력` 참고.
+허브 자체(이 폴더)를 고치는 일은 **AgentHubPG 프로젝트의 일반 작업**으로 한다 (2026-11-13 사용자 요청으로 옛 `허브 관리 대화` 화면을 없애고 통합). 작업 흐름·화면·완료 처리는 다른 프로젝트 작업과 같고, 허브 폴더라서 다른 점만 아래에 적는다. 옛 방식은 맨 아래 `이력` 참고.
 
 ### 허브 관리 작업 시작
 - 새 작업 폼에서 프로젝트로 허브 폴더(AgentHubPG)를 고르거나 `실행 방식` 을 `허브 관리 (AgentHubPG 프로젝트, 병렬 즉시 실행)` 로 고른다. 두 방법은 같다 — 실행 방식을 `허브 관리` 로 바꾸면 프로젝트가 허브 폴더로, `단일 실행` 으로 바꾸면 기본(없으면 첫) 다른 프로젝트로 바뀐다 (`NewSessionForm.jsx` 의 `isHubProject`·`setMode`). 사이드바에서 AgentHubPG 탭을 고른 채 새 작업을 열면 바로 허브 관리 작업이다. 서버도 실행 방식이 `hub` 이거나 프로젝트 경로가 허브 폴더면 허브 관리 작업으로 만든다 (`server/index.js` 의 `isHubPath`·`createTaskSession`)
@@ -13,7 +13,7 @@
 
 ### 허브 관리 작업의 실행
 - 지시문: 프로젝트 지침 대신 허브 지시문(`hubInstructions`: README 목차 먼저 읽기·`doc-index` 로 장 문서 범위만 읽기·기능을 바꾸면 장 문서 갱신·재시작 안내·토큰 절약·답변 형식 `바꾼 점`·`확인한 내용`·`남은 문제`)에 시스템 지도 첨부가 붙는다. 일반 작업처럼 체크리스트·진행 단계 보고 지시도 붙는다
-- 실행 옵션(`hubRunOptions`): 사용자 전역 MCP 를 싣지 않고(`noMcp`) 코드그래프 MCP 와 지도 점검·안내서 색인 명령만 더하며, 등록한 다른 프로젝트 폴더(YulGangS 등)와 첨부 폴더를 `--add-dir` 로 받아 읽고 고칠 수 있다. 권한·셸 사용·위험 명령 확인·재읽기 대체·문법 검사 훅은 일반 작업과 같다(5장, 설정 `승인 없이 모두 사용` 이면 `npm run build` 같은 셸 명령도 직접 실행)
+- 실행 옵션(`hubRunOptions`): 사용자 전역 MCP 를 싣지 않고(`noMcp`) 코드그래프 MCP 와 지도 점검·안내서 색인 명령만 더하며, 등록한 다른 프로젝트 폴더와 첨부 폴더를 `--add-dir` 로 받아 읽고 고칠 수 있다. 권한·셸 사용·위험 명령 확인·재읽기 대체·문법 검사 훅은 일반 작업과 같다(5장, 설정 `승인 없이 모두 사용` 이면 `npm run build` 같은 셸 명령도 직접 실행)
 - 검증: 일반 작업과 같은 메인 모델 작업 → 검증 모델 검증(4장, 작업당 최대 3회). 허브 폴더 작업이라 검증 요청에 `안내서·지도 점검` 이 붙고 턴 끝에 문서 갱신 누락을 알린다(4장)
 - 동시 실행 한도·같은 폴더 하나씩 규칙에서 빠져 대기 없이 바로, 여러 개를 병렬로 시작한다 (`scheduler.js`). 같은 파일을 동시에 고치지 않게 주의
 - 목록: 사이드바 AgentHubPG 탭 안에 제목 앞 진행단계 배지(분석·구현·완료 대기 등, 2026-11-13 `허브` 배지를 대신함, `Sidebar.jsx`)와 함께 보이고, `검토 필요`·`완료 처리`·`과거 기록`·`다음 검토 필요 작업(Alt+U)` 흐름도 일반 작업과 같다
@@ -33,7 +33,7 @@
 - **턴 끝 한 줄**: 단계 안내(stage)와 비용 줄을 본문에서 빼 턴 끝에 `단계… · 비용 $x · 맥락 nk` 한 줄로 모은다
 - **구분선**: 앞 턴과 30분 이상 떨어지거나 날짜가 바뀌면 `n시간 뒤 · 날짜 시각`, 다시 열면 지난번 맨 아래까지 읽은 위치 뒤에 `여기부터 새로움`(브라우저 `hub:read:<작업 id>`)
 - **마지막 턴 도우미**(실행 중이 아닐 때): 최종 답이 물음표로 끝나면 카드 테두리 강조와 `네, 진행`·`아니요`(입력창에 채움)·`직접 답하기`. (카드 아래 `남은 문제` 목록은 답과 겹쳐 2026-11-14 없앰)
-- **답변 속 경로**: 인라인 코드가 경로처럼 보이면 칩으로, 누르면 이 작업에서 고친 파일이면 변경 보기, 아니면 작업 폴더 기준 절대 경로(줄 번호 제외, Windows 는 역슬래시)를 복사해 탐색기 주소창에 바로 붙여넣을 수 있음(2026-11-17, `markdown.jsx` `absolutePath`). 24줄 넘는 코드 블록은 10줄만 보이고 `펼치기`
+- **답변 속 경로**: 인라인 코드가 경로처럼 보이면 칩으로, 누르면 이 작업에서 고친 파일이면 변경 보기, 아니면 작업 폴더 기준 절대 경로(줄 번호 제외, Windows 는 역슬래시)를 복사해 탐색기 주소창에 바로 붙여넣을 수 있음(2026-11-17, `markdown.jsx` `absolutePath`). 단, `.md`·`.html`·`.htm` 경로는 변경 보기(미리보기) 대신 탐색기에서 그 파일이 든 폴더를 열고 파일을 선택함(2026-12-07, `POST /api/reveal` → `scripts/reveal-file.ps1` 이 `explorer /select` 후 창을 맨 앞으로 올려 포커스, 약 1~2초, Windows 전용, 파일이 없으면 위 동작으로). 로컬 파일 Markdown 링크(`[보고서](results/a.html)`, `file:///C:/…`)도 링크 글자를 단 같은 칩이 됨(http(s) 링크는 새 탭, `#앵커`·`mailto:` 등은 원문 글자 그대로) 24줄 넘는 코드 블록은 10줄만 보이고 `펼치기`
 - **로그 툴바·키**: `지시 목차 (n)`, `최종 답으로`, `모두 펼치기/지난 턴 접기`. 입력 중이 아닐 때 `[` `]` 로 턴 사이 이동(Alt+[ ] 는 메시지 이동)
 - **머리줄 읽기 설정** (`ChatView.jsx` 의 `useChatView`): `결과만 보기`(지시·최종 답·주고받은 메시지·오류만, 실패한 도구가 든 작업 과정 묶음은 남김, 검색 중에는 전체)와 `보기` 메뉴(글자 크기·줄간격·본문 폭 64/78/100자/화면 전체, 기본 화면 전체 — 2026-11-13 전까지 기본 78자, 예전 저장값 `full` 은 기본으로 읽음). 브라우저 `hub:view` 에 저장되고 CSS 변수(`--hub-fs`·`--hub-lh`·`--hub-measure`)로 적용
 - **끝난 작업**: 대화(턴 카드)를 펼쳐 보인다. 결과 요약 카드와 마지막 턴의 `남은 문제` 목록·`새 작업으로` 단추는 답과 겹쳐 2026-11-14 작업 화면에서 뺐다(카드는 홈 검토 데스크에만, 6장)
@@ -50,8 +50,8 @@ AI 가 코드를 찾느라 Grep·Read 를 반복하지 않도록 두 가지를 �
 - 코드그래프: npm 전역 `@colbymchenry/codegraph` 의 심볼 색인. 루트에서 `codegraph init` 으로 만든 `.codegraph/` 는 PC 마다 따로 만드는 데이터라 `.gitignore`·`.ignore` 에서 뺐다. 상태 확인 `codegraph status`
   - 터미널 Claude Code 용: local 범위 MCP 로 등록 (`claude mcp add codegraph -s local -e CODEGRAPH_MCP_TOOLS=explore,node,search,callers,callees,impact -- cmd /c codegraph serve --mcp`, 확인 `claude mcp list`)
   - 허브 관리 작업용: `--strict-mcp-config` 라 위 등록이 안 쓰이므로, `server/codegraph.js` 의 `hubCodeToolOptions` 가 같은 설정을 `--mcp-config` 로 붙이고 `mcp__codegraph` 를 사전 허용한다 (`hubRunOptions`). `.codegraph/` 가 없으면 붙이지 않는다
-  - 다른 프로젝트 작업용(2026-10-22 추가): 작업 폴더(예: `C:\Users\Admin\Documents\YulGangS`, 거기서 `codegraph init`)에 `.codegraph/` 가 있으면 새 Claude 작업에 같은 MCP 를 붙인다 (`index.js` 의 `codegraphDirOf`·`taskRunOptions` → `codegraph.js` 의 `taskCodegraphOptions`). `--mcp-config` 로 넘기고, 프로젝트의 `MCP 서버를 불러오지 않음` 과 무관하게 붙는다. 지시문에 `## 코드그래프` 사용 안내가 붙고, 목적별 서브에이전트의 tools 에도 codegraph 도구 6개가 더해진다 (`yulgang.js` 의 `purposeAgents` `codegraph` 옵션). Codex(검증)에는 붙이지 않는다
-  - 색인은 폴더별로 따로 만든다 (AgentHubPG·YulGangS 각각 `codegraph init`)
+  - 다른 프로젝트 작업용(2026-10-22 추가): 작업 폴더(등록한 프로젝트 폴더, 거기서 `codegraph init`)에 `.codegraph/` 가 있으면 새 Claude 작업에 같은 MCP 를 붙인다 (`index.js` 의 `codegraphDirOf`·`taskRunOptions` → `codegraph.js` 의 `taskCodegraphOptions`). `--mcp-config` 로 넘기고, 프로젝트의 `MCP 서버를 불러오지 않음` 과 무관하게 붙는다. 지시문에 `## 코드그래프` 사용 안내가 붙고, 목적별 서브에이전트의 tools 에도 codegraph 도구 6개가 더해진다 (`yulgang.js` 의 `purposeAgents` `codegraph` 옵션). Codex(검증)에는 붙이지 않는다
+  - 색인은 폴더별로 따로 만든다 (허브 폴더·프로젝트 폴더 각각 `codegraph init`)
 - 시스템 지도: `docs/maps/<시스템>.md` (영어). 머리말 `description`·`verified`(확인 날짜)·`paths`, 본문 `Entry points`·`Files`·`Flow`·`Pitfalls`. 지도 목록은 `CLAUDE.md`. 현재 server-core·session-runner·hub-chat·review-changes·checklist-workflow·yulgang-unity·usage-cost·web-shell
   - `.claude/maps/` 가 아니라 `docs/maps/` 인 이유: `.claude/` 는 Claude 비대화 실행에서 쓰기가 막혀 지도를 고칠 수 없다
   - git 저장소가 아니라 `git diff --stat <commit>` 대신 `node scripts/map-check.js [지도...]` 가 `paths` 파일의 해시를 `docs/maps/.state.json` 기록과 비교해 바뀐(M)·추가(A)·삭제(D) 파일을 보여준다 (줄바꿈 차이 무시, 변경 있으면 종료 코드 1). 지도를 고친 뒤 `--stamp [지도...]` 로 해시와 `verified` 를 갱신

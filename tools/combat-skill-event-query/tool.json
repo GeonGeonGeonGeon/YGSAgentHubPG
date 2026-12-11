@@ -1,0 +1,8 @@
+{
+  "name": "combat-skill-event-query",
+  "purpose": "런타임 스킬이벤트 JSON(YulGangS Assets/DataTable/Json/MMOSkillEvents.json·SagaSkillEvents.json)에서 이벤트 $type·필드 조건으로 파일별 스킬 번호@시각 목록과 건수를 출력 (skill-event-query 전달, perl/grep 으로 JSON 을 매번 집계하는 대신 사용)",
+  "command": "node tools/combat-skill-event-query/run.js <json>... [--skill a,b|a-b] [--type 타입|타입] [--where 조건]... [--over] [--mode events|skills|gaps|types] [--show 경로,경로] [--bucket N] [--limit N] [--json]",
+  "input": "JSON 경로(여러 개면 파일별 건수). --where 조건(여러 번=AND): 경로=값|값2 · != · > · < · >= · <= · ~부분 · ^앞부분 · !경로(키 없음: 기본값 0·false 는 JSON 에서 빠지므로 =0 대신). 예 --where '$type^SkillEventMoveParabola' --where '!TargetMoveDuration'. --mode skills=스킬당 한 줄(시각 목록), --show 경로=필드 값. 종료 0 성공(0건 포함)·1 JSON 오류·2 입력 오류",
+  "category": "combat-skill",
+  "test": "node tools/combat-skill-event-query/test.js"
+}

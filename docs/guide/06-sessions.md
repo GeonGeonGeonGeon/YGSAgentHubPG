@@ -1,6 +1,6 @@
 # 6. 세션 관리
 
-> YulGangProjectHub(AgentHubPG) 안내서의 6장. 목차는 루트 README.md
+> AgentHubPG 안내서의 6장. 목차는 루트 README.md
 
 - 진행 중에는 로그 위에 상태 바가 뜬다: 지금 하는 행동(예: `도구 실행 중: Edit · App.jsx`), 경과 시간(이번 지시부터), 지시가 둘 이상이면 `작업 전체`(지시마다 AI 가 실행한 시간의 합, 지시 사이 기다린 시간 제외, `runTimeOf` in `web/src/util.js`, 구간 기준은 `server/insights.js` `sessionSegments` 와 같음), 마지막 응답 시각. 2분 넘게 응답이 없으면 안내가 나온다
 - 진행 중 세션은 `중단` 버튼으로 멈춘다 (확인 창이 뜸)

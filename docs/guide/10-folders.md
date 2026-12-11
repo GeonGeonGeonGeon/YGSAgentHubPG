@@ -1,6 +1,6 @@
 # 10. 폴더 구조
 
-> YulGangProjectHub(AgentHubPG) 안내서의 10장. 목차는 루트 README.md
+> AgentHubPG 안내서의 10장. 목차는 루트 README.md
 
 2026-10-20 후속 UI 개선: 홈 검토 총수·부분 집계와 전체 프로젝트 범위를 명시하고 카드별 현재 단계·인라인 진행도, 상태·시각 13px, 1000px 이하 작업 패널 기본 접기·겹쳐 열기를 적용했다. 프로덕션 빌드는 위 preserve-symlinks 대체 명령으로 성공했다. 추가 서버 렌더 검증은 esbuild의 상위 디렉터리 접근 제한으로 실행하지 못했으며 실제 브라우저 검증도 미실시다. 서버 소스는 수정하지 않았다. 빌드된 화면은 새로고침으로 적용하며, 서버 재시작은 현재 관리 대화를 중단한다.
 
@@ -12,7 +12,7 @@ server/
   title.js            작업 제목 자동 요약 (haiku)
   changes.js          결과 검토용 변경 파일 (작업 기록의 파일 수정 도구 기록에서 추출, git 안 씀), 검토 포인트
   commit.js           변경 파일 중 고른 것만 git 커밋 (파일별 git 상태, Unity .meta 동반, commit.test.js)
-  yulgang.js          YulGangS 작업 분야·목적별 서브에이전트·진행 순서 지시문·같은 분야 참고 작업 (yulgang.test.js)
+  yulgang.js          작업 분야·목적별 서브에이전트·진행 순서 지시문·같은 분야 참고 작업 (yulgang.test.js)
   health.js           준비 상태 점검 (CLI 설치 여부)
   updates.js          CLI 새 버전 확인 (서버 시작 때 하루 한 번까지, data/update-check.json)
   office-extract.js   첨부한 xlsx·xlsm·docx·pptx 를 업로드 때 텍스트·그림으로 풀어 둠 (zip 직접 해석, 라이브러리 없음)
@@ -53,7 +53,7 @@ web/src/
   ServerRestart.jsx   빌드 + 서버 재시작 흐름·`재시작해야 적용` 배너
   ModelSelect.jsx     공용 모델·버전 선택 + 별도 effort 선택창 (허브·새 작업 공통)
   DiffViewer.jsx      전체 화면 변경 파일 검토, 수정 기록 표시(EditList)
-  WorkPanel.jsx       오른쪽 작업 패널(변경 파일만, 2026-11-13 다른 탭 제거), 가운데 파일 변경 보기(변경 의도·코드)
+  WorkPanel.jsx       오른쪽 작업 패널(탭: 변경 파일·기억 요청, 2026-11-13 다른 탭 제거), 가운데 파일 변경 보기(변경 의도·코드)
   StatsPage.jsx       통계(StatsPage, Codex 검증 효과 표 포함), 설정·화면 크기·내 프롬프트 관리(SettingsPage)
   AutomationSettings.jsx 설정의 실행 자동화·휴대폰 알림
   TaskAutomationCards.jsx 작업 화면의 도구 승인 요청·계획 승인·한도 재시도 안내 카드
@@ -73,13 +73,13 @@ shared/latest-models.js 저장된 구버전 선택을 계열별 최신 모델로
 shared/claude-models.js Claude 최신 별칭·effort 조합과 CLI 인자 변환 (claude-models.test.js)
 shared/codex-models.js  Codex 기본 모델·추론 강도·선택지·저장값 변환 (codex-models.test.js)
 shared/scope-paths.js   하위 작업 수정 범위 정규화·겹침 판정 (scope-paths.test.js)
-docs/backup-restore.md  PC 포맷 백업·복원 안내 (backup-hub.bat 이 백업 폴더에 README.md 로 복사)
-docs/YulGangS-guide.md  YulGangS 작업용 따라하기 (분야 코드 출발점·참고 작업·적용)
-docs/YulGangProjectHub-발표.md  발표용 기능 소개 (슬라이드 12장, `---` 로 구분. 기능이 크게 바뀌면 함께 갱신)
+docs/backup-restore.md  (원본 허브 전용, 배포본 제외) PC 포맷 백업·복원 안내 (backup-hub.bat 이 백업 폴더에 README.md 로 복사)
+docs/YulGangS-guide.md  (원본 허브 전용, 배포본 제외) 처음 프로젝트 작업용 따라하기 (분야 코드 출발점·참고 작업·적용)
+docs/YulGangProjectHub-발표.md  (원본 허브 전용, 배포본 제외) 발표용 기능 소개 (슬라이드 12장, `---` 로 구분. 기능이 크게 바뀌면 함께 갱신)
 docs/design/ui-mockups.html  UI 디자인 시안 1차 17개 정적 모형 (외부 파일 없이 브라우저로 열기, docs/ideas.md `UI 디자인 시안`)
 docs/design/ui-mockups-2.html  UI 디자인 시안 2차 50개 정적 모형 (화면 일부 단위, docs/ideas.md `UI 디자인 시안 2차`)
 docs/maps/            AI 작업용 시스템 지도 (영어, 목록·규칙은 CLAUDE.md), .state.json 은 map-check 해시 기록
-docs/project/         아직 구현하지 않은 기능 설계안 (2026-11-18~, 예: followup_clarify_design.md 추가 지시 되묻기)
+docs/project/         아직 구현하지 않은 기능 설계안 (2026-11-18~, 예: followup_clarify_design.md 추가 지시 되묻기). base-features.md 는 GeonAgentHubBase 에 남길 기능 결정표 (2026-12-07)
 tasks/pending/        설계안을 구현할 작업 지시서 (허브 관리 작업에 요청으로 넘김, 끝나면 지우거나 옮김)
 docs/reference/astryx/  Astryx 디자인 시스템 보존본 (2026-11-11, 원본 astryx-main 에서 문서·디자인 명세·토큰·템플릿·AI 스킬만 원래 상대 경로로 복사, 약 2,700파일·10MB, MIT LICENSE 포함). 입구는 HUB-GUIDE.md (UI 작업 대상별 적용법·원칙·점검표·질문별 파일 지도). 안의 CLAUDE.md 는 원본 기여 규칙(AGENTS.md)을 따르지 않도록 안내문으로 바꿈. 코드그래프·기본 검색 제외
 CLAUDE.md             이 폴더에서 실행되는 Claude 의 작업 규칙 (시스템 지도·코드그래프 사용·UI 작업 참고·코딩 원칙)
@@ -88,15 +88,18 @@ codegraph.json        코드그래프 색인 설정 (exclude: docs/reference/ �
 .ignore               ripgrep 검색 제외 목록 (git 저장소가 아니라 .gitignore 가 검색에 안 쓰임, docs/reference/ 포함)
 scripts/
   open-browser.ps1    start.bat 용: 열린 탭이 없을 때만 브라우저 열기
+  reveal-file.ps1     /api/reveal 용: 탐색기에서 파일 선택 + 그 창을 맨 앞으로(포커스)
   restart-server.js   빌드 후 재시작 도우미: 이전 서버 종료를 기다렸다 새 서버 실행
   git-rebase.js       내 커밋을 최신 원격 위로 리베이스하는 CLI 도구 (아래 `Git 리베이스 도구`)
   map-check.js        시스템 지도 paths 의 변경 파일 점검·확인 기록(--stamp) (7장 `코드그래프와 시스템 지도`)
   doc-index.js        안내서 소제목 줄 범위 색인: docs/guide 의 제목·굵은 항목을 파일:시작-끝 으로, 검색어를 주면 들어 있는 가장 좁은 항목만 (7장 `코드그래프와 시스템 지도`)
   output-trim-hook.js Claude PreToolUse 훅: 빌드·테스트 명령의 긴 출력을 앞·오류·끝 줄만 남김 (5장 `긴 명령 출력 줄이기`)
   snapshot-hook.js    Claude PreToolUse 훅: 파일을 처음 고치기 직전 원본 보관 (작업 전으로 되돌리기)
-  backup-yulgang.bat  PC 포맷 대비: YulGangS 의 git 밖 파일(.claude·docs·results·tasks·FieldLogcatViewer·CLAUDE/AGENTS/GEMINI.md·보조 스크립트)을 바탕화면 YulGangFiles 로 복사 (더블클릭)
-  backup-hub.bat      PC 포맷 대비: 허브 git 밖 파일을 바탕화면 YulGangFiles 로 복사 (더블클릭). YGSAgentHubPG\ 아래 data(첨부 data/uploads 약 2.9GB 는 제외)·workspaces → 허브 폴더로, UserHome\ 아래 .claude(projects·hooks·settings.json·history.jsonl)·.claude.json·.codex(config.toml·skills·sessions·기록 색인) → %USERPROFILE% 로 되돌림. node_modules·web/dist·.codegraph·로그인 파일·플러그인은 제외(재설치·재생성)
-  move-hub.js         허브 폴더를 Documents\AgentHubPG → Documents\YGSAgentHubPG 로 옮긴 일회성 스크립트 (서버 중지·복사·data 경로 치환·Claude/Codex 설정·바탕화면 바로가기·색인 갱신, 원본은 남김)
+  backup-yulgang.bat  (원본 허브 전용, 배포본 제외) PC 포맷 대비: 처음 프로젝트(YulGangS)의 git 밖 파일(.claude·docs·results·tasks·FieldLogcatViewer·CLAUDE/AGENTS/GEMINI.md·보조 스크립트)을 바탕화면 YulGangFiles 로 복사 (더블클릭)
+  backup-hub.bat      (원본 허브 전용, 배포본 제외) PC 포맷 대비: 허브 git 밖 파일을 바탕화면 YulGangFiles 로 복사 (더블클릭). YGSAgentHubPG\ 아래 data(첨부 data/uploads 약 2.9GB 는 제외)·workspaces → 허브 폴더로, UserHome\ 아래 .claude(projects·hooks·settings.json·history.jsonl)·.claude.json·.codex(config.toml·skills·sessions·기록 색인) → %USERPROFILE% 로 되돌림. node_modules·web/dist·.codegraph·로그인 파일·플러그인은 제외(재설치·재생성)
+  export-base.js      허브의 공용 부분을 배포용 GeonAgentHubBase(GitHub 저장소, 기본 바탕화면)로 미러 복사 (루트 export-base.bat 이 부름). 빼는 것: data·node_modules·web/dist·.codegraph·.env*·*.local.*·키 파일, 개인·설계 문서·일회성 스크립트(PRIVATE), 허브 담당(hub- id·팀 허브) 밖 상주 프로필, 범용 툴(GENERIC_TOOLS 7개) 밖 툴. 허브 담당 기억은 원본 프로젝트 관련 줄을 거르고(cleanResident), 등록부는 범용 툴만(cleanRegistry). 대상의 README.md·.gitignore 보존, 대상이 git 저장소 + 표시 파일 .agenthub-export 또는 막 clone 한 상태여야 진행. data/settings.json → 허브 폴더만 등록·분야·appTitle·내 프롬프트·시크릿을 뺀 settings.example.json. 자신은 내보내지 않음
+  setup.js            clone 직후 첫 설정 (루트 setup.bat 이 npm install 뒤 부름): settings.example.json → data/settings.json ({{HUB_DIR}} 치환, 이 PC 에 없는 프로젝트 경로 제외, 이미 있으면 건너뜀)
+  move-hub.js         (원본 허브 전용, 배포본 제외) 허브 폴더를 Documents\AgentHubPG → Documents\YGSAgentHubPG 로 옮긴 일회성 스크립트 (서버 중지·복사·data 경로 치환·Claude/Codex 설정·바탕화면 바로가기·색인 갱신, 원본은 남김)
 docs/guide/           안내서 3~11장 (README 는 개요·1·2장·목차)
 ```
 
@@ -104,13 +107,13 @@ docs/guide/           안내서 3~11장 (README 는 개요·1·2장·목차)
 
 현재 브랜치에 커밋된 내용을 `git fetch` 로 받은 최신 원격 위로 올리는 전용 CLI. 스크립트 자체는 독립 실행이다(서버 재시작 불필요. 변경 파일 탭의 `리베이스` 상자는 2026-11-02 제거, 화면·API 에서는 쓰지 않음). 푸시는 하지 않는다. 충돌은 자동 해결하지 않고 멈춘다. 의존 패키지 없이 `git` 만 쓴다.
 
-- 실행: 저장소 폴더에서 `node scripts/git-rebase.js` (또는 `npm run rebase --`), 다른 폴더면 `--repo <경로>` (Unity 저장소는 안쪽 `YulGangS\YulGangS`). 인자는 `--help` 참고
+- 실행: 저장소 폴더에서 `node scripts/git-rebase.js` (또는 `npm run rebase --`), 다른 폴더면 `--repo <경로>` (저장소가 안쪽 폴더에 있으면 그 폴더). 인자는 `--help` 참고
 - 흐름: 저장소·진행 중 리베이스·미병합 파일 점검 → `git fetch <remote> --prune` → 기준 브랜치 결정(`--onto` > 추적 브랜치 > `원격/현재 브랜치` > 원격 기본 브랜치) → 내 커밋·가져올 커밋 목록과 앞섬/뒤처짐 표시 → `git merge-tree` 로 충돌 파일 예상(병합 기준 추정, git 2.38 미만이면 생략) → 백업 브랜치 `rebase-backup/<브랜치>-<yyyymmdd-HHMMSS>` 생성 → `git rebase`
 - 커밋 안 한 변경(추적 파일)이 있으면 중단한다. `--autostash` 를 주면 자동 보관 후 진행. 뒤처짐이 0이면 "이미 최신" 으로 끝낸다
 - `--dry-run`: fetch 와 충돌 예상까지만 하고 저장소는 바꾸지 않는다. `--rebase-merges`: 병합 커밋 유지(기본은 선형화)
 - 충돌 시 충돌 파일과 해결 순서(수정 → `git add` → `--continue`)를 출력하고 종료 코드 1. `--continue`(편집기 없이 이어감)·`--abort`(시작 전으로)·`--status`(상태·백업 목록)
 - `--restore --yes`: 현재 브랜치를 가장 최근 백업 브랜치로 `reset --hard` (`--yes` 없으면 안내만, 커밋 안 한 변경이 있으면 거부). 백업 브랜치는 자동으로 지우지 않는다
-- 종료 코드 0 성공·할 일 없음, 1 실패·충돌, 2 잘못된 인자. 검증(2026-10-21, Codex): 임시 bare 원격+클론으로 최신·dry-run·실제 리베이스·충돌→`--continue`·`--abort`·`--autostash`·`--restore`·`--onto main` 시나리오가 모두 기대대로 동작했다. 이 PC 샌드박스에서는 `node` 가 상위 경로 접근(EPERM)으로 실패할 수 있어 스크립트 파일 직접 실행은 확인하지 못했고(메모리 실행·모듈 구문 검사로 대체), 실제 YulGangS 저장소에서는 아직 안 돌려봤다
+- 종료 코드 0 성공·할 일 없음, 1 실패·충돌, 2 잘못된 인자. 검증(2026-10-21, Codex): 임시 bare 원격+클론으로 최신·dry-run·실제 리베이스·충돌→`--continue`·`--abort`·`--autostash`·`--restore`·`--onto main` 시나리오가 모두 기대대로 동작했다. 이 PC 샌드박스에서는 `node` 가 상위 경로 접근(EPERM)으로 실패할 수 있어 스크립트 파일 직접 실행은 확인하지 못했고(메모리 실행·모듈 구문 검사로 대체), 실제 프로젝트 저장소에서는 아직 안 돌려봤다
 
 새 AI 를 붙이려면 `server/adapters/` 에 `id`, `label`, `run()` 을 내보내는 파일을 만들고
 `server/index.js` 의 `adaptersById` 에 등록한다. `run()` 은 `access` 값

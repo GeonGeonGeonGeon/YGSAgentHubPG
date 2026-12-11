@@ -69,17 +69,6 @@
       "test": "node tools/prefab-dump/test.js"
     },
     {
-      "name": "combat-skill-offline-compile",
-      "purpose": "Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, rsp 생성·csc 실행·error CS 집계 자동 — mkrsp.pl 대신 사용)",
-      "command": "node tools/combat-skill-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
-      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS). csproj 이름은 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치. 종료 0 에러 없음·1 컴파일 에러·2 입력 오류",
-      "category": "combat-skill",
-      "status": "active",
-      "verifiedAt": "2026-11-18",
-      "failCount": 0,
-      "test": "node tools/combat-skill-offline-compile/test.js"
-    },
-    {
       "name": "combat-passive-offline-compile",
       "purpose": "Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, csproj→rsp 생성·csc 실행·error CS 추출 자동)",
       "command": "node tools/combat-passive-offline-compile/run.js <Unity 프로젝트 경로> <csproj> [csproj...] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
@@ -145,6 +134,216 @@
       "verifiedAt": "2026-11-23",
       "failCount": 0,
       "test": "node tools/content-musang-offline-compile/test.js"
+    },
+    {
+      "name": "combat-buff-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 error CS 를 기준선 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약 (csproj→rsp 생성·csc 실행 자동 — perl rsp 생성·dotnet exec csc 수동 절차 대신 사용)",
+      "command": "node tools/combat-buff-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로(그 csproj 만 컴파일). csproj 를 안 주면 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). AINode CS0507 은 기본으로 빼고 --include-known 이면 에러로 셈. --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치, --keep 은 임시 폴더 유지.",
+      "category": "c-c3kjpn",
+      "status": "active",
+      "verifiedAt": "2026-11-29",
+      "failCount": 0,
+      "test": "node tools/combat-buff-offline-compile/test.js"
+    },
+    {
+      "name": "prefab-localize-check",
+      "purpose": "Unity 프리팹·씬의 텍스트(TMP m_text·UGUI m_Text)마다 계층 경로·텍스트·m_StringKey·로컬라이징 표(KR·EN·CH·JA·TW) 존재 여부·참조하는 스크립트 필드를 한 줄씩 출력 (중첩 프리팹의 m_text·m_StringKey 오버라이드 포함) — 로컬라이징 키 누락·표 미등록 키 점검용",
+      "command": "node tools/prefab-localize-check/run.js <프리팹|씬|폴더> [...] [--table <csv>]... [--nested] [--issues]",
+      "input": "프리팹(.prefab)·씬(.unity) 경로 또는 폴더(하위 .prefab 전체), 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/Popup/UIPopupCombatModeSetting.prefab. 표는 기본으로 그 Unity 프로젝트의 Assets/DataTable/CSV/LocalizingTextTable*.csv 전체이고 --table 로 바꿈(여러 번). --nested 는 중첩 인스턴스의 원본 프리팹도 따로 점검, --issues 는 문제 줄만. 출력 '",
+      "category": "combat-pvp",
+      "status": "active",
+      "verifiedAt": "2026-12-01",
+      "failCount": 0,
+      "test": "node tools/prefab-localize-check/test.js"
+    },
+    {
+      "name": "prefab-loc-check",
+      "purpose": "Unity 프리팹 텍스트(TextMeshProExtensions·TMP 의 m_text·m_StringKey)를 LocalizingTextTable.csv 와 대조해 키 없이 박힌 글자(계층 경로·글자·참조하는 스크립트 필드)와 표에 없는 키를 프리팹별로 출력 (중첩 프리팹 덮어쓰기 포함)",
+      "command": "node tools/prefab-loc-check/run.js <프리팹|폴더> [...] [--table <LocalizingTextTable.csv>]",
+      "input": "프리팹(.prefab) 또는 폴더 경로(여러 개, 폴더는 하위 .prefab 전부. 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/ListSlot/Collection). 표 기본값은 경로 위 Unity 프로젝트의 Assets/DataTable/CSV/LocalizingTextTable.csv, --table 로 바꿈. 키 없는 글자 = 키가 비었고 리치 태그 뺀 글자에 영문·한글이 있음(숫자·기호만이면 넘김). 참조 = 같은 프리팹(중첩 원본 포함) 안 다른 스크립트",
+      "category": "content-collect",
+      "status": "active",
+      "verifiedAt": "2026-12-01",
+      "failCount": 0,
+      "test": "node tools/prefab-loc-check/test.js"
+    },
+    {
+      "name": "combat-pvp-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj 하나(URP_Sader·Assembly-CSharp 등 이름 지정)를 Unity 번들 Roslyn 으로 컴파일해 종료 코드·새 에러 목록(파일:줄 코드 메시지)·대상 파일 경고를 요약 (csproj→rsp 생성·csc 실행 자동 — rsp 생성 스크립트 수동 작성 대신 사용, AINode.cs CS0507 기준선 에러 제외)",
+      "command": "node tools/combat-pvp-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj 이름...] [--warnings 패턴] [--include-known] [--exclude 패턴]... [--add 경로]... [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) + csproj 이름(예 URP_Sader, .csproj 생략 가능, 여러 개면 순서대로) 또는 csproj 파일 경로. csproj 를 안 주면 Assembly-CSharp. --warnings 는 경로 부분이 정규식에 맞는 파일의 경고만 파일당 5줄까지 보임(예 URPFXShaders/Scan). --exclude 는 경로 부분 일치로 소스 제외, --add 는 csproj 에 아직 없는 새 .cs, --include-k",
+      "category": "combat-pvp",
+      "status": "active",
+      "verifiedAt": "2026-12-01",
+      "failCount": 0,
+      "test": "node tools/combat-pvp-offline-compile/test.js"
+    },
+    {
+      "name": "combat-skill-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 종료 코드·새 error CS 목록(파일:줄 코드 메시지)·실패 시 로그 경로를 요약 (csproj→rsp 생성·csc 실행 자동, 기준선 무관 에러 AINode.cs CS0507 제외 — mkrsp.pl·수동 rsp 대신 사용)",
+      "command": "node tools/combat-skill-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj 이름...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로(그 csproj 만 컴파일). csproj 이름(.csproj 생략 가능, 여러 개면 순서대로)을 안 주면 Assembly-CSharp. --warnings 는 경로 부분이 정규식에 맞는 파일의 경고만 보임(예 SkillButtonUI). --exclude 는 경로 부분 일치로 소스 제외, --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --include-known 은 AINode",
+      "category": "combat-skill",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/combat-skill-offline-compile/test.js"
+    },
+    {
+      "name": "content-collect-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 error CS 수·목록(파일:줄 코드 메시지)을 기준선 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약 (csproj→rsp 생성·csc 실행 자동 — mkrsp.pl+dotnet exec csc 수동 절차 대신 사용, unity-offline-compile 보다 우선)",
+      "command": "node tools/content-collect-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로(그 csproj 만 컴파일). csproj 이름(.csproj 생략 가능)을 안 주면 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). AINode CS0507 은 기본으로 빼고 --include-known 이면 에러로 셈. --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치, -",
+      "category": "content-collect",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/content-collect-offline-compile/test.js"
+    },
+    {
+      "name": "report-commit-check",
+      "purpose": "주간보고 HTML(reportsa 결과)에 기간 내 git 커밋 해시가 빠짐없이 들어갔는지 대조. 누락·중복 커밋, 커밋일별 건수(git / HTML), HTML '커밋 N건' 표기 불일치, 기간 밖 해시를 출력하고 누락 커밋이 HTML 저장 뒤 커밋이면 따로 표시",
+      "command": "node tools/report-commit-check/run.js --repo <레포> --html <HTML> [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--author 패턴|all] [--all] [--json]",
+      "input": "--repo git 레포 경로(예 C:/work/my-repo), --html 주간보고 HTML 경로. --since·--until 은 포함 날짜(커밋일·로컬 시간대 기준, 날짜별 건수도 커밋일), 생략하면 HTML 의 'YYYY-MM-DD ~ YYYY-MM-DD' 를 씀. --author 기본 레포 git config user.email(all=전체). 병합 커밋 제외, 기본 현재 브랜치(--all 은 모든 브랜치). 해시는 HTML 의 7~40자 16진 문자열을 접두어로 비교. -",
+      "category": "other",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/report-commit-check/test.js"
+    },
+    {
+      "name": "combatcore-scenario-run",
+      "purpose": "YulGangS CombatCoreC.dll 을 임시 dotnet 콘솔(CombatCoreNative.cs 링크, 빌드 캐시)에서 스탯·Matchup 시나리오별로 직접 Compute 호출해 ErrorCode·명중·치명·기세·단죄·FinalDamage 평균/최소/최대 표를 출력 (DLL 계산 결과 비교용 — 임시 콘솔 직접 작성 대신 사용)",
+      "command": "node tools/combatcore-scenario-run/run.js <Unity 프로젝트 경로> <시나리오.json | -> [--detail] [--dll 경로] [--cs 경로]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS, DLL 은 Assets/Plugins/CombatC/Plugins/x86_64/CombatCoreC.dll, cs 는 Assets/Scripts/Formula/CombatCoreNative.cs) + 시나리오 JSON {\"seeds\":200,\"base\":{필드},\"scenarios\":[{\"name\":\"PvM\",필드}]}. 필드는 Input 의 점 경로(\"Attacker.Attack\":10000) 또는 중첩 객체({\"Rules\"",
+      "category": "content-party",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/combatcore-scenario-run/test.js"
+    },
+    {
+      "name": "tool-thin-clone",
+      "purpose": "기존 허브 툴을 다른 분야(소분류)에도 보이게 하는 얇은 툴을 생성 — 원본에 인자를 그대로 넘기는 run.js·원본 purpose/input 을 이어받은 tool.json·전달 확인+원본 테스트를 돌리는 test.js 를 tools/<새 이름>/ 에 만듦 (run.js·tool.json·test.js 를 손으로 복사해 이름·분야만 바꾸는 대신 사용)",
+      "command": "node tools/tool-thin-clone/run.js <원본 툴 이름> <새 이름> <분야 id>",
+      "input": "원본 툴 이름(tools/<이름>/run.js·tool.json 이 있어야 함, 예 md-mermaid-check), 새 이름(영문 소문자·숫자·하이픈 40자, 예 web-mermaid-check), 분야 id(docs/residents/<id>.md 가 있어야 함, 예 hub-web). --root 는 허브 폴더 지정(테스트용, 기본 이 툴 기준 허브). 새 폴더가 이미 있으면 덮어쓰지 않음. 만든 뒤 node tools/<새 이름>/test.js 로 확인. 종료 0 생성·2 입력 오",
+      "category": "hub-general",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/tool-thin-clone/test.js"
+    },
+    {
+      "name": "prefab-stripped-ref",
+      "purpose": "Unity 중첩 프리팹 인스턴스의 컴포넌트·오브젝트를 부모 프리팹에서 참조하는 stripped 항목을 XOR fileID 로 추가(add)하고, 프리팹 fileID 무결성(중복 fileID·없는 로컬 참조·stripped XOR 불일치·원본 guid 불일치·원본에 없는 fileID)을 파일별로 검사(check)",
+      "command": "node tools/prefab-stripped-ref/run.js <add|check> <모드별 인자>",
+      "input": "모드는 둘 중 하나. add: node tools/prefab-stripped-ref/run.js add <부모 프리팹> --instance <PrefabInstance fileID> [--instance ...] --source <원본 fileID> [--script <guid>] [--dry-run] / check: node tools/prefab-stripped-ref/run.js check <프리팹|씬|폴더> [...]. add: 부모 프리팹 경로(예 C:/Users/Admin/Documents/YulGangS/YulGang",
+      "category": "content-collect",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/prefab-stripped-ref/test.js"
+    },
+    {
+      "name": "prefab-ref-check",
+      "purpose": "Unity 프리팹·씬 YAML 의 참조 무결성 검사: 중복 fileID, 파일 안에 없는 fileID 참조(필드 경로·GO 이름·줄), 프로젝트에 없는 guid·Missing Script, 원본 프리팹에 없는 stripped 대상, Transform 부모·자식/GO·컴포넌트 상호 참조 불일치 (--tree 로 prefab-dump 의 계층·fileID·컴포넌트·중첩 프리팹 트리도 출력)",
+      "command": "node tools/prefab-ref-check/run.js <프리팹|씬|폴더> [...] [--tree] [--no-guid] [--rescan]",
+      "input": "프리팹(.prefab)·씬(.unity) 경로 또는 폴더(하위 .prefab·.unity 전체), 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/Popup/UIWindowCollection.prefab. guid 는 경로 위 Unity 프로젝트의 Assets·Packages·Library/PackageCache .meta 로 찾음(첫 실행 약 25초, 이후 캐시). 중첩 프리팹 수정 대상은 원본(중첩의 중첩 포함)에 있는지 대조하고 없으면 '경고 [안 쓰는 수정]'(",
+      "category": "content-collect",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/prefab-ref-check/test.js"
+    },
+    {
+      "name": "ez-open-probe",
+      "purpose": "YulGangS Ez 네트워크(HybridSingleClient)로 서버 IP·포트에 N회 접속해 회차별 키 교환(Open) 결과(open/timeout/openfail·close)와 걸린 ms, 세션 상태(state·recvSize·avail 등)와 요약(평균·최소·최대)을 출력 (.NET 9 SDK 필요, 첫 실행 때 Ez 소스를 %TEMP% 에 빌드)",
+      "command": "node tools/ez-open-probe/run.js <ip> <port> [--count 5] [--timeout 5000] [--gap 300] [--project <YulGangS 폴더>]",
+      "input": "서버 IPv4/IPv6 주소와 포트. --count 회수(1~1000, 기본 5), --timeout 회차별 제한 ms(기본 5000, 100 이상), --gap 회차 사이 ms(기본 300), --project YulGangS 저장소·Unity 프로젝트·Assets 폴더 중 하나(기본 C:/Users/Admin/Documents/YulGangS, 그 안의 Assets/Scripts/Share/Ez 를 빌드). 종료 0 전부 open·1 하나라도 open 아님·2 입력 오류·3 빌드·실행 오류",
+      "category": "other",
+      "status": "active",
+      "verifiedAt": "2026-12-02",
+      "failCount": 0,
+      "test": "node tools/ez-open-probe/test.js"
+    },
+    {
+      "name": "video-contact-sheet",
+      "purpose": "녹화 영상의 구간을 일정 간격으로 잘라(원하면 화면 일부만 크롭) 칸마다 시각(초)이 찍힌 시간순 그리드 JPG 한 장으로 합침 (ffmpeg 없이 WinRT+System.Drawing, Windows 전용). 프레임을 여러 장 추출해 PowerShell 로 시트를 직접 만드는 대신 사용 → 시트 경로를 Read 로 열어 확인",
+      "command": "node tools/video-contact-sheet/run.js <영상> [--start 초] [--end 초] [--step 초] [--crop x,y,w,h] [--cols 열] [--cell-width 픽셀] [--out 파일.jpg]",
+      "input": "영상 경로(첨부 파일 경로 그대로, 한글 파일명 가능). --start 기본 0, --end 기본 영상 끝(끝 포함), --step 기본 1(0.001 이상), --crop 은 원본 픽셀 좌표 x,y,w,h(기본 전체, 원본 크기는 출력 첫 줄), --cols 기본 √장수 올림(1~50), --cell-width 기본 min(크롭 폭,480)(32~1920, 높이는 크롭 비율), --out 기본 %TEMP%/video-contact-sheet/<영상 이름>_<시작>-<끝>_<간격>.jpg. 칸은 왼쪽→오른쪽·위→아래 시간순, 최대",
+      "category": "c-8tbz35",
+      "status": "active",
+      "verifiedAt": "2026-12-03",
+      "failCount": 0,
+      "test": "node tools/video-contact-sheet/test.js"
+    },
+    {
+      "name": "ygs-table-query",
+      "purpose": "YGSTable CSV(따옴표·\"\" 이스케이프·이중 BOM)를 읽어 조건 필터·다른 CSV 조인·정렬 후 표 또는 JSON 으로 출력 (node -e 로 CSV 파서를 매번 새로 짜는 대신 사용, 예 캐릭터표 DefaultStat → StatCodeTable 조인)",
+      "command": "node tools/ygs-table-query/run.js <csv> [--join <csv> --on 왼쪽열[=오른쪽열] [--as 별칭]]... [--where 조건]... [--cols a,b] [--sort 열] [--desc] [--limit N] [--json]",
+      "input": "CSV 경로(예 <YulGangS>/YGSTable/Excel/03_Data/SagaCharacterTable.csv). --where 열=값|값2 · != · > · < · >= · <= · ~부분문자열(여러 번 = AND, 셸에서 > < 는 따옴표로 감쌀 것). --join 은 내부 조인, --on 오른쪽 열 기본 Index, 조인 열 이름은 표이름.열(겹치지 않으면 열 이름만 써도 됨). --list-cols 열 목록, --width 표 칸 최대 글자(기본 40, 0 무제한). --json 은 숫자 문자열을 숫자로. 종료 0",
+      "category": "c-8tbz35",
+      "status": "active",
+      "verifiedAt": "2026-12-03",
+      "failCount": 0,
+      "test": "node tools/ygs-table-query/test.js"
+    },
+    {
+      "name": "frame-region-jitter",
+      "purpose": "녹화 영상 프레임 폴더에서 지정 영역(x,y,w,h)들의 프레임별 이동량을 첫 프레임 기준 서브픽셀로 추적해 영역별 떨림(고주파 RMS·범위·표준편차·프레임 간 이동)과 이동량 CSV, 영역 확대 타일 PNG(시각 라벨·중심 십자선)를 만듦 (System.Drawing, Windows 전용). 캐릭터·UI 떨림 원인 분석에서 추적·타일 스크립트를 직접 짜는 대신 사용 → 타일 경로를 Read 로 열어 확인",
+      "command": "node tools/frame-region-jitter/run.js <프레임 폴더> --region [이름=]x,y,w,h [--region ...] [--search 픽셀] [--window 프레임] [--scale 배] [--cols 열] [--out 폴더]",
+      "input": "프레임 폴더(video-frame-extract 출력 %TEMP%/video-frame-extract/<영상 이름> 등, 한글 경로 가능; jpg·png·bmp 2~1000장, 이름순·f_<초>.jpg 는 시각 라벨). --region 은 프레임 픽셀 좌표(이름 없으면 r1·r2…, 비교용으로 움직이지 않을 배경 영역을 함께 주면 좋음), 영역+탐색 여유가 이미지 안이어야 함. --search 기본 6(1~50, 탐색 끝 도달 시 경고), --window 기본 5(홀수 3~101, 고주파 = 이동량 - 가운데 이동평균), --sca",
+      "category": "c-489e07",
+      "status": "active",
+      "verifiedAt": "2026-12-03",
+      "failCount": 0,
+      "test": "node tools/frame-region-jitter/test.js"
+    },
+    {
+      "name": "skill-event-query",
+      "purpose": "베이크된 스킬이벤트 JSON(YulGangS Assets/DataTable/Json/MMOSkillEvents.json·SagaSkillEvents.json)에서 스킬·타입·필드 조건·길이 초과로 이벤트를 골라 스킬별 목록·스킬 목록·연속 시각 간격 분포·타입별 집계를 출력 (perl/grep 으로 JSON 을 매번 집계하는 대신 사용)",
+      "command": "node tools/skill-event-query/run.js <json>... [--skill a,b|a-b] [--type 타입|타입] [--where 조건]... [--over] [--mode events|skills|gaps|types] [--show 경로,경로] [--bucket N] [--limit N] [--json]",
+      "input": "JSON 경로 하나 이상(예 <YulGangS>/YulGangS/Assets/DataTable/Json/MMOSkillEvents.json, 여러 개면 파일별로 표시). --where 경로=값|값2 · != · > · < · >= · <= · ~부분문자열(여러 번 = AND, != 는 경로가 있고 값이 모두 다를 때만 일치, 경로는 이벤트 Time·SkillEventType → SkillEvent 안(예 AttackInfo.HitInfo.AttackReactionType, $type) → 스킬 SkillDuration 순, 셸에서",
+      "category": "content-pet",
+      "status": "active",
+      "verifiedAt": "2026-12-04",
+      "failCount": 0,
+      "test": "node tools/skill-event-query/test.js"
+    },
+    {
+      "name": "combat-skilltool-offline-compile",
+      "purpose": "Unity 에디터 없이 YulGangS 의 Assembly-CSharp → Assembly-CSharp-Editor csproj 를 Unity 번들 Roslyn 으로 순서대로 컴파일해 어셈블리별 결과·새 error CS 목록(파일:줄 코드 메시지)·실패 시 로그 경로를 요약 (Editor 는 새로 만든 Assembly-CSharp dll 참조, 기준선 무관 에러 AINode.cs CS0507 제외 — mkrsp 스크립트·수동 rsp 대신 사용)",
+      "command": "node tools/combat-skilltool-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj 이름...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+      "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로. csproj 이름을 안 주면 Assembly-CSharp Assembly-CSharp-Editor. --warnings 정규식에 맞는 파일 경고만 보임, --exclude 소스 제외, --add csproj 에 없는 새 .cs, --include-known AINode CS0507 도 에러로 셈, --keep 임시 폴더 유지. 종료 0 새 에러 없음·1 새 컴파일 에러·csc 실패·2 입력 오류",
+      "category": "combat-skilltool",
+      "noFailCount": true,
+      "status": "active",
+      "verifiedAt": "2026-12-08",
+      "failCount": 0,
+      "test": "node tools/combat-skilltool-offline-compile/test.js"
+    },
+    {
+      "name": "animator-ref-check",
+      "purpose": "Unity Animator Controller(.controller YAML)의 상태·전이 참조 무결성 검사: 레이어에서 닿는 상태머신·상태 기준으로 끊긴(없는·0·종류 다른) 상태·상태머신·전이 참조, 그래프에 없는 곳으로 가는 전이·도착 없는 전이, 잘못된 DefaultState, 중복 소속·fileID, 그 밖의 끊긴 로컬 참조를 줄 번호와 함께 컨트롤러별 출력하고 고아 전이·상태·상태머신은 경고로 표시",
+      "command": "node tools/animator-ref-check/run.js <컨트롤러|폴더> [...]",
+      "input": "컨트롤러(.controller) 또는 폴더 경로(여러 개, 폴더는 하위 .controller 전부, Library·Temp·Logs·obj 제외. 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets). 여러 파일이면 문제·경고 있는 컨트롤러만 출력하고 끝에 합계. 경고(종료 코드 영향 없음) = 어디에서도 쓰지 않는 고아 전이(조건·도착 표시)·상태·상태머신, 상태가 있는데 DefaultState 없음, 바이너리 컨트롤러(건너뜀). 레이어 기본 상태가 하위 상태머신 안 상태인 것, 동기 레이",
+      "category": "c-489e07",
+      "status": "active",
+      "verifiedAt": "2026-12-10",
+      "failCount": 0,
+      "test": "node tools/animator-ref-check/test.js"
+    },
+    {
+      "name": "combat-skill-event-query",
+      "purpose": "런타임 스킬이벤트 JSON(YulGangS Assets/DataTable/Json/MMOSkillEvents.json·SagaSkillEvents.json)에서 이벤트 $type·필드 조건으로 파일별 스킬 번호@시각 목록과 건수를 출력 (skill-event-query 전달, perl/grep 으로 JSON 을 매번 집계하는 대신 사용)",
+      "command": "node tools/combat-skill-event-query/run.js <json>... [--skill a,b|a-b] [--type 타입|타입] [--where 조건]... [--over] [--mode events|skills|gaps|types] [--show 경로,경로] [--bucket N] [--limit N] [--json]",
+      "input": "JSON 경로(여러 개면 파일별 건수). --where 조건(여러 번=AND): 경로=값|값2 · != · > · < · >= · <= · ~부분 · ^앞부분 · !경로(키 없음: 기본값 0·false 는 JSON 에서 빠지므로 =0 대신). 예 --where '$type^SkillEventMoveParabola' --where '!TargetMoveDuration'. --mode skills=스킬당 한 줄(시각 목록), --show 경로=필드 값. 종료 0 성공(0건 포함)·1 JSON 오류·2 입력 오류",
+      "category": "combat-skill",
+      "status": "active",
+      "verifiedAt": "2026-12-11",
+      "failCount": 0,
+      "test": "node tools/combat-skill-event-query/test.js"
     }
   ]
 }

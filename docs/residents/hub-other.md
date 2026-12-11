@@ -3,7 +3,7 @@ id: hub-other
 name: 기타 담당
 team: 허브
 project: 허브
-order: 16
+order: 17
 keywords: 
 paths: 
 checks: 

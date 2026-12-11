@@ -1,0 +1,8 @@
+{
+  "name": "ez-open-probe",
+  "purpose": "YulGangS Ez 네트워크(HybridSingleClient)로 서버 IP·포트에 N회 접속해 회차별 키 교환(Open) 결과(open/timeout/openfail·close)와 걸린 ms, 세션 상태(state·recvSize·avail 등)와 요약(평균·최소·최대)을 출력 (.NET 9 SDK 필요, 첫 실행 때 Ez 소스를 %TEMP% 에 빌드)",
+  "command": "node tools/ez-open-probe/run.js <ip> <port> [--count 5] [--timeout 5000] [--gap 300] [--project <YulGangS 폴더>]",
+  "input": "서버 IPv4/IPv6 주소와 포트. --count 회수(1~1000, 기본 5), --timeout 회차별 제한 ms(기본 5000, 100 이상), --gap 회차 사이 ms(기본 300), --project YulGangS 저장소·Unity 프로젝트·Assets 폴더 중 하나(기본 C:/Users/Admin/Documents/YulGangS, 그 안의 Assets/Scripts/Share/Ez 를 빌드). 종료 0 전부 open·1 하나라도 open 아님·2 입력 오류·3 빌드·실행 오류",
+  "category": "other",
+  "test": "node tools/ez-open-probe/test.js"
+}

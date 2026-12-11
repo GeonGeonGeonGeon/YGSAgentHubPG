@@ -1,0 +1,8 @@
+{
+  "name": "ygs-table-query",
+  "purpose": "YGSTable CSV(따옴표·\"\" 이스케이프·이중 BOM)를 읽어 조건 필터·다른 CSV 조인·정렬 후 표 또는 JSON 으로 출력 (node -e 로 CSV 파서를 매번 새로 짜는 대신 사용, 예 캐릭터표 DefaultStat → StatCodeTable 조인)",
+  "command": "node tools/ygs-table-query/run.js <csv> [--join <csv> --on 왼쪽열[=오른쪽열] [--as 별칭]]... [--where 조건]... [--cols a,b] [--sort 열] [--desc] [--limit N] [--json]",
+  "input": "CSV 경로(예 <YulGangS>/YGSTable/Excel/03_Data/SagaCharacterTable.csv). --where 열=값|값2 · != · > · < · >= · <= · ~부분문자열(여러 번 = AND, 셸에서 > < 는 따옴표로 감쌀 것). --join 은 내부 조인, --on 오른쪽 열 기본 Index, 조인 열 이름은 표이름.열(겹치지 않으면 열 이름만 써도 됨). --list-cols 열 목록, --width 표 칸 최대 글자(기본 40, 0 무제한). --json 은 숫자 문자열을 숫자로. 종료 0 성공·1 파일 읽기 실패·2 입력 오류(모르는 열·잘못된 옵션)",
+  "category": "c-8tbz35",
+  "test": "node tools/ygs-table-query/test.js"
+}

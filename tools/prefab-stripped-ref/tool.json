@@ -1,0 +1,8 @@
+{
+  "name": "prefab-stripped-ref",
+  "purpose": "Unity 중첩 프리팹 인스턴스의 컴포넌트·오브젝트를 부모 프리팹에서 참조하는 stripped 항목을 XOR fileID 로 추가(add)하고, 프리팹 fileID 무결성(중복 fileID·없는 로컬 참조·stripped XOR 불일치·원본 guid 불일치·원본에 없는 fileID)을 파일별로 검사(check)",
+  "command": "node tools/prefab-stripped-ref/run.js <add|check> <모드별 인자>",
+  "input": "모드는 둘 중 하나. add: node tools/prefab-stripped-ref/run.js add <부모 프리팹> --instance <PrefabInstance fileID> [--instance ...] --source <원본 fileID> [--script <guid>] [--dry-run] / check: node tools/prefab-stripped-ref/run.js check <프리팹|씬|폴더> [...]. add: 부모 프리팹 경로(예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/ListSlot/Collection/UIListSlotCollection.prefab), --instance 는 부모 안 !u!1001 PrefabInstance fileID(여러 개 가능, 틀리면 인스턴스 목록 출력), --source 는 원본 프리팹 안 fileID(원본 안 중첩 인스턴스 오브젝트도 됨). 원본은 m_SourcePrefab guid 로 프로젝트 .prefab.meta 에서 찾고(첫 실행 수 초, 임시 폴더 캐시) 클래스·타입·m_Script 를 읽어 stripped 블록을 그 인스턴스 뒤에 넣음(CRLF 유지, 이미 있으면 건너뜀). --script 는 원본 m_Script 와 다르면 오류, --dry-run 은 쓰지 않고 블록 출력. 부모 필드에는 출력된 &fileID 를 {fileID: N} 으로 직접 연결. check: 파일·폴더(하위 .prefab 전부) 여러 개. 종료 0 완료(check 는 문제가 있어도 0, 마지막 줄 '요약: ... 문제 N건')·2 입력 오류(경로·인스턴스·원본 fileID 없음, 스크립트 불일치, fileID 충돌)",
+  "category": "content-collect",
+  "test": "node tools/prefab-stripped-ref/test.js"
+}

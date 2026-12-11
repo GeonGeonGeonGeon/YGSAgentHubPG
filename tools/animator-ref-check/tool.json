@@ -1,0 +1,8 @@
+{
+  "name": "animator-ref-check",
+  "purpose": "Unity Animator Controller(.controller YAML)의 상태·전이 참조 무결성 검사: 레이어에서 닿는 상태머신·상태 기준으로 끊긴(없는·0·종류 다른) 상태·상태머신·전이 참조, 그래프에 없는 곳으로 가는 전이·도착 없는 전이, 잘못된 DefaultState, 중복 소속·fileID, 그 밖의 끊긴 로컬 참조를 줄 번호와 함께 컨트롤러별 출력하고 고아 전이·상태·상태머신은 경고로 표시",
+  "command": "node tools/animator-ref-check/run.js <컨트롤러|폴더> [...]",
+  "input": "컨트롤러(.controller) 또는 폴더 경로(여러 개, 폴더는 하위 .controller 전부, Library·Temp·Logs·obj 제외. 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets). 여러 파일이면 문제·경고 있는 컨트롤러만 출력하고 끝에 합계. 경고(종료 코드 영향 없음) = 어디에서도 쓰지 않는 고아 전이(조건·도착 표시)·상태·상태머신, 상태가 있는데 DefaultState 없음, 바이너리 컨트롤러(건너뜀). 레이어 기본 상태가 하위 상태머신 안 상태인 것, 동기 레이어(원본 레이어 상태머신을 씀)의 자기 m_StateMachine 은 값과 관계없이 검사 안 함. 전이 종류도 확인(상태·AnyState 는 AnimatorStateTransition, Entry·하위 상태머신 전이는 AnimatorTransition). 종료 0 문제 없음·1 문제 있음·2 입력 오류(경로 없음·.controller 아님)",
+  "category": "c-489e07",
+  "test": "node tools/animator-ref-check/test.js"
+}

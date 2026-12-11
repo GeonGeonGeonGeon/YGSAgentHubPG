@@ -1,6 +1,6 @@
 # 5. 실행 권한
 
-> YulGangProjectHub(AgentHubPG) 안내서의 5장. 목차는 루트 README.md
+> AgentHubPG 안내서의 5장. 목차는 루트 README.md
 
 | 실행 | Claude | Codex |
 |---|---|---|

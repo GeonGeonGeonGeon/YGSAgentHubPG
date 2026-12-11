@@ -51,7 +51,7 @@ export function writeRegistry(hubDir, tools) {
   fs.writeFileSync(registryFile(hubDir), `${JSON.stringify({ tools }, null, 2)}\n`);
 }
 
-// 명령의 tools/ 경로를 허브 폴더 절대 경로로 (YulGangS 등 다른 폴더의 작업에서도 그대로 실행되게)
+// 명령의 tools/ 경로를 허브 폴더 절대 경로로 (다른 프로젝트 폴더의 작업에서도 그대로 실행되게)
 const absoluteCommand = (command, hubDir) => command.replace(/(^|[\s"'])tools\//g, (match, before) => `${before}${posix(hubDir)}/tools/`);
 
 // 작업 지시문: 이 소분류의 활성 툴 + 담당 상주 프로젝트(project)의 공용 툴(category '*', project '*' 는 모든 작업). 없으면 빈 글
@@ -194,7 +194,7 @@ export function toolBuildPrompt(candidate, { sourceTitle, sourceId, category, ca
     candidate.io ? `- 예상 입출력: ${candidate.io}` : null,
     '',
     '할 일:',
-    '1. 툴 이름(영문 소문자·숫자·하이픈, 40자 이내)을 정하고 `tools/<이름>/` 에 실행 파일을 만드세요. 다른 프로젝트 폴더(YulGangS 등)를 다루면 경로를 입력으로 받게 하세요.',
+    '1. 툴 이름(영문 소문자·숫자·하이픈, 40자 이내)을 정하고 `tools/<이름>/` 에 실행 파일을 만드세요. 다른 프로젝트 폴더를 다루면 경로를 입력으로 받게 하세요.',
     `2. \`tools/<이름>/tool.json\` 을 만드세요: {"name":"<이름>","purpose":"용도 한 줄","command":"허브 폴더 기준 실행 명령 (예: node tools/<이름>/run.js <입력>)","input":"입력 설명","category":"${category}","test":"허브 폴더에서 실행해 종료 코드 0 이면 통과인 테스트 명령 (예: node tools/<이름>/test.js)"}`,
     '3. 테스트 파일을 만들고 직접 실행해 통과하는지 확인하세요.',
     '4. `tools/registry.json` 은 고치지 마세요. 작업이 끝나면 허브가 tool.json 의 test 명령을 실행해 통과할 때만 등록부에 올립니다 (실패하면 다음 지시에서 고친 뒤 다시 확인).',

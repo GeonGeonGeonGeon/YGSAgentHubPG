@@ -3,6 +3,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { Icon } from './icons.jsx';
+import { revealPath } from './api.js';
 import { copyText } from './util.js';
 
 // 선택 기능 (허브 구역이 제공): onPath(path) → 열었으면 true, 아니면 경로를 복사(cwd 기준 절대 경로). foldCode → 긴 코드 블록을 접음
@@ -23,7 +24,7 @@ const HEADING = /^(#{1,6})\s+(.*)$/;
 const LIST_ITEM = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|\[([^\]]+)\]\(([^)\s]+)\)/g;
 
 export function Markdown({ text }) {
   const context = useContext(MarkdownContext);
@@ -142,7 +143,10 @@ function parseInline(text, context = null) {
     if (code && context?.onPath && isPathLike(code.slice(1, -1))) parts.push(<PathChip key={key} path={code.slice(1, -1)} onPath={context.onPath} cwd={context.cwd} />);
     else if (code) parts.push(<code key={key}>{code.slice(1, -1)}</code>);
     else if (bold) parts.push(<strong key={key}>{bold.slice(2, -2)}</strong>);
-    else parts.push(<a key={key} href={linkUrl} target="_blank" rel="noreferrer">{linkText}</a>);
+    else if (/^https?:\/\//i.test(linkUrl)) parts.push(<a key={key} href={linkUrl} target="_blank" rel="noreferrer">{linkText}</a>);
+    // 로컬 파일 링크([보고서](results/a.html), file:///C:/…)는 경로 칩처럼 (md·html 은 탐색기에서 파일 선택). 허브 구역 밖이면 원문 그대로
+    else if (context?.onPath && isLocalLink(linkUrl)) parts.push(<PathChip key={key} path={localLinkPath(linkUrl)} label={linkText} onPath={context.onPath} cwd={context.cwd} />);
+    else parts.push(whole);
     lastIndex = match.index + whole.length;
   }
   if (lastIndex < text.length) parts.push(text.slice(lastIndex));
@@ -160,21 +164,39 @@ export function absolutePath(path, cwd) {
   return /^[A-Za-z]:/.test(value) ? value.replace(/\//g, '\\') : value;
 }
 
-// 긴 경로는 끝 두 단계만(…/src/a.jsx:12). 고친 파일이면 변경 보기를 열고, 아니면 절대 경로를 복사
-function PathChip({ path, onPath, cwd }) {
-  const [copied, setCopied] = useState(false);
+// 로컬 파일 링크만: #앵커·mailto: 등 다른 스킴은 빼고 file: 과 스킴 없는 경로(C:/ 드라이브 포함)만
+const isLocalLink = (url) => !url.startsWith('#') && (/^file:/i.test(url) || !/^[a-z][a-z0-9+.-]+:/i.test(url));
+
+// 링크 대상을 파일 경로로: file:/// 접두·#앵커를 떼고 %20 등을 풂
+function localLinkPath(url) {
+  const value = url.replace(/^file:\/\/\/?/i, '').replace(/#.*$/, '');
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
+// md·html 문서는 미리보기(변경 보기) 대신 탐색기에서 파일 위치를 염
+const REVEAL_FILE = /\.(?:md|html?)$/i;
+
+// 긴 경로는 끝 두 단계만(…/src/a.jsx:12), 링크면 링크 글자(label). md·html 이면 탐색기에서 파일 선택, 고친 파일이면 변경 보기, 아니면 절대 경로를 복사
+function PathChip({ path, label, onPath, cwd }) {
+  const [notice, setNotice] = useState('');
   const segments = path.split(/[\\/]/);
   const shown = segments.length > 2 ? `…/${segments.slice(-2).join('/')}` : path;
   const fullPath = absolutePath(path, cwd);
-  const open = async () => {
-    if (onPath(path)) return;
-    if (!(await copyText(fullPath))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+  const reveal = REVEAL_FILE.test(fullPath);
+  const flash = (text) => {
+    setNotice(text);
+    setTimeout(() => setNotice(''), 1200);
   };
+  const open = async () => {
+    // 파일이 없거나 실패하면 아래 기존 동작으로
+    if (reveal && await revealPath(fullPath).then(() => true, () => false)) return flash('폴더 열림');
+    if (onPath(path)) return;
+    if (await copyText(fullPath)) flash('경로 복사됨');
+  };
+  const action = reveal ? '탐색기에서 이 파일 위치를 엽니다' : '고친 파일이면 변경 내용을 열고, 아니면 이 절대 경로를 복사합니다';
   return (
-    <button type="button" className="md-path" onClick={open} title={`${fullPath}\n고친 파일이면 변경 내용을 열고, 아니면 이 절대 경로를 복사합니다`}>
-      {copied ? '경로 복사됨' : shown}
+    <button type="button" className="md-path" onClick={open} title={`${fullPath}\n${action}`}>
+      {notice || label || shown}
     </button>
   );
 }

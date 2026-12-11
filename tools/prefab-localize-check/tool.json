@@ -1,0 +1,8 @@
+{
+  "name": "prefab-localize-check",
+  "purpose": "Unity 프리팹·씬의 텍스트(TMP m_text·UGUI m_Text)마다 계층 경로·텍스트·m_StringKey·로컬라이징 표(KR·EN·CH·JA·TW) 존재 여부·참조하는 스크립트 필드를 한 줄씩 출력 (중첩 프리팹의 m_text·m_StringKey 오버라이드 포함) — 로컬라이징 키 누락·표 미등록 키 점검용",
+  "command": "node tools/prefab-localize-check/run.js <프리팹|씬|폴더> [...] [--table <csv>]... [--nested] [--issues]",
+  "input": "프리팹(.prefab)·씬(.unity) 경로 또는 폴더(하위 .prefab 전체), 예 C:/Users/Admin/Documents/YulGangS/YulGangS/Assets/UI/Prefabs/Popup/UIPopupCombatModeSetting.prefab. 표는 기본으로 그 Unity 프로젝트의 Assets/DataTable/CSV/LocalizingTextTable*.csv 전체이고 --table 로 바꿈(여러 번). --nested 는 중첩 인스턴스의 원본 프리팹도 따로 점검, --issues 는 문제 줄만. 출력 '상태 | 경로 | \"텍스트\" | 키 | ref:스크립트.필드 | 표시', 상태 KEY·KEY_MISSING(없는 언어)·NOKEY(한글, 키·참조 없음)·NOKEY_REF(한글, 키 없음, 스크립트 참조 → 실행 중 덮어쓰는 자리 표시인지 확인)·NOKEY_ETC(한글 없음)·EMPTY. 스크립트 이름은 .meta guid 색인(첫 실행 수 초, 이후 캐시). 종료 0 점검 완료(문제가 있어도 0, 마지막 요약 줄 확인)·1 읽을 수 없는 파일·2 입력 오류",
+  "category": "combat-pvp",
+  "test": "node tools/prefab-localize-check/test.js"
+}

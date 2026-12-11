@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>툴 한눈에 보기 시안</title>
+<!-- 2026-12-02 작업 패널 툴 탭 다음 단계 시안. 데이터는 그날 tools/registry.json + docs/residents 담당 이름 -->
+<style>
+:root{--bg:#0f1115;--card:#181c23;--card2:#1f242d;--line:#2a303b;--text:#e6e8ec;--muted:#a3abb8;--dim:#6f7886;--accent:#6ea8ff;--ok:#4cc38a;--err:#f06a6a;--warn:#e6b450}
+*{box-sizing:border-box}body{margin:0;padding:28px;background:var(--bg);color:var(--text);font:14px/1.5 Pretendard,"Malgun Gothic",sans-serif}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0}.lead{color:var(--muted);margin:0 0 24px}
+.opt{margin:0 0 40px;padding:20px;border:1px solid var(--line);border-radius:12px}
+.opt-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}.tag{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--card2);color:var(--muted)}
+.tag.rec{background:#1d3a2c;color:var(--ok)}.pros{color:var(--muted);font-size:13px;margin:4px 0 14px}.pros b{color:var(--text)}
+.panel{width:380px;padding:12px;border-radius:10px;background:#13161b;border:1px solid var(--line)}
+.panel-tabs{display:flex;gap:14px;font-size:13px;color:var(--dim);border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}.panel-tabs .on{color:var(--text);border-bottom:2px solid var(--accent);padding-bottom:6px;margin-bottom:-10px}
+.row{padding:8px 10px;border-radius:10px;background:var(--card);margin-bottom:6px}
+.row-top{display:flex;gap:8px;align-items:center}.row-top .scope{margin-left:auto;font-size:12px;color:var(--dim)}
+code{font:12.5px Consolas,monospace;color:var(--text)}.purpose{font-size:12px;color:var(--muted);margin-top:3px}
+.badge{font-size:11px;padding:0 6px;border-radius:4px;background:#3a1f22;color:var(--err)}.badge.ok{background:#1d3a2c;color:var(--ok)}
+.req{padding:12px;border-radius:10px;background:var(--card);margin-bottom:12px;border-left:3px solid var(--warn)}.req h4{margin:0 0 2px;font-size:14px}
+.btn{display:inline-block;font-size:12px;padding:3px 10px;border-radius:6px;background:var(--card2);color:var(--text);margin:8px 6px 0 0}.btn.p{background:var(--accent);color:#0b1020}
+.sub{font-size:12px;color:var(--dim)}.section-title{font-size:13px;color:var(--muted);margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--dim);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer}th:hover{color:var(--text)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.purpose-cell{color:var(--muted)}#b td:nth-child(n+3){white-space:nowrap}tr:hover td{background:#151920}
+.search{width:260px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);margin-bottom:10px}
+.team{margin-bottom:12px}.team-name{font-size:12px;color:var(--dim);margin-bottom:4px}.owner{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-radius:8px;background:var(--card);margin-bottom:4px}
+.owner.cur{outline:1px solid var(--accent)}.owner-name{min-width:110px;font-size:13px}.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{font:12px Consolas,monospace;padding:1px 7px;border-radius:5px;background:var(--card2);cursor:help}.chip.off{text-decoration:line-through;color:var(--dim)}
+.kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.kind{padding:12px;border-radius:10px;background:var(--card)}.kind h3{margin:0 0 2px;font-size:14px}.kind .desc{font-size:12px;color:var(--dim);margin-bottom:8px}
+.kind ul{margin:0;padding:0}.kind li{list-style:none;padding:5px 0;border-top:1px solid var(--line);font-size:12px}.io{color:var(--muted)}
+.matrix td,.matrix th{text-align:center}.matrix td:first-child,.matrix th:first-child{text-align:left;white-space:nowrap}.dot{display:inline-block;min-width:22px;padding:0 5px;border-radius:5px;background:#1f2d45;color:var(--accent);font-size:12px;cursor:help}
+</style></head><body>
+<h1>툴 한눈에 보기 — 시안 5개</h1>
+<p class="lead">실제 등록부(tools/registry.json, 툴 17개) 데이터로 그렸습니다. 칩·숫자에 마우스를 올리면 하는 일이 보입니다. A 는 지금 작업 패널 <code>툴</code> 탭에 들어간 기본형입니다.</p>
+
+<section class="opt"><div class="opt-head"><h2>A. 패널 목록 (지금 구현)</h2><span class="tag">작업 패널 툴 탭</span></div>
+<p class="pros"><b>장점</b> 좁은 패널에 맞고 요청 카드와 같은 흐름. <b>단점</b> 17개가 세로로 길게 늘어져 담당·기능끼리 비교가 어려움.</p>
+<div class="panel"><div class="panel-tabs"><span>변경 파일</span><span>기억 요청</span><span class="on">툴 ●</span></div>
+<div class="req"><h4>주간보고 HTML 생성 후 커밋 해시 대조</h4><div class="sub">요청한 작업: reportsa 실행시켜줘</div><div class="purpose">- 근거: 이번 작업에서 3회 반복<br>- 예상 입출력: 보고서 HTML + 기간 → 빠진 해시 목록</div><span class="btn p">승인</span><span class="btn">거절</span><span class="btn">요청한 작업</span></div>
+<div class="section-title">등록된 툴 17 (비활성 1)</div><div id="a"></div></div></section>
+
+<section class="opt"><div class="opt-head"><h2>B. 정렬·검색 표</h2><span class="tag rec">추천 ①</span><span class="tag">전용 화면 (왼쪽 레일 버튼, 통계 옆)</span></div>
+<p class="pros"><b>장점</b> 이름·하는 일·담당·상태·검증일·실패를 한 줄씩 비교, 머리글을 눌러 정렬, 검색. <b>단점</b> 패널에는 넓어 따로 화면이 필요 (패널 툴 탭은 A 유지 + "표로 보기" 버튼).</p>
+<input class="search" id="bq" placeholder="이름·하는 일·담당 검색"><table id="b"><thead><tr><th data-k="name">이름</th><th data-k="purpose">하는 일</th><th data-k="team">팀</th><th data-k="owner">담당</th><th data-k="status">상태</th><th data-k="verifiedAt">검증일</th><th data-k="failCount">연속 실패</th></tr></thead><tbody></tbody></table></section>
+
+<section class="opt"><div class="opt-head"><h2>C. 팀·담당별 묶음</h2><span class="tag rec">추천 ②</span><span class="tag">작업 패널 툴 탭</span></div>
+<p class="pros"><b>장점</b> "어느 담당이 어떤 툴을 받는지"가 한눈에, 사이드바 팀·담당 트리와 같은 모양. 지금 고른 작업의 담당을 파란 테두리로 강조 (그 작업 지시문에 들어간 툴). <b>단점</b> 하는 일은 칩에 마우스를 올리거나 눌러야 보임.</p>
+<div class="panel"><div class="panel-tabs"><span>변경 파일</span><span>기억 요청</span><span class="on">툴</span></div><div id="c"></div></div></section>
+
+<section class="opt"><div class="opt-head"><h2>D. 기능 유형별 카드</h2><span class="tag rec">추천 ③</span><span class="tag">전용 화면 또는 넓은 패널</span></div>
+<p class="pros"><b>장점</b> "무엇을 하는 툴인가"로 묶여 역할이 바로 보임 (17개 중 9개가 컴파일·테스트). <b>단점</b> 등록부에 <code>kind</code>(기능 유형) 필드를 새로 두거나 이름 규칙으로 나눠야 함 — 시안은 이름 규칙으로 나눔.</p>
+<div class="kinds" id="d"></div></section>
+
+<section class="opt"><div class="opt-head"><h2>E. 담당 × 기능 매트릭스</h2><span class="tag">전용 화면</span></div>
+<p class="pros"><b>장점</b> 빈 칸 = "그 담당에 아직 없는 기능"이 보여 다음 툴 후보를 고르기 좋음. <b>단점</b> 개별 툴 설명은 숫자에 올려야 보이고, 툴이 적을 땐 칸이 대부분 빔.</p>
+<table class="matrix" id="e"></table></section>
+
+<script>
+const TOOLS = [{"name":"batch-edit","purpose":"여러 파일의 정확한 문자열 치환·구간 삭제를 한 번에 적용 (하나라도 없거나 여러 곳이면 아무 파일도 쓰지 않음)","team":"허브","owner":"기타 담당","status":"active","verifiedAt":"2026-11-16","failCount":0},{"name":"ygs-classgen-apply","purpose":"YGSTable ClassGenerator(client <표> unity)를 임시 사본에서 돌려 대상 표 .cs·CSV·지정 enum 의 diff 를 보이고, --apply 면 그 파일만 YGSTable/Output·Unity 로 복사 (무관 Unity 파일 덮어쓰기 방지)","team":"테이블","owner":"테이블 제너레이터 담당","status":"active","verifiedAt":"2026-11-16","failCount":0},{"name":"unity-clone-test","purpose":"YulGangS ParrelSync 클론 에디터에서 컴파일·EditMode·PlayMode(첫 장면 20초 인게임) 테스트를 돌려 요약 (원본 에디터를 켠 채, YulGangS git 변경 없음) — 사용자가 요청할 때만 실행 (기본 검증·자동 확인에 쓰지 않음)","team":"공용","owner":"YulGangS 전체","status":"inactive","verifiedAt":"2026-11-16","failCount":0},{"name":"unity-offline-compile","purpose":"Unity 에디터 없이 Unity 가 만든 csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn(dotnet exec csc.dll)으로 컴파일해 에러 수·파일별 에러를 요약 (소스 제외·새 파일 추가, 여러 csproj 는 앞에서 만든 dll 을 참조)","team":"컨텐츠","owner":"수집 담당","status":"active","verifiedAt":"2026-11-18","failCount":0},{"name":"combat-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, 어셈블리 이름·출력 경로·rsp 자동)","team":"전투","owner":"대미지계산공식 담당","status":"active","verifiedAt":"2026-11-18","failCount":0},{"name":"prefab-dump","purpose":"Unity 프리팹·씬 YAML 의 GameObject 계층·활성 상태·fileID·컴포넌트(스크립트 이름·꺼짐 포함)를 한 줄씩 덤프 (중첩 프리팹은 원본 경로·수정 수 표시, --expand 로 펼침)","team":"전투","owner":"일반스킬 담당","status":"active","verifiedAt":"2026-11-18","failCount":0},{"name":"combat-skill-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, rsp 생성·csc 실행·error CS 집계 자동 — mkrsp.pl 대신 사용)","team":"전투","owner":"일반스킬 담당","status":"active","verifiedAt":"2026-11-18","failCount":0},{"name":"combat-passive-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj(Assembly-CSharp 등)를 Unity 번들 Roslyn 으로 컴파일해 에러 수·파일별 에러를 요약 (unity-offline-compile 에 그대로 넘김, csproj→rsp 생성·csc 실행·error CS 추출 자동)","team":"전투","owner":"패시브스킬 담당","status":"active","verifiedAt":"2026-11-18","failCount":0},{"name":"content-party-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 에러를 알려진 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약하고 임시 폴더 정리 (rsp 생성·csc 실행은 unity-offline-compile)","team":"컨텐츠","owner":"파티 담당","status":"active","verifiedAt":"2026-11-20","failCount":0},{"name":"md-mermaid-check","purpose":"md 파일 안 ```mermaid 블록을 mermaid.parse 로 문법 검사해 블록별 OK/FAIL·다이어그램 종류·md 줄 번호·오류 요약 출력 (DOM 이 필요한 class·state·gantt 등도 검사)","team":"컨텐츠","owner":"수집 담당","status":"active","verifiedAt":"2026-11-21","failCount":0},{"name":"video-frame-extract","purpose":"녹화 영상(mp4 등)에서 구간·간격을 지정해 프레임 JPG 를 추출 (ffmpeg 없이 WinRT MediaComposition, Windows 전용). 영상 길이·원본 크기·프레임 경로 목록 출력 → 경로를 Read 로 열어 확인","team":"공용","owner":"모든 작업","status":"active","verifiedAt":"2026-11-21","failCount":0},{"name":"unity-prefs-read","purpose":"Unity PlayerPrefs(Windows 레지스트리) 값을 키 이름으로 찾아 해독 출력: 문자열·정수·실수(8바이트), JSON 은 정리, KeyMapping.Keys 는 액션 이름(맵/액션)·장치/칸·현재 키 ← 기본 키 표","team":"컨텐츠","owner":"무쌍 담당","status":"active","verifiedAt":"2026-11-23","failCount":0},{"name":"content-musang-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 error CS 수·목록을 알려진 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약 (csproj→rsp 생성 자동, content-party-offline-compile 에 넘김 — perl rsp 스크립트 대신 사용)","team":"컨텐츠","owner":"무쌍 담당","status":"active","verifiedAt":"2026-11-23","failCount":0},{"name":"combat-buff-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 error CS 를 기준선 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약 (csproj→rsp 생성·csc 실행 자동 — perl rsp 생성·dotnet exec csc 수동 절차 대신 사용)","team":"전투","owner":"버프 담당","status":"active","verifiedAt":"2026-11-29","failCount":0},{"name":"prefab-localize-check","purpose":"Unity 프리팹·씬의 텍스트(TMP m_text·UGUI m_Text)마다 계층 경로·텍스트·m_StringKey·로컬라이징 표(KR·EN·CH·JA·TW) 존재 여부·참조하는 스크립트 필드를 한 줄씩 출력 (중첩 프리팹의 m_text·m_StringKey 오버라이드 포함) — 로컬라이징 키 누락·표 미등록 키 점검용","team":"전투","owner":"PVP 담당","status":"active","verifiedAt":"2026-12-01","failCount":0},{"name":"prefab-loc-check","purpose":"Unity 프리팹 텍스트(TextMeshProExtensions·TMP 의 m_text·m_StringKey)를 LocalizingTextTable.csv 와 대조해 키 없이 박힌 글자(계층 경로·글자·참조하는 스크립트 필드)와 표에 없는 키를 프리팹별로 출력 (중첩 프리팹 덮어쓰기 포함)","team":"컨텐츠","owner":"수집 담당","status":"active","verifiedAt":"2026-12-01","failCount":0},{"name":"combat-pvp-offline-compile","purpose":"Unity 에디터 없이 YulGangS csproj 하나(URP_Sader·Assembly-CSharp 등 이름 지정)를 Unity 번들 Roslyn 으로 컴파일해 종료 코드·새 에러 목록(파일:줄 코드 메시지)·대상 파일 경고를 요약 (csproj→rsp 생성·csc 실행 자동 — rsp 생성 스크립트 수동 작성 대신 사용, AINode.cs CS0507 기준선 에러 제외)","team":"전투","owner":"PVP 담당","status":"active","verifiedAt":"2026-12-01","failCount":0}];
+const KINDS = [['컴파일·테스트', 'Unity 없이 코드를 컴파일하거나 복제본에서 테스트', /compile|clone-test/], ['프리팹 점검', '프리팹 YAML 구조·현지화 확인', /prefab/], ['테이블 생성', 'YGSTable 생성기 실행·반영', /classgen/], ['Unity 상태 읽기', '에디터 설정(레지스트리) 읽기', /prefs/], ['문서·미디어', '문서 검사, 영상 프레임 추출', /mermaid|video/], ['파일 편집', '여러 파일 일괄 치환', /edit/]];
+const kindOf = (t) => KINDS.find((k) => k[2].test(t.name))?.[0] || '기타';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const off = (t) => (t.status !== 'active' ? ' <span class="badge">비활성</span>' : '');
+const $ = (id) => document.getElementById(id);
+
+$('a').innerHTML = TOOLS.map((t) => `<div class="row"><div class="row-top"><code>${t.name}</code>${off(t)}<span class="scope">${esc(t.owner)}</span></div><div class="purpose">${esc(t.purpose)}</div></div>`).join('');
+
+let sortK = 'team', asc = true;
+const tbody = document.querySelector('#b tbody');
+function drawB() {
+  const w = $('bq').value.trim().toLowerCase();
+  const rows = TOOLS.filter((t) => !w || [t.name, t.purpose, t.team, t.owner].join(' ').toLowerCase().includes(w))
+    .sort((x, y) => (typeof x[sortK] === 'number' ? x[sortK] - y[sortK] : String(x[sortK]).localeCompare(String(y[sortK]))) * (asc ? 1 : -1));
+  tbody.innerHTML = rows.map((t) => `<tr><td><code>${t.name}</code></td><td class="purpose-cell">${esc(t.purpose)}</td><td>${esc(t.team)}</td><td>${esc(t.owner)}</td><td>${t.status === 'active' ? '<span class="badge ok">활성</span>' : '<span class="badge">비활성</span>'}</td><td>${t.verifiedAt}</td><td>${t.failCount}</td></tr>`).join('');
+}
+document.querySelectorAll('#b th').forEach((th) => { th.onclick = () => { asc = sortK === th.dataset.k ? !asc : true; sortK = th.dataset.k; drawB(); }; });
+$('bq').oninput = drawB;
+drawB();
+
+const teams = {};
+TOOLS.forEach((t) => ((teams[t.team] ??= {})[t.owner] ??= []).push(t));
+$('c').innerHTML = Object.entries(teams).sort((a, b) => (a[0] === '공용' ? -1 : b[0] === '공용' ? 1 : a[0].localeCompare(b[0])))
+  .map(([team, owners]) => `<div class="team"><div class="team-name">${team}</div>${Object.entries(owners).map(([o, ts]) => `<div class="owner${o === '버프 담당' ? ' cur' : ''}"><span class="owner-name">${esc(o)}</span><span class="chips">${ts.map((t) => `<span class="chip${t.status !== 'active' ? ' off' : ''}" title="${esc(t.purpose)}">${t.name}</span>`).join('')}</span></div>`).join('')}</div>`).join('')
+  + '<div class="sub">파란 테두리 = 지금 고른 작업의 담당 (예: 버프 담당). 공용 툴도 함께 들어갑니다</div>';
+
+$('d').innerHTML = KINDS.map(([k, desc]) => {
+  const ts = TOOLS.filter((t) => kindOf(t) === k);
+  return ts.length ? `<div class="kind"><h3>${k} <span class="sub">${ts.length}</span></h3><div class="desc">${desc}</div><ul>${ts.map((t) => `<li><code>${t.name}</code>${off(t)} <span class="sub">· ${esc(t.owner)}</span><div class="io">${esc(t.purpose)}</div></li>`).join('')}</ul></div>` : '';
+}).join('');
+
+const owners = [...new Set(TOOLS.map((t) => `${t.team} · ${t.owner}`))].sort();
+const kinds = KINDS.map((k) => k[0]).filter((k) => TOOLS.some((t) => kindOf(t) === k));
+$('e').innerHTML = `<tr><th>담당</th>${kinds.map((k) => `<th>${k}</th>`).join('')}</tr>` + owners.map((o) => `<tr><td>${esc(o)}</td>${kinds.map((k) => {
+  const ts = TOOLS.filter((t) => `${t.team} · ${t.owner}` === o && kindOf(t) === k);
+  return `<td>${ts.length ? `<span class="dot" title="${esc(ts.map((t) => `${t.name}: ${t.purpose}`).join('\n'))}">${ts.length}</span>` : ''}</td>`;
+}).join('')}</tr>`).join('');
+</script></body></html>

@@ -3,28 +3,15 @@ import { editsOfEvent, successfulToolEvents } from './changes.js';
 import { CODEGRAPH_TOOLS } from './codegraph.js';
 import { taskReports } from '../shared/workflow.js';
 
-// YulGangProjectHub: YulGangS 작업 특화 기능
+// 작업 분류: 분야·목적·참고 작업 (파일 이름은 처음 만든 프로젝트 이름에서 옴)
 // - 작업 분야(category): 설정 categories 로 편집. 세션에는 고정 id 만 저장해 이름을 바꾸거나 지워도 기록이 남음
 // - 작업 목적(purpose): 목적마다 Claude --agents 로 전용 서브에이전트를 붙이고 진행 순서를 지시문으로 줌
 // - 같은 분야 참고 작업: 같은 프로젝트·분야에서 완료 처리한 최상위 작업 요약을 새 작업 지시문에 붙임
 
 export const OTHER_CATEGORY = 'other';
 // hint: 에이전트에게 줄 코드 출발점 (작업 폴더 기준). keywords: 분야를 고르지 않았을 때 요청 글로 추정하는 단어
+// 상주 프로필(docs/residents)이 하나도 없을 때 처음 만드는 기본 분야. 프로젝트별 분야는 설정 `상주 에이전트` 에서 추가
 export const DEFAULT_CATEGORIES = [
-  { id: 'content-party', label: '일반', group: '파티', keywords: '파티,party,사가,파티원,초대',
-    hint: 'YulGangS/Assets/Scripts/Party, YulGangS/Assets/Scripts/UI/SagaParty' },
-  { id: 'party-ui', label: 'UI', group: '파티', keywords: '파티UI,파티 UI,파티창,파티 창,파티 팝업',
-    hint: 'YulGangS/Assets/Scripts/UI/Party, YulGangS/Assets/Scripts/UI/SagaParty, YulGangS/Assets/UI/Prefabs' },
-  { id: 'combat-skill', label: '스킬', group: '전투', keywords: '스킬,skill,버프,디버프,쿨타임,캐스팅,스킬이벤트,SkillTool',
-    hint: 'YulGangS/Assets/Scripts/Skill (Com·Items), YulGangS/Assets/Tools/SkillTool, YulGangS/Assets/Scripts/Object/New/Components/CombatComponent.cs, YulGangS/Assets/Scripts/Module/CombatRule.cs, YulGangS/Assets/Scripts/Formula/CombatCoreNative.cs' },
-  { id: 'combat-hit', label: '피격리액션', group: '전투', keywords: '피격,리액션,경직,넉백,다운,HitReaction,히트',
-    hint: 'YulGangS/Assets/Scripts/CollisionTrigger/Data/HitReaction.cs, YulGangS/Assets/Scripts/Object/New/Components/HitObjectComponent.cs, YulGangS/Assets/Scripts/ScriptableObject/HItReactionSettingData.cs, YulGangS/Assets/Scripts/ScriptableObject/DamageReactionSettings.cs' },
-  { id: 'combat-pet', label: '펫', group: '전투', keywords: '펫,pet,PetSkill,펫스킬',
-    hint: 'YulGangS/Assets/Scripts/Object/Impl (Pet*.cs), YulGangS/Assets/Scripts/Skill/PetSkillHelper.cs, YulGangS/Assets/Scripts/Item/PetItem.cs, YulGangS/Assets/Scripts/UI/Pet, YulGangS/Assets/Scripts/UI/Popup/UIWindowPet.cs' },
-  { id: 'ui', label: 'UI', group: '전투', keywords: '전투UI,전투 UI,HUD,스킬바,퀵슬롯,UI,ui,팝업,창,버튼,프리팹,아틀라스,툴팁',
-    hint: 'YulGangS/Assets/Scripts/UI, YulGangS/Assets/UI/Prefabs, YulGangS/Assets/UI/Atlas' },
-  { id: 'packet', label: '일반', group: '패킷', keywords: '패킷,packet,프로토콜,송신,수신,동기화,sync,네트워크,서버',
-    hint: 'YulGangS/Assets/Scripts/Share/Network (패킷 구현의 중심 경로는 아직 확정되지 않음, 먼저 찾아 보고에 적을 것). 서버 본체 소스는 이 저장소에서 확인되지 않음' },
   { id: OTHER_CATEGORY, label: '기타', keywords: '', hint: '' },
 ];
 // 허브 관리 작업(AgentHubPG 프로젝트) 분야 (2026-11-13). 상주 프로필이 생긴 뒤(2026-11-16)로는 처음 만들 때의 기본값이고, 항상 남는 것은 허브 기타·지난 허브 대화뿐 (sanitizeCategories allHub),
@@ -109,36 +96,36 @@ const REPORT_RULE ='보고는 필요한 사실만 2000자 이내로, 코드 전�
 const AGENTS = {
   'bug-symptom': {
     description: '버그 현상 정리. 재현 조건·기대 동작·실제 동작·관련 로그를 정리할 때 사용',
-    prompt: `당신은 YulGangS(Unity 클라이언트) 버그 현상 정리 담당입니다. 사용자 요청·첨부·로그를 읽고 1) 현상 한 줄 요약 2) 재현 조건(상황·스킬·대상·타이밍) 3) 기대 동작과 실제 동작 4) 이미 확인된 사실과 미확인 사항 5) 원인 탐색 때 먼저 볼 키워드를 정리하세요. 코드는 현상 이해에 필요한 만큼만 봅니다. ${REPORT_RULE}`,
+    prompt: `당신은 버그 현상 정리 담당입니다. 사용자 요청·첨부·로그를 읽고 1) 현상 한 줄 요약 2) 재현 조건(상황·스킬·대상·타이밍) 3) 기대 동작과 실제 동작 4) 이미 확인된 사실과 미확인 사항 5) 원인 탐색 때 먼저 볼 키워드를 정리하세요. 코드는 현상 이해에 필요한 만큼만 봅니다. ${REPORT_RULE}`,
     model: 'haiku',
   },
   'bug-cause-tracer': {
     description: '버그 원인 코드 탐색. 현상과 관련된 호출 경로·데이터 흐름을 따라가 원인 후보를 찾을 때 사용',
-    prompt: `당신은 YulGangS 버그 원인 탐색 담당입니다. 주어진 현상에서 출발해 진입점(입력·패킷 수신·이벤트)부터 결과(표시·상태 변경)까지 호출 경로를 따라가세요. 출력: 1) 호출 경로 (파일:줄 → 파일:줄) 2) 원인 후보별 근거와 확신도(높음·중간·낮음) 3) 가장 유력한 원인 4) 더 확인이 필요한 점. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    prompt: `당신은 버그 원인 탐색 담당입니다. 주어진 현상에서 출발해 진입점(입력·패킷 수신·이벤트)부터 결과(표시·상태 변경)까지 호출 경로를 따라가세요. 출력: 1) 호출 경로 (파일:줄 → 파일:줄) 2) 원인 후보별 근거와 확신도(높음·중간·낮음) 3) 가장 유력한 원인 4) 더 확인이 필요한 점. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
   },
   'bug-minimal-fix': {
     description: '버그 수정을 위한 최소 수정안 설계. 원인이 정해진 뒤 바꿀 범위를 최소로 정할 때 사용',
-    prompt: `당신은 YulGangS 최소 수정안 설계 담당입니다. 확인된 원인을 고치는 가장 작은 변경을 제안하세요. 출력: 1) 바꿀 파일:줄과 변경 내용(의사 코드 수준) 2) 대안이 있으면 비교(범위·위험) 3) 이 변경이 영향을 주는 다른 호출처 4) 확인 방법. 리팩터링·정리는 넣지 마세요. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    prompt: `당신은 최소 수정안 설계 담당입니다. 확인된 원인을 고치는 가장 작은 변경을 제안하세요. 출력: 1) 바꿀 파일:줄과 변경 내용(의사 코드 수준) 2) 대안이 있으면 비교(범위·위험) 3) 이 변경이 영향을 주는 다른 호출처 4) 확인 방법. 리팩터링·정리는 넣지 마세요. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
   },
   'regression-checker': {
     description: '수정 후 회귀 확인. 바뀐 코드의 다른 호출처·같은 패턴·부작용을 점검할 때 사용',
-    prompt: `당신은 YulGangS 회귀 확인 담당입니다. 이번에 바뀐 파일·함수를 읽고, 같은 함수·필드를 쓰는 다른 곳과 같은 패턴의 코드를 찾아 부작용을 점검하세요. 출력: 1) 확인한 호출처 2) 문제 가능성이 있는 곳과 이유 3) 사용자가 에디터에서 직접 확인할 시나리오. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    prompt: `당신은 회귀 확인 담당입니다. 이번에 바뀐 파일·함수를 읽고, 같은 함수·필드를 쓰는 다른 곳과 같은 패턴의 코드를 찾아 부작용을 점검하세요. 출력: 1) 확인한 호출처 2) 문제 가능성이 있는 곳과 이유 3) 사용자가 에디터에서 직접 확인할 시나리오. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
   },
   'impact-mapper': {
-    description: '신규 기능의 연관 코드 지도. 기능 추가 때 손대야 할 코드·데이터·프리팹·패킷을 찾을 때 사용',
-    prompt: `당신은 YulGangS 신규 기능 연관 코드 조사 담당입니다. 요청한 기능과 비슷한 기존 기능을 찾아 구조를 참고하고, 손대야 할 곳을 분류하세요. 출력: 1) 비슷한 기존 기능과 그 구현 위치 2) 수정할 코드(파일·클래스·함수) 3) 데이터 테이블(DataTable/CSV·Json)·ScriptableObject·프리팹·씬 4) 패킷·서버 의존(서버 본체 소스는 이 저장소에서 확인되지 않음) 5) 확장 지점과 주의할 점. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    description: '신규 기능의 연관 코드 지도. 기능 추가 때 손대야 할 코드·데이터·리소스·통신을 찾을 때 사용',
+    prompt: `당신은 신규 기능 연관 코드 조사 담당입니다. 요청한 기능과 비슷한 기존 기능을 찾아 구조를 참고하고, 손대야 할 곳을 분류하세요. 출력: 1) 비슷한 기존 기능과 그 구현 위치 2) 수정할 코드(파일·클래스·함수) 3) 데이터(테이블·CSV·JSON·설정 파일)·리소스(프리팹·씬·에셋 등) 4) 통신·서버·외부 의존(저장소에 없는 쪽은 따로 표시) 5) 확장 지점과 주의할 점. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
   },
   'effort-estimator': {
     description: '신규 기능 작업량 견적. 연관 코드 조사 결과로 단계·난이도·위험을 추정할 때 사용',
-    prompt: `당신은 YulGangS 작업량 견적 담당입니다. 연관 코드 조사 결과와 코드를 근거로 견적을 내세요. 출력: 1) 구현 단계 목록(단계마다 대상 파일, 규모 S·M·L) 2) 새로 만들 것(클래스·테이블 열·프리팹·패킷) 3) 서버·기획·아트 협업이 필요한 부분 4) 위험 요소와 불확실성 5) 전체 규모 요약(예: 파일 N개 수정, 신규 M개). 근거 없는 시간 추정은 하지 마세요. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    prompt: `당신은 작업량 견적 담당입니다. 연관 코드 조사 결과와 코드를 근거로 견적을 내세요. 출력: 1) 구현 단계 목록(단계마다 대상 파일, 규모 S·M·L) 2) 새로 만들 것(클래스·모듈·데이터 항목·리소스·통신 메시지) 3) 다른 사람·팀·외부 시스템과 협업이 필요한 부분 4) 위험 요소와 불확실성 5) 전체 규모 요약(예: 파일 N개 수정, 신규 M개). 근거 없는 시간 추정은 하지 마세요. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
   },
-  'packet-flow-tracer': {
-    description: '패킷 송수신 흐름 추적. 클라이언트에서 패킷을 만들고 보내고 받아 처리하는 경로와 순서를 확인할 때 사용',
-    prompt: `당신은 YulGangS 패킷 흐름 추적 담당입니다. 대상 패킷(또는 기능)의 생성·직렬화·송신·수신·역직렬화·처리 경로를 찾으세요. 출력: 1) 패킷 정의 위치와 필드 2) 송신 경로와 호출 시점 3) 수신 처리 경로와 상태 반영 지점 4) 순서·타이밍에 의존하는 곳(코루틴·프레임 지연·큐) 5) 서버 본체 소스가 저장소에서 확인되지 않으면 클라이언트가 가정하는 서버 동작을 따로 적기. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+  'flow-tracer': {
+    description: '통신·데이터 흐름 추적. 메시지(패킷·요청·이벤트)나 데이터를 만들고 보내고 받아 처리하는 경로와 순서를 확인할 때 사용',
+    prompt: `당신은 통신·데이터 흐름 추적 담당입니다. 대상 메시지(패킷·요청·이벤트) 또는 데이터의 생성·직렬화·송신·수신·역직렬화·처리 경로를 찾으세요. 출력: 1) 메시지·데이터 정의 위치와 필드 2) 송신 경로와 호출 시점 3) 수신 처리 경로와 상태 반영 지점 4) 순서·타이밍에 의존하는 곳(비동기·지연·큐) 5) 상대편(서버 등) 소스가 저장소에 없으면 이쪽이 가정하는 상대 동작을 따로 적기. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
   },
   'code-explorer': {
     description: '코드 구조 조사. 특정 기능·시스템이 어떻게 동작하는지 파악할 때 사용',
-    prompt: `당신은 YulGangS 코드 조사 담당입니다. 질문받은 기능의 구성 요소·데이터 흐름·주요 클래스 관계를 파악해 설명하세요. 출력: 1) 핵심 파일·클래스와 역할 2) 동작 순서 3) 데이터·설정이 오는 곳 4) 확인하지 못한 부분. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
+    prompt: `당신은 코드 조사 담당입니다. 질문받은 기능의 구성 요소·데이터 흐름·주요 클래스 관계를 파악해 설명하세요. 출력: 1) 핵심 파일·클래스와 역할 2) 동작 순서 3) 데이터·설정이 오는 곳 4) 확인하지 못한 부분. 파일은 수정하지 않습니다. ${REPORT_RULE}`,
     model: 'haiku',
   },
 };
@@ -146,8 +133,8 @@ const AGENTS = {
 const AGENTS_BY_PURPOSE = {
   bug: ['bug-symptom', 'bug-cause-tracer', 'bug-minimal-fix', 'regression-checker'],
   feature: ['impact-mapper', 'effort-estimator', 'regression-checker'],
-  sync: ['packet-flow-tracer', 'bug-cause-tracer', 'bug-minimal-fix', 'regression-checker'],
-  investigate: ['code-explorer', 'packet-flow-tracer'],
+  sync: ['flow-tracer', 'bug-cause-tracer', 'bug-minimal-fix', 'regression-checker'],
+  investigate: ['code-explorer', 'flow-tracer'],
   general: ['code-explorer', 'regression-checker'],
 };
 
@@ -210,11 +197,11 @@ const WORKFLOW_BY_PURPOSE = {
     report: '최종 보고는 `연관 코드`·`견적`(단계·규모·위험)·`구현 내용`·`확인`·`남은 작업` 소제목으로 쓰세요. 구현 전에 견적이 요청 범위보다 크게 나오면 구현하지 말고 견적까지만 보고하세요.',
   },
   sync: {
-    steps: ['패킷·동기화 흐름 추적 (packet-flow-tracer)', '어긋나는 지점 탐색 (bug-cause-tracer)', '최소 수정안 결정 (bug-minimal-fix)', '수정 구현 (직접)', '회귀 확인 (regression-checker)'],
+    steps: ['통신·동기화 흐름 추적 (flow-tracer)', '어긋나는 지점 탐색 (bug-cause-tracer)', '최소 수정안 결정 (bug-minimal-fix)', '수정 구현 (직접)', '회귀 확인 (regression-checker)'],
     report: '최종 보고는 `흐름`(송신→수신→반영 순서)·`어긋난 지점`·`수정`·`확인`·`서버 쪽 확인 필요 사항` 소제목으로 쓰세요.',
   },
   investigate: {
-    steps: ['코드 구조 조사 (code-explorer, 패킷이면 packet-flow-tracer)', '정리 보고 (직접)'],
+    steps: ['코드 구조 조사 (code-explorer, 통신·데이터 흐름이면 flow-tracer)', '정리 보고 (직접)'],
     report: '파일은 수정하지 말고, `요약`·`구성 요소`·`동작 순서`·`확인 못 한 부분` 소제목으로 보고하세요.',
   },
 };
@@ -275,7 +262,7 @@ function subagentText({ subagents, expert = false, expertPrompt = '', label }) {
   return expertPrompt ? `## 분야 전문가 관점 (${label ?? '이 분야'})\n${expertPrompt}` : '';
 }
 
-// 허브 관리 작업용: 목적별 서브에이전트(YulGangS 전용) 없이 담당 상주 핵심 + 분야 전문가만. 둘 다 없으면 { text: '' }
+// 허브 관리 작업용: 목적별 서브에이전트 없이 담당 상주 핵심 + 분야 전문가만. 둘 다 없으면 { text: '' }
 export function expertRunOptions(guide, provider, { noSubagents = false, codegraph = false, expert = null } = {}) {
   const subagents = provider === 'claude' && !noSubagents;
   const label = guide.categoryInfo?.label ?? expert?.category?.label;

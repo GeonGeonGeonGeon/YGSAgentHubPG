@@ -227,7 +227,7 @@ function CategoriesSheet({ categories, onSave, onClose }) {
                     maxLength={1000}
                     title={item.hint}
                     onChange={(hint) => updateItem(groupIndex, itemIndex, { hint })}
-                    placeholder="예: YulGangS/Assets/Scripts/UI/Pet"
+                    placeholder="예: src/ui/pet"
                   />
                   <TextArea
                     label="점검 항목"

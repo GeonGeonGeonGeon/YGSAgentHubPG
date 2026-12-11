@@ -1,6 +1,6 @@
 // 상주 에이전트 프로필 (A1 1단계, docs/personal/agent-hub-ideas.md): 허브 폴더 docs/residents/<id>.md 한 장이 작업 분야 소분류 하나
 // - 머리말: id·name(<소분류> 담당)·team(대분류)·project·order(목록 순서)·keywords·paths(코드 출발점)·checks(점검 항목)·test(테스트 레시피)·models·template·shared
-// - 본문: ## 소개(전문가 설명) · ## 핵심(메인 첫 턴 지시문, 1000자) · ## 기억(domain-expert 가 받음, 3000자)
+// - 본문: ## 소개(전문가 설명) · ## 핵심(메인 첫 턴 지시문, 1000자) · ## 기억(domain-expert 가 받음, 10000자)
 // - 설정 categories 목록은 이 파일들로 만듦. data/settings.json categories 는 폴더가 비었을 때 처음 만드는 데만 씀 (seed)
 // - 지난 허브 대화(hub-legacy)는 상주가 아니라 파일 없이 목록에만 들어감 (yulgang.sanitizeCategories 가 덧붙임)
 import fs from 'node:fs';
@@ -8,11 +8,12 @@ import path from 'node:path';
 import { CATEGORY_ID_PATTERN, HUB_CATEGORY_PREFIX, HUB_LEGACY_CATEGORY, HUB_OTHER_CATEGORY, OTHER_CATEGORY, sanitizeCategories } from './yulgang.js';
 
 export const CORE_MAX = 1000;
-export const MEMORY_MAX = 3000;
+export const MEMORY_MAX = 10000;
 const INTRO_MAX = 2000;
 const NAME_SUFFIX = ' 담당';
 const HUB_PROJECT = '허브';
-const DEFAULT_PROJECT = 'YulGangS';
+// 허브 밖 분야의 project 기본값 (공용 툴 연결용, 비우면 project '*' 공용 툴만 보임)
+const DEFAULT_PROJECT = '';
 const SHARED_IDS = new Set([OTHER_CATEGORY, HUB_OTHER_CATEGORY]);
 // 머리말 필드 순서 (쓰기 순서이자 읽는 필드 목록). 최대 글자 수는 설정 분야 항목과 같음 (yulgang.sanitizeCategories)
 const FIELD_MAX = { id: 32, name: 40, team: 30, project: 60, keywords: 300, paths: 1000, checks: 1000, test: 500, template: 4000 };

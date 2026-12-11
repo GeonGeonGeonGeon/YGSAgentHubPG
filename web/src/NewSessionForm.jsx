@@ -902,7 +902,7 @@ function GitPathField({ saved, onSave }) {
     <div className="git-path-field">
       <p className="form-hint">Git 커밋 경로 (선택) — 위에서 고른 폴더 안쪽에 git 저장소가 있을 때 그 폴더를 적으세요. 상대 경로는 작업 폴더 기준이고, 비우면 작업 폴더를 씁니다. 변경 파일 탭의 커밋이 이 저장소에 만들어집니다.</p>
       <div className="target-input-row">
-        <TextInput size="sm" containerClassName="target-input" label="Git 커밋 경로" isLabelHidden value={value} onChange={(next) => setValue(next)} placeholder="예: YulGangS 또는 C:\path\to\repo" />
+        <TextInput size="sm" containerClassName="target-input" label="Git 커밋 경로" isLabelHidden value={value} onChange={(next) => setValue(next)} placeholder="예: MyGame 또는 C:\path\to\repo" />
         <Button size="sm" variant="secondary" label="저장" isDisabled={value.trim() === saved} onClick={() => onSave(value.trim())} />
       </div>
     </div>

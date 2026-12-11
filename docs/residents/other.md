@@ -3,7 +3,7 @@ id: other
 name: 기타 담당
 team: 
 project: YulGangS
-order: 19
+order: 20
 keywords: 
 paths: 
 checks: 

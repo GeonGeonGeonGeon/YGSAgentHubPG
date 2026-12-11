@@ -1,0 +1,8 @@
+{
+  "name": "combat-pvp-offline-compile",
+  "purpose": "Unity 에디터 없이 YulGangS csproj 하나(URP_Sader·Assembly-CSharp 등 이름 지정)를 Unity 번들 Roslyn 으로 컴파일해 종료 코드·새 에러 목록(파일:줄 코드 메시지)·대상 파일 경고를 요약 (csproj→rsp 생성·csc 실행 자동 — rsp 생성 스크립트 수동 작성 대신 사용, AINode.cs CS0507 기준선 에러 제외)",
+  "command": "node tools/combat-pvp-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj 이름...] [--warnings 패턴] [--include-known] [--exclude 패턴]... [--add 경로]... [--keep]",
+  "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) + csproj 이름(예 URP_Sader, .csproj 생략 가능, 여러 개면 순서대로) 또는 csproj 파일 경로. csproj 를 안 주면 Assembly-CSharp. --warnings 는 경로 부분이 정규식에 맞는 파일의 경고만 파일당 5줄까지 보임(예 URPFXShaders/Scan). --exclude 는 경로 부분 일치로 소스 제외, --add 는 csproj 에 아직 없는 새 .cs, --include-known 은 AINode CS0507 도 에러로 셈, --keep 은 임시 폴더 유지. 종료 0 새 에러 없음·1 새 컴파일 에러·csc 실패·2 입력 오류(경로·csproj 없음)",
+  "category": "combat-pvp",
+  "test": "node tools/combat-pvp-offline-compile/test.js"
+}

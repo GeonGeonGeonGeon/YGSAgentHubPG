@@ -3,7 +3,13 @@ import test from 'node:test';
 import * as yulgang from './yulgang.js';
 
 const categories = yulgang.sanitizeCategories();
-const projectCategories = yulgang.categoriesFor(categories, false).list;
+// 프로젝트 분야 예시 (기본 분야는 기타뿐이라 추정 시험용 목록을 따로 둠)
+const SAMPLE = [
+  { id: 'combat-skill', label: '스킬', group: '전투', keywords: '스킬,skill,버프', hint: '' },
+  { id: 'packet', label: '일반', group: '패킷', keywords: '패킷,packet,동기화,서버', hint: '' },
+  { id: 'ui', label: 'UI', group: '전투', keywords: 'UI,팝업', hint: '' },
+];
+const projectCategories = yulgang.categoriesFor(yulgang.sanitizeCategories(SAMPLE), false).list;
 
 test('분야 자동 추정: 단어가 가장 많이 맞은 분야, 없으면 기타', () => {
   assert.equal(yulgang.resolveCategory('auto', '스킬 이벤트 오류 수정', projectCategories), 'combat-skill');

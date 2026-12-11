@@ -1,0 +1,8 @@
+{
+  "name": "combatcore-scenario-run",
+  "purpose": "YulGangS CombatCoreC.dll 을 임시 dotnet 콘솔(CombatCoreNative.cs 링크, 빌드 캐시)에서 스탯·Matchup 시나리오별로 직접 Compute 호출해 ErrorCode·명중·치명·기세·단죄·FinalDamage 평균/최소/최대 표를 출력 (DLL 계산 결과 비교용 — 임시 콘솔 직접 작성 대신 사용)",
+  "command": "node tools/combatcore-scenario-run/run.js <Unity 프로젝트 경로> <시나리오.json | -> [--detail] [--dll 경로] [--cs 경로]",
+  "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS, DLL 은 Assets/Plugins/CombatC/Plugins/x86_64/CombatCoreC.dll, cs 는 Assets/Scripts/Formula/CombatCoreNative.cs) + 시나리오 JSON {\"seeds\":200,\"base\":{필드},\"scenarios\":[{\"name\":\"PvM\",필드}]}. 필드는 Input 의 점 경로(\"Attacker.Attack\":10000) 또는 중첩 객체({\"Rules\":{\"DefenseValueK\":500}}), 대소문자 무시, enum 은 이름(\"Matchup\":\"PlayerVsMonster\"), 참거짓은 1/0. 시나리오가 base 를 덮어씀. 특수 키 attacker·defender(prior|normal|elite|boss, 기본 prior·normal), seeds(씨앗 수, 기본 200, 씨앗 0..n-1), requestId(기본 1), playerSeed(기본 0x59554C47414E47) — ComposeHitRequestKey(requestId, 씨앗)→DerivePredictionRng 로 RngSeed/Stream 을 만들고 필드로 덮어쓸 수 있음. --detail 씨앗별 줄, --dll·--cs 로 다른 DLL·cs(예 커밋본) 지정(둘 다 주면 프로젝트 경로 무시). 종료 0 실행 완료(ErrorCode 오류도 표로 보고)·1 dotnet 빌드·실행 실패·2 입력 오류(경로·JSON·없는 필드·enum 값)",
+  "category": "content-party",
+  "test": "node tools/combatcore-scenario-run/test.js"
+}

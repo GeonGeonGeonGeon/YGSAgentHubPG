@@ -1,0 +1,8 @@
+{
+  "name": "skill-event-query",
+  "purpose": "베이크된 스킬이벤트 JSON(YulGangS Assets/DataTable/Json/MMOSkillEvents.json·SagaSkillEvents.json)에서 스킬·타입·필드 조건·길이 초과로 이벤트를 골라 스킬별 목록·스킬 목록·연속 시각 간격 분포·타입별 집계를 출력 (perl/grep 으로 JSON 을 매번 집계하는 대신 사용)",
+  "command": "node tools/skill-event-query/run.js <json>... [--skill a,b|a-b] [--type 타입|타입] [--where 조건]... [--over] [--mode events|skills|gaps|types] [--show 경로,경로] [--bucket N] [--limit N] [--json]",
+  "input": "JSON 경로 하나 이상(예 <YulGangS>/YulGangS/Assets/DataTable/Json/MMOSkillEvents.json, 여러 개면 파일별로 표시). --where 경로=값|값2 · != · > · < · >= · <= · ~부분문자열(여러 번 = AND, != 는 경로가 있고 값이 모두 다를 때만 일치, 경로는 이벤트 Time·SkillEventType → SkillEvent 안(예 AttackInfo.HitInfo.AttackReactionType, $type) → 스킬 SkillDuration 순, 셸에서 따옴표로 감쌀 것). --over 는 Time > SkillDuration. --mode events(기본, 스킬별 일치 이벤트·길이 초과 표시) · skills(스킬당 한 줄: 길이·개수·타입·시각) · gaps(스킬별 같은 시각을 합친 연속 간격 + 전체 분포, --bucket N ms 로 묶음) · types(타입별 이벤트/스킬 수, 파일별 열). 종료 0 성공(일치 0개 포함)·1 파일 읽기·JSON 해석 실패·2 입력 오류",
+  "category": "content-pet",
+  "test": "node tools/skill-event-query/test.js"
+}

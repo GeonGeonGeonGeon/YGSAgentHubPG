@@ -64,6 +64,12 @@ export const providerLabel = (providerId) => ({ claude: 'Claude', codex: 'Codex'
 
 // 작업이 속한 프로젝트. 독립 작업 공간에서 실행한 작업은 cwd 가 작업 공간 경로라 원래 경로(project)를 우선
 export const projectOf = (session) => session.project ?? session.cwd;
+// 프로젝트 순서: 설정에 등록한 순서(설정 화면 `프로젝트 순서` 에서 바꿈) 그대로, 등록 안 된 작업 폴더는 그 뒤에 이름순.
+// 사이드바 프로젝트 줄과 Alt+N 새 작업 대상(허브 뺀 맨 위 프로젝트)이 이 순서를 따름
+export const orderedProjects = (registered, sessions) => {
+  const known = new Set(registered);
+  return [...known, ...[...new Set(sessions.map(projectOf))].filter((project) => !known.has(project)).sort()];
+};
 
 export const childrenOf = (sessions, parentId) => sessions.filter((session) => session.parentId === parentId);
 // 읽기 전용 하위 작업 (server/subtasks.js isReadOnlyTask 와 같은 조건)
@@ -116,8 +122,8 @@ export const formatTokens = (tokens) => (tokens >= 1000 ? `${(tokens / 1000).toF
 export const PURPOSES = [
   { id: 'bug', label: '버그 수정', hint: '현상 정리 → 원인 코드 탐색 → 최소 수정안 → 수정 → 회귀 확인' },
   { id: 'feature', label: '신규 기능', hint: '연관 코드 지도 → 작업량 견적 → 구현 → 회귀 확인' },
-  { id: 'sync', label: '동기화·정밀 수정', hint: '패킷·동기화 흐름 추적 → 어긋난 지점 탐색 → 최소 수정안 → 수정 → 회귀 확인' },
-  { id: 'investigate', label: '조사·파악', hint: '코드 구조·패킷 흐름 조사 후 보고 (파일 수정 안 함)' },
+  { id: 'sync', label: '동기화·정밀 수정', hint: '통신·동기화 흐름 추적 → 어긋난 지점 탐색 → 최소 수정안 → 수정 → 회귀 확인' },
+  { id: 'investigate', label: '조사·파악', hint: '코드 구조·통신 흐름 조사 후 보고 (파일 수정 안 함)' },
   { id: 'general', label: '일반', hint: '정해진 진행 순서 없음 (코드 조사·회귀 확인 서브에이전트만 준비)' },
 ];
 export const purposeLabel = (id) => PURPOSES.find((purpose) => purpose.id === id)?.label ?? '일반';

@@ -3,7 +3,7 @@
 /* ── 틀: 위 머리줄(변경 파일·접기) · 본문(카드, 스크롤) · 아래 고정 동작 줄 ── */
 .wp-tabbar { flex-shrink: 0; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 8px 0 12px; border-bottom: 1px solid var(--border-soft); }
 .wp-tabbar > .work-panel-toggle { flex-shrink: 0; margin: 0; }
-.wp-tabbar > .work-panel-idle-title { flex: 1; display: flex; align-items: center; gap: 6px; padding: 10px 4px; }
+.wp-tabbar > .wp-tabs { flex: 1; min-width: 0; }
 
 .wp-panel > .work-panel-body { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 16px; background: var(--surface-panel); }
 /* 위 바깥 여백은 높이 0 첫 항목 + gap 으로 (스크롤 상자의 padding-top 은 sticky 머리를 그만큼 아래에 붙게 만듦) */
@@ -53,3 +53,39 @@ details.wp-card > summary + * { margin-top: 8px; }
   .wp-card { padding: 12px; }
   .wp-foot { padding: 8px; }
 }
+
+/* 기억 요청 탭 (MemoryProposalList, 좁은 패널용. 설정 화면·작업 화면 카드는 styles.css 그대로) */
+.wp-panel .memory-requests { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-top: 12px; }
+.wp-panel .memory-requests h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); }
+.wp-panel .memory-requests > h3 ~ * { margin-block: 0; }
+.wp-panel .memory-intro { font-size: var(--fs-xs); line-height: 1.5; color: var(--text-dim); }
+.wp-panel .memory-proposal-card { max-height: none; overflow: visible; padding: 12px; border: 0; border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--shadow-card); }
+:root[data-hub-theme="classic"] .wp-panel .memory-proposal-card { border: 1px solid var(--border-soft); }
+.wp-panel .memory-proposal-card .subtask-card-header { position: static; flex-direction: column; align-items: stretch; gap: 2px; background: none; }
+.wp-panel .memory-proposal-card .subtask-card-header h4 { flex-wrap: wrap; gap: 4px 6px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.wp-panel .memory-proposal-card .subtask-card-header .form-hint { font-size: var(--fs-xs); line-height: 1.4; }
+.wp-panel .memory-proposal-body { gap: 8px; padding: 8px 0 0; }
+.wp-panel .memory-proposal-body .memory-proposal-text { font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.wp-panel .memory-change-list { display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.wp-panel .memory-change { padding: 2px 0 2px 8px; }
+.wp-panel .memory-proposal-actions { flex-wrap: wrap; padding-top: 4px; }
+.wp-panel .memory-review-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.wp-panel .memory-review-list > * { margin-block: 0; }
+/* 상주 행: 1줄 = 이름·상태·점검 버튼, 2줄 = 기억 길이·추가 횟수 */
+.wp-panel .memory-review-row { flex-wrap: wrap; gap: 2px 6px; padding: 6px 4px; border-bottom: 0; border-radius: var(--radius); }
+.wp-panel .memory-review-row + .memory-review-row { border-top: 1px solid var(--border-soft); border-radius: 0; }
+.wp-panel .memory-review-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.wp-panel .memory-review-state { flex-shrink: 0; }
+.wp-panel .memory-review-meta { order: 3; flex-basis: 100%; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+
+/* 툴 탭 (ToolsTab.jsx): 툴 요청 카드는 기억 요청 카드 모양 그대로, 등록된 툴은 이름·범위 한 줄 + 용도 (펼치면 실행·입력·검증일) */
+.wp-panel .tool-list-title { margin-top: 8px !important; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.wp-panel .tool-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wp-panel .tool-row { padding: 8px 10px; border-radius: var(--radius-lg); background: var(--surface-card); }
+.wp-panel .tool-row summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; cursor: pointer; }
+.wp-panel .tool-row-name { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.wp-panel .tool-row-scope { margin-left: auto; font-size: var(--fs-xs); }
+.wp-panel .tool-row-purpose { margin: 4px 0 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
+.wp-panel .tool-row-detail { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin: 6px 0 0; font-size: var(--fs-xs); line-height: 1.5; }
+.wp-panel .tool-row-detail dt { color: var(--text-dim); }
+.wp-panel .tool-row-detail dd { margin: 0; overflow-wrap: anywhere; color: var(--text-muted); }

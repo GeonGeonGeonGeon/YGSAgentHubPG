@@ -27,9 +27,10 @@ import { AltKeyHints, RailButton } from './ui2.jsx';
 import { Icon } from './icons.jsx';
 import { FileChangeView, WorkPanel, WorkPanelCollapsed } from './WorkPanel.jsx';
 import { isReviewNeeded, isRunningNow, markSubtaskWait } from '../../shared/workflow.js';
-import { PENDING_STATUSES, STATUS_LABELS, appendEvents, createEventSync, projectLabel, projectOf, readAutoOpenResult, requestResultView, useStoredState } from './util.js';
+import { PENDING_STATUSES, STATUS_LABELS, appendEvents, createEventSync, orderedProjects, projectLabel, projectOf, readAutoOpenResult, requestResultView, useStoredState } from './util.js';
 
-const APP_TITLE = 'YulGangProjectHub';
+// 화면 이름 기본값 (설정 appTitle 이 있으면 그 값, server/index.js DEFAULT_APP_TITLE 과 같게)
+const APP_TITLE = 'AgentHubPG';
 // 지난 허브 관리 대화를 묶어 보이는 분야 id (server/yulgang.js HUB_LEGACY_CATEGORY 와 같게)
 const HUB_LEGACY_CATEGORY = 'hub-legacy';
 const INITIAL_VIEW = window.history.state?.agenthubView ?? null;
@@ -488,9 +489,10 @@ export default function App() {
   const attentionCount = reviewTaskIds.length;
   useEffect(() => {
     const badge = [runningTaskCount && `▶${runningTaskCount}`, attentionCount && `확인 ${attentionCount}`].filter(Boolean).join(' · ');
-    document.title = badge ? `${badge} — ${APP_TITLE}` : APP_TITLE;
+    const appTitle = settings.appTitle || APP_TITLE;
+    document.title = badge ? `${badge} — ${appTitle}` : appTitle;
     setFavicon(runningTaskCount, attentionCount);
-  }, [runningTaskCount, attentionCount]);
+  }, [runningTaskCount, attentionCount, settings.appTitle]);
   // 검토 필요 목록에서 지금 작업 바로 아래를 엶 (목록 밖 화면이면 맨 위부터, 끝에서 처음으로 이어짐). 갈 곳이 없으면 false
   // `완료 처리하고 다음` 은 완료 전 렌더의 목록으로 불려 지금 작업 위치를 기준으로 다음을 찾음
   const openNextUnseen = () => {
@@ -659,8 +661,8 @@ export default function App() {
     );
   };
 
-  const paletteProjects = [...new Set([...settings.projectPaths, ...topLevelSessions.map(projectOf)])].sort();
-  // 허브 폴더(settings.hubDir)와 같은 프로젝트 (대소문자 무시)와, 허브를 뺀 맨 위 프로젝트 (사이드바 프로젝트 줄과 같은 이름순)
+  const paletteProjects = orderedProjects(settings.projectPaths, topLevelSessions);
+  // 허브 폴더(settings.hubDir)와 같은 프로젝트 (대소문자 무시)와, 허브를 뺀 맨 위 프로젝트 (사이드바 프로젝트 줄과 같은 순서, 설정에서 바꿈)
   const hubProject = settings.hubDir ? paletteProjects.find((project) => project.toLowerCase() === settings.hubDir.toLowerCase()) ?? settings.hubDir : null;
   const firstOtherProject = paletteProjects.find((project) => project !== hubProject) ?? null;
   const startNewTaskIn = (project) => {
@@ -826,6 +828,8 @@ export default function App() {
             selectedPath={viewingFile?.path ?? null}
             onSelectFile={setSelectedFile}
             onCollapse={() => setPanelCollapsed(true)}
+            onSettingsChanged={reloadSettings}
+            onSelectSession={selectSession}
           />
         ))}
       {paletteOpen && (

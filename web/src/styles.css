@@ -309,6 +309,9 @@ body {
 .memory-proposal-note-list { margin: 4px 0 0; padding-left: 18px; }
 .memory-proposal-warn { margin: 0; color: var(--warn-text); font-size: var(--fs-xs); }
 .memory-proposal-actions { justify-content: flex-start; }
+.memory-review-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--border-soft); }
+.memory-review-name { font-weight: 600; min-width: 10em; }
+.memory-review-preview { margin: 4px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); }
 /* 대화 내용 검색 */
 .log-search { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: center; }
 .log-search-count { font-size: var(--fs-xs); color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -735,7 +738,6 @@ body {
 .resize-handle { flex-shrink: 0; width: 5px; margin: 0 -2px; z-index: 5; cursor: col-resize; background: transparent; }
 .resize-handle:hover, .resize-handle:focus-visible, .resize-handle.dragging { background: var(--accent-line); outline: none; }
 .work-panel-toggle { margin-left: auto; margin-bottom: 4px; }
-.work-panel-idle-title { padding: 0 6px 6px; font-size: var(--fs-sm); color: var(--text-dim); }
 .work-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; background: var(--surface-1); }
 
 /* 항상 보이는 작업 요약 */
@@ -829,7 +831,7 @@ button.partial-line.picked { opacity: 1; }
 .code-hunk { background: color-mix(in srgb, var(--color-info) 8%, transparent); }
 .code-hunk .code-text { color: var(--accent); }
 
-/* YulGangS 작업 분류: 같은 분야 탭 */
+/* 작업 분류: 같은 분야 탭 */
 /* 작업 화면 머리줄의 분야·목적 선택(Astryx Selector) */
 .classification-picker { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; vertical-align: middle; }
 .purpose-hint { margin-top: -4px; }

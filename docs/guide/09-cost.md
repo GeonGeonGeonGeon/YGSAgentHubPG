@@ -1,6 +1,6 @@
 # 9. 비용 표시
 
-> YulGangProjectHub(AgentHubPG) 안내서의 9장. 목차는 루트 README.md
+> AgentHubPG 안내서의 9장. 목차는 루트 README.md
 
 - Claude 세션은 CLI 가 알려주는 금액(USD)을 누적 표시한다
 - CLI 가 주는 `total_cost_usd` 는 이어하기(`--resume`) 대화 전체의 누적값이라, 서버는 직전 보고값과의 차이만 더한다 (값이 줄면 새 대화로 보고 그대로 더함, `server/sessions.js` 의 `addReportedCost`). 예전에는 누적값을 매번 더해 비용이 크게 부풀려졌다

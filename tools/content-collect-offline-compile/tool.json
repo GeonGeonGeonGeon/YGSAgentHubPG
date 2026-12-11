@@ -1,0 +1,8 @@
+{
+  "name": "content-collect-offline-compile",
+  "purpose": "Unity 에디터 없이 YulGangS csproj(기본 Assembly-CSharp)를 Unity 번들 Roslyn 으로 컴파일해 error CS 수·목록(파일:줄 코드 메시지)을 기준선 무관 에러(AINode.cs 의 DrawNode CS0507)와 새 에러로 나눠 요약 (csproj→rsp 생성·csc 실행 자동 — mkrsp.pl+dotnet exec csc 수동 절차 대신 사용, unity-offline-compile 보다 우선)",
+  "command": "node tools/content-collect-offline-compile/run.js <Unity 프로젝트 경로 | csproj 경로> [csproj...] [--include-known] [--exclude 패턴]... [--add 경로]... [--warnings 패턴] [--keep]",
+  "input": "Unity 프로젝트 폴더(예 C:/Users/Admin/Documents/YulGangS/YulGangS) 또는 csproj 파일 경로(그 csproj 만 컴파일). csproj 이름(.csproj 생략 가능)을 안 주면 Assembly-CSharp(에디터까지면 Assembly-CSharp Assembly-CSharp-Editor 순서). AINode CS0507 은 기본으로 빼고 --include-known 이면 에러로 셈. --add 는 csproj 에 아직 없는 새 .cs 파일·폴더, --exclude 는 경로 부분 일치, --keep 은 임시 폴더 유지. 종료 0 새 에러 없음(기준선 에러만 있어도 0)·1 새 컴파일 에러·csc 실패·2 입력 오류",
+  "category": "content-collect",
+  "test": "node tools/content-collect-offline-compile/test.js"
+}

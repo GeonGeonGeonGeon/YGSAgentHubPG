@@ -143,5 +143,24 @@ export function createNotesStore(file = DEFAULT_FILE) {
     return list.length - next.length;
   }
 
-  return { addNotes, contextFor, notesOf, removeCategoryNotes, flush };
+  // 상주 기억 점검(server/memory-review.js)용: 이 담당(분야 id)의 분야 노트 전부, 프로젝트 구분 없이
+  const residentKeys = (residentId) => Object.keys(load().categories).filter((key) => key.endsWith(`::${residentId}`));
+  const residentNotes = (residentId) => residentKeys(residentId).flatMap((key) => data.categories[key]);
+
+  // 점검 승인으로 기억에 넣었거나 버린 분야 노트 지우기. 지운 개수
+  function removeResidentNotes(residentId, ids) {
+    if (!ids?.length) return 0;
+    const drop = new Set(ids);
+    let removed = 0;
+    for (const key of residentKeys(residentId)) {
+      const list = data.categories[key];
+      const next = list.filter((note) => !drop.has(note.id));
+      removed += list.length - next.length;
+      data.categories[key] = next;
+    }
+    if (removed) save();
+    return removed;
+  }
+
+  return { addNotes, contextFor, notesOf, removeCategoryNotes, residentNotes, removeResidentNotes, flush };
 }
